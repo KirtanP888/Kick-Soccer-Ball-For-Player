@@ -80,9 +80,9 @@ local PRESETS = {
 	},
 	night = {
 		ClockTime = 0,
-		Brightness = 0.6,
-		Ambient = rgb(28, 30, 55),
-		OutdoorAmbient = rgb(35, 40, 70),
+		Brightness = 1,
+		Ambient = rgb(75, 80, 120),
+		OutdoorAmbient = rgb(85, 95, 140),
 		FogStart = 30,
 		FogEnd = 260,
 		FogColor = rgb(12, 14, 30),
@@ -283,14 +283,14 @@ function Sets.night()
 	local spot = Instance.new("SpotLight")
 	spot.Face = Enum.NormalId.Bottom
 	spot.Angle = 95
-	spot.Range = 34
-	spot.Brightness = 5
+	spot.Range = 50
+	spot.Brightness = 9
 	spot.Color = rgb(255, 205, 140)
 	spot.Shadows = true
 	spot.Parent = bulb
 	local glow = Instance.new("PointLight")
-	glow.Range = 10
-	glow.Brightness = 1
+	glow.Range = 18
+	glow.Brightness = 2.5
 	glow.Color = rgb(255, 205, 140)
 	glow.Parent = bulb
 	-- Moths in the light

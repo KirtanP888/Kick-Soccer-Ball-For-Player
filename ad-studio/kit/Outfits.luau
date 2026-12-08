@@ -57,6 +57,7 @@ Outfits.Avatars = {
 		shoes = rgb(30, 30, 30),
 		hair = { HAIR.messyBrown },
 		face = FACE.smile,
+		classic = true, -- classic smile decal instead of the dynamic head face
 	},
 	kid1 = {
 		skin = SKIN.light,

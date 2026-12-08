@@ -50,6 +50,23 @@ for name, o in Outfits.Avatars do
 		continue
 	end
 	Outfits.Paint(model, o)
+	local head = model:FindFirstChild("Head")
+	if o.classic and head then
+		-- Classic look: plain head with the built-in smile decal, no dynamic face.
+		for _, d in model:GetDescendants() do
+			if d:IsA("FaceControls") or (d:IsA("Decal") and d.Parent == head) then
+				d:Destroy()
+			end
+		end
+		if head:IsA("MeshPart") then
+			head.TextureID = ""
+		end
+		local face = Instance.new("Decal")
+		face.Name = "ClassicFace"
+		face.Face = Enum.NormalId.Front
+		face.Texture = "rbxasset://textures/face.png"
+		face.Parent = head
+	end
 	model.Name = name
 	local hum = model:FindFirstChildOfClass("Humanoid")
 	if hum then

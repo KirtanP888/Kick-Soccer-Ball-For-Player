@@ -333,6 +333,7 @@ function Actor:buildAvatar(o)
 		end
 	end
 	self.faceControls = model:FindFirstChildWhichIsA("FaceControls", true)
+	self.classicFace = model:FindFirstChild("ClassicFace", true)
 end
 
 -- spec: as (outfit name), at (Vector3, set-relative ground point), face (point, actor name
@@ -441,6 +442,11 @@ EXPRESSIONS.celebrate = EXPRESSIONS.cheer
 EXPRESSIONS.siu = EXPRESSIONS.cheer
 
 function Actor:setExpression(mode: string)
+	local cf = self.classicFace
+	if cf then
+		local sad = ReplicatedStorage:WaitForChild("AdActors"):GetAttribute("Face_sad")
+		cf.Texture = (mode == "sad" and sad) or "rbxasset://textures/face.png"
+	end
 	local fc = self.faceControls
 	if not fc then
 		return
