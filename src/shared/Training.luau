@@ -11,8 +11,8 @@ Training.BayWidth = 80
 Training.GoalHalf = 12
 Training.GoalHeight = 8
 -- Shot power in this band flies exactly where you aimed
-Training.SweetFrom = 0.55
-Training.SweetTo = 0.85
+Training.SweetFrom = 0.62
+Training.SweetTo = 0.82
 
 -- Training balls cap how much cash practice can add on top of squad income.
 -- Balls come back fast, so each goal pays a little less.
@@ -30,9 +30,9 @@ Training.Kinds = {
 		spot = Vector3.new(0, 0, -36),
 		seconds = 5,
 		min = 40,
-		scatter = 0.25,
-		reach = 3.1,
-		read = 0.1,
+		scatter = 0.35,
+		reach = 4.2,
+		read = 0.2,
 		arc = 1,
 		time = 0.6,
 	},
@@ -41,9 +41,9 @@ Training.Kinds = {
 		spot = Vector3.new(-9, 0, -60),
 		seconds = 12,
 		min = 120,
-		scatter = 0.4,
-		reach = 3.3,
-		read = 0.22,
+		scatter = 0.6,
+		reach = 4.4,
+		read = 0.35,
 		arc = 6,
 		time = 0.9,
 		wallAt = 0.3,
@@ -55,9 +55,9 @@ Training.Kinds = {
 		spot = Vector3.new(14, 0, -95),
 		seconds = 25,
 		min = 300,
-		scatter = 0.6,
-		reach = 3.6,
-		read = 0.33,
+		scatter = 0.9,
+		reach = 4.8,
+		read = 0.5,
 		arc = 7,
 		time = 1.2,
 		wallAt = 0.22,

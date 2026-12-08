@@ -27,10 +27,13 @@ local fxFolder = Instance.new("Folder")
 fxFolder.Name = "MysteryFx"
 fxFolder.Parent = workspace
 
-local START_SCALE = 0.35
-local SLIDE_FROM = 11 -- studs behind the ball the knee slide starts
--- Wobble strength (degrees) per rarity: a Common barely rocks, a GOAT nearly falls over
-local WOBBLE = { 5, 7, 9, 12, 15, 19, 23, 28 }
+local START_SCALE = 0.25
+-- The knee slide starts this far back (into the goal) and this far to one side, and
+-- comes out of the goal mouth to where the player stands
+local SLIDE_BACK = 6
+local SLIDE_SIDE = 9
+-- Wobble strength (degrees) per rarity: a Common rocks, a GOAT nearly falls over
+local WOBBLE = { 9, 12, 15, 18, 22, 26, 30, 35 }
 
 local function setTags(model, visible)
 	for _, d in model:GetDescendants() do
@@ -102,13 +105,13 @@ local function makeCopy(model)
 	end
 	copy.Parent = fxFolder
 	-- Torso pivot is "root" with no offset, so the torso's CFrame is the root frame
-	local root = torso.CFrame
+	local rootCf = torso.CFrame
 	return {
 		model = copy,
 		parts = parts,
 		S = S,
-		root = root,
-		ground = root.Position.Y - 3.03 * S,
+		rootCf = rootCf,
+		ground = rootCf.Position.Y - 3.03 * S,
 	}
 end
 
@@ -205,7 +208,7 @@ local function stepHatch(a, now: number)
 		local j = (a.rarity - 4) * 0.08 * strength * c.S
 		tilt = CFrame.new((math.random() - 0.5) * j, 0, (math.random() - 0.5) * j) * tilt
 	end
-	poseCopy(c, k, c.root, tilt, { raise = if inBurst then 0.15 * x else 0 })
+	poseCopy(c, k, c.rootCf, tilt, { raise = if inBurst then 0.15 * x else 0 })
 end
 
 -- Crack open now: white flash on the silhouette, then the knee slide begins.
@@ -216,7 +219,7 @@ function Mystery.Reveal(model)
 	end
 	active[model] = nil
 	setBall(model, true)
-	if not ensureCopy(model, a) then
+	if a.fallback or not ensureCopy(model, a) then
 		setBody(model, true)
 		setTags(model, true)
 		a.highlight:Destroy()
@@ -227,9 +230,38 @@ function Mystery.Reveal(model)
 	h.FillColor = Color3.new(1, 1, 1)
 	h.FillTransparency = 0
 	paint(c, Color3.new(1, 1, 1), Enum.Material.Neon)
-	poseCopy(c, 1.08, c.root, CFrame.new(), { raise = 1 })
+	poseCopy(c, 1.08, c.rootCf, CFrame.new(), { raise = 1 })
+	-- Cracks open: a ring of light rolls out across the grass
+	local ring = Instance.new("Part")
+	ring.Shape = Enum.PartType.Cylinder
+	ring.Anchored = true
+	ring.CanCollide = false
+	ring.CanQuery = false
+	ring.CanTouch = false
+	ring.CastShadow = false
+	ring.Material = Enum.Material.Neon
+	ring.Color = Color3.new(1, 1, 1)
+	ring.Size = Vector3.new(0.2, 2, 2)
+	ring.CFrame = CFrame.new(c.rootCf.Position.X, c.ground + 0.15, c.rootCf.Position.Z)
+		* CFrame.Angles(0, 0, math.pi / 2)
+	ring.Parent = fxFolder
+	local grow = TweenService:Create(ring, TweenInfo.new(0.6, Enum.EasingStyle.Quad), {
+		Size = Vector3.new(0.2, 26 * c.S / 1.5, 26 * c.S / 1.5),
+		Transparency = 1,
+	})
+	grow:Play()
+	grow.Completed:Connect(function()
+		ring:Destroy()
+	end)
 	local slideTime = Config.RevealSlide
-	sliding[model] = { copy = c, highlight = h, t0 = os.clock() + 0.12, dur = slideTime - 0.12 }
+	sliding[model] = {
+		copy = c,
+		highlight = h,
+		t0 = os.clock() + 0.12,
+		dur = slideTime - 0.12,
+		side = if math.random() < 0.5 then 1 else -1,
+		nextSpray = 0,
+	}
 	task.delay(0.12, function()
 		if sliding[model] then
 			paint(c)
@@ -243,7 +275,35 @@ local function easeOut(x: number): number
 	return 1 - (1 - x) ^ 3
 end
 
--- After the crack: slide in on the knees from behind the ball, then pop up.
+-- Turf kicked up by the knees
+local function spray(pos: Vector3, S: number)
+	for _ = 1, 2 do
+		local p = Instance.new("Part")
+		p.Anchored = true
+		p.CanCollide = false
+		p.CanQuery = false
+		p.CanTouch = false
+		p.CastShadow = false
+		p.Material = Enum.Material.Grass
+		p.Color = Color3.fromRGB(70 + math.random(0, 30), 140 + math.random(0, 40), 60)
+		local sz = (0.25 + math.random() * 0.35) * S
+		p.Size = Vector3.new(sz, sz, sz)
+		p.CFrame = CFrame.new(pos)
+		p.Parent = fxFolder
+		local fly = Vector3.new((math.random() - 0.5) * 5, 2 + math.random() * 3, (math.random() - 0.5) * 5) * S
+		local tw = TweenService:Create(p, TweenInfo.new(0.5, Enum.EasingStyle.Quad), {
+			CFrame = CFrame.new(pos + fly) * CFrame.Angles(math.random() * 6, math.random() * 6, 0),
+			Transparency = 1,
+		})
+		tw:Play()
+		tw.Completed:Connect(function()
+			p:Destroy()
+		end)
+	end
+end
+
+-- After the crack: slide on the knees out of the goal mouth to the ball, then pop up
+-- and turn to face home.
 local function stepSlide(s): boolean
 	local c = s.copy
 	local t = os.clock() - s.t0
@@ -251,12 +311,24 @@ local function stepSlide(s): boolean
 		return false
 	end
 	local x = math.clamp(t / math.max(0.2, s.dur), 0, 1)
-	local face = c.root.LookVector * Vector3.new(1, 0, 1)
+	local face = c.rootCf.LookVector * Vector3.new(1, 0, 1)
 	face = if face.Magnitude > 0.01 then face.Unit else Vector3.new(0, 0, -1)
+	local side = face:Cross(Vector3.yAxis) * s.side
+	local from = c.rootCf.Position - face * SLIDE_BACK * c.S / 1.5 + side * SLIDE_SIDE * c.S / 1.5
+	local travel = Vector3.new(c.rootCf.Position.X - from.X, 0, c.rootCf.Position.Z - from.Z).Unit
 	local slideEnd = 0.75 -- share of the time spent sliding; the rest is standing up
 	local along = easeOut(math.clamp(x / slideEnd, 0, 1))
-	local at = c.root - face * SLIDE_FROM * (1 - along)
+	local pos = from:Lerp(c.rootCf.Position, along)
+	-- Faces where it's sliding, then swings round to face home while standing up
+	local turn = math.clamp((x - slideEnd * 0.8) / (1 - slideEnd * 0.8), 0, 1)
+	local look = travel:Lerp(face, turn * turn * (3 - 2 * turn))
+	look = if look.Magnitude > 0.01 then look.Unit else face
+	local at = CFrame.lookAt(pos, pos + look)
 	local kneel = if x < slideEnd then math.clamp(x / 0.12, 0, 1) else 1 - (x - slideEnd) / (1 - slideEnd)
+	if x < slideEnd and os.clock() >= s.nextSpray then
+		s.nextSpray = os.clock() + 0.04
+		spray(Vector3.new(pos.X, c.ground + 0.4, pos.Z), c.S)
+	end
 	poseCopy(c, 1, at, CFrame.new(), {
 		bob = -0.9 * kneel,
 		lean = -0.45 * kneel,
@@ -336,10 +408,23 @@ function Mystery.Start()
 				Mystery.Reveal(model)
 			else
 				-- Parts and tags can replicate after the model does
-				setBody(model, false)
 				setTags(model, false)
+				if a.fallback then
+					continue
+				end
+				setBody(model, false)
 				if ensureCopy(model, a) then
 					stepHatch(a, now)
+				else
+					-- No copy (yet): after a few tries, use the real model as a plain
+					-- black silhouette so the player never just vanishes
+					a.tries = (a.tries or 0) + 1
+					if a.tries > 5 then
+						a.fallback = true
+						setBody(model, true)
+						a.highlight.Adornee = model
+						a.highlight.Parent = model
+					end
 				end
 			end
 		end
