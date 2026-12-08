@@ -1113,6 +1113,8 @@ Remotes.BallKicked.OnClientEvent:Connect(
 		-- The server rolls which goal this kick gets, so everyone watching sees the same one
 		local goalStyle = Config.GoalStyles[style.goal or 0]
 		local goal = GoalFx.Spawn(restPos, dir, goalColor, roll, true, goalStyle and goalStyle.name)
+		-- Goal time, so the ball slows down with the net when your shot smashes into it
+		t0 = GoalFx.Clock()
 		local scored = false
 		-- The roll keeps its pace into the goal and smashes into the back netting (at
 		-- smashR, a share of the roll time), then drops back to where it rests
@@ -1131,7 +1133,7 @@ Remotes.BallKicked.OnClientEvent:Connect(
 
 		local conn
 		conn = RunService.RenderStepped:Connect(function()
-			local t = os.clock() - t0
+			local t = GoalFx.Clock() - t0
 			local dt = t - lastT
 			lastT = t
 			local pos
@@ -1195,11 +1197,15 @@ Remotes.BallKicked.OnClientEvent:Connect(
 					lift = math.sin(math.min(u * 2.5, 1) * math.pi) * 0.9
 					if not smashed then
 						smashed = true
-						goal:Smash(mine)
+						goal:Smash(mine, restZone)
 						dust(landTop + dir * backAlong - Vector3.new(0, 1, 0), 1)
 						if mine then
 							sound(S.Bounce, 1, 0.75)
-							shake(1, 0.3)
+							shake(1.4 + 0.35 * restZone, 0.35 + 0.08 * restZone)
+							flashScreen(goalColor, 0.25 + 0.06 * restZone, 0.4)
+							-- Punch in on the impact, then let the shot breathe back out
+							camera.FieldOfView = 36
+							fovTarget = 54
 						end
 					end
 					-- Carried back with the netting as it flies out, then back in
@@ -1209,13 +1215,16 @@ Remotes.BallKicked.OnClientEvent:Connect(
 				-- Over the line: GOAL!
 				if not scored and along >= goal.lineAlong then
 					scored = true
-					goal:Score(mine)
+					goal:Score(mine, restZone)
 					if mine then
-						GoalFx.Banner(goalColor)
+						GoalFx.Banner(goalColor, restZone)
 						distanceLabel.Visible = false
-						sound(S.Cheer, 0.9)
+						sound(S.Cheer, 0.9 + 0.03 * restZone)
 						sound(S.Boom, 0.6)
-						shake(1.3, 0.45)
+						if restZone >= 4 then
+							sound(S.Fanfare, 0.5)
+						end
+						shake(1.3 + 0.2 * restZone, 0.45)
 						flashScreen(Color3.new(1, 1, 1), 0.45, 0.3)
 						say(nil)
 						-- Cut to a shot from wide of the post on the pitch side, looking in through
@@ -1293,7 +1302,7 @@ Remotes.BallKicked.OnClientEvent:Connect(
 		end)
 
 		if mine then
-			scheduleEnd(flight + rollTime + 2.8)
+			scheduleEnd(flight + rollTime + 3.6)
 		end
 	end
 )
