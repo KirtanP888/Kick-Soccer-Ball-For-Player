@@ -32,64 +32,68 @@ Config.ZoneStarts = { 0, 400, 1200, 3000, 6500, 13000, 24000 }
 -- so a normal player finds their first Legendary after a few hours and a Mythic after
 -- about a day; an Icon is ~1 in a million kicks even in the GOAT Zone.
 Config.Zones = {
-	{ name = "Sunday League", weights = { 93, 6.8, 0.2, 0.002, 0.00005, 0.000001, 0.00000002, 0.0000000005 } },
-	{ name = "Lower Leagues", weights = { 74, 23.5, 2.4, 0.1, 0.0004, 0.000005, 0.0000001, 0.000000002 } },
-	{ name = "Pro Leagues", weights = { 52, 38, 9, 1, 0.006, 0.00003, 0.0000005, 0.00000001 } },
-	{ name = "Top Flight", weights = { 30, 45, 20.6, 4.3, 0.05, 0.0004, 0.000002, 0.00000003 } },
-	{ name = "Champions", weights = { 14, 42, 34, 9.75, 0.15, 0.0025, 0.00001, 0.0000001 } },
+	{ name = "Sunday League", weights = { 80, 17.5, 2.49, 0.01, 0.00005, 0.000001, 0.00000002, 0.0000000005 } },
+	{ name = "Lower Leagues", weights = { 62, 32, 5.85, 0.15, 0.0004, 0.000005, 0.0000001, 0.000000002 } },
+	{ name = "Pro Leagues", weights = { 45, 40, 13.6, 1.4, 0.006, 0.00003, 0.0000005, 0.00000001 } },
+	{ name = "Top Flight", weights = { 25, 44, 25.4, 5.6, 0.05, 0.0004, 0.000002, 0.00000003 } },
+	{ name = "Champions", weights = { 11, 40, 37.6, 11.25, 0.15, 0.0025, 0.00001, 0.0000001 } },
 	{ name = "Ballon d'Or", weights = { 5, 33, 43, 18.7, 0.33, 0.02, 0.00004, 0.0000002 } },
 	{ name = "GOAT Zone", weights = { 1, 21, 48, 29.4, 0.6, 0.04, 0.0001, 0.000001 } },
 }
 
 -- Seconds the caught player stays a black silhouette while the odds roll up, per rarity.
-Config.RevealHold = { 1.2, 1.5, 2.0, 2.6, 3.3, 4.0, 4.8, 6.0 }
+Config.RevealHold = { 1.6, 1.8, 2.3, 3.0, 3.7, 4.5, 5.3, 6.4 }
+-- After the silhouette cracks open, the player knee-slides in for this long before they
+-- celebrate and run home (client/Mystery.luau).
+Config.RevealSlide = 0.9
 
 -- Upgrades. cost(level) = base * growth ^ level, where level is the current level.
 -- key = the field in the player's save data. No level caps (max = nil): the effects below
 -- have diminishing returns instead, so every level still helps. Squad Size is the one
--- exception, since there are only so many pads.
-Config.UpgradeOrder = { "Power", "Luck", "Bounce", "Scout", "Sponsor", "Slots" }
+-- exception: it fills the 9-seat bench behind your starting XI.
+Config.UpgradeOrder = { "Power", "Luck", "Bounce", "Slots" }
 Config.Upgrades = {
-	Power = { key = "power", display = "Kick Power", desc = "Kick the ball farther", base = 100, growth = 1.45 },
-	Luck = { key = "luck", display = "Lucky Boots", desc = "Better odds of Epic and rarer", base = 400, growth = 1.4 },
+	Power = { key = "power", display = "Kick Power", desc = "Kick the ball farther", base = 100, growth = 1.41 },
+	Luck = {
+		key = "luck",
+		display = "Lucky Boots",
+		desc = "Better odds of every rarer player",
+		base = 400,
+		growth = 1.4,
+	},
 	Bounce = {
 		key = "bounce",
 		display = "Bouncy Ball",
 		desc = "Bounces and rolls farther after landing",
 		base = 200,
-		growth = 1.45,
-	},
-	Scout = {
-		key = "scout",
-		display = "Scouting Network",
-		desc = "Better odds of Rare players",
-		base = 300,
-		growth = 1.45,
-	},
-	Sponsor = {
-		key = "sponsor",
-		display = "Sponsorships",
-		desc = "More cash from every player",
-		base = 350,
-		growth = 1.45,
+		growth = 1.41,
 	},
 	Slots = {
 		key = "slots",
 		display = "Squad Size",
-		desc = "More pads for players",
-		base = 200,
-		growth = 2.0,
-		max = 12,
+		desc = "One more bench seat",
+		base = 500,
+		growth = 2.6,
+		max = 9,
 	},
 }
 
-Config.StartSlots = 6
-Config.MaxSlots = 20 -- 6 + 12 Squad Size levels, +2 more with VIP
+Config.StartSlots = 11 -- a full starting XI from the first kick
+Config.VipSlots = 2
+Config.MaxSlots = 22 -- 11 + 9 Squad Size bench seats, +2 more with VIP
+-- Upgrades that no longer exist. Levels found in old saves are refunded in cash.
+Config.RemovedUpgrades = {
+	scout = { base = 300, growth = 1.45 },
+	sponsor = { base = 350, growth = 1.45 },
+}
 Config.SellMultiplier = 20 -- sell value = income per second * this
 Config.GoldenChance = 0.03
 Config.GoldenMultiplier = 3
 Config.GoldenOvrBonus = 3
 Config.KickCooldown = 1.0
+-- Aiming a kick left or right: full aim moves the landing this far sideways per stud of carry
+Config.AimSpread = 0.2
+Config.AimMaxStuds = 110
 Config.RunnerSpeed = 260
 
 -- Upgrade effects ------------------------------------------------------
@@ -98,8 +102,6 @@ Config.RollExtra = 0.4 -- ...plus up to 40% more from Bouncy Ball...
 Config.RollRate = 0.05 -- ...each level closing 5% of the remaining gap
 Config.PerfectThreshold = 0.92 -- shot power at or above this is PERFECT
 Config.PerfectBonus = 0.08 -- a PERFECT shot carries 8% farther
-Config.ScoutStep = 0.04 -- Rare odds x(1 + this per Scouting level)
-Config.SponsorStep = 0.05 -- income +5% per Sponsorships level
 
 function Config.RollFraction(bounceLevel: number?): number
 	return Config.RollBase + Config.RollExtra * (1 - (1 - Config.RollRate) ^ (bounceLevel or 0))
@@ -107,14 +109,6 @@ end
 
 function Config.PerfectAt(): number
 	return Config.PerfectThreshold
-end
-
-function Config.ScoutMultiplier(scoutLevel: number?): number
-	return 1 + Config.ScoutStep * (scoutLevel or 0)
-end
-
-function Config.SponsorMultiplier(sponsorLevel: number?): number
-	return 1 + Config.SponsorStep * (sponsorLevel or 0)
 end
 
 function Config.SellValueMultiplier(): number
@@ -178,10 +172,12 @@ function Config.StarterPull(kickNumber: number): number?
 	return name and Config.RarityIndex[name]
 end
 
--- Pity timer: after this many kicks in a row without an Epic or better, the next catch is
--- guaranteed Epic or better. Shown on screen so players can see it getting close.
-Config.PityKicks = 100
-Config.PityRarity = "Epic" -- never shown to players: it should feel like luck
+-- Pity timers: after this many kicks in a row without the rarity (or better), the next
+-- catch is guaranteed it. Never shown to players: it should feel like luck.
+Config.Pity = {
+	{ rarity = "Rare", kicks = 10, key = "pityRare" },
+	{ rarity = "Epic", kicks = 60, key = "pity" },
+}
 
 -- First-time tutorial: number of steps (saved per player as data.tutorial)
 Config.TutorialSteps = 6
@@ -208,7 +204,7 @@ Config.Quests = {
 		end,
 	},
 	new = {
-		text = "Discover %d new players",
+		text = "Catch %d players you've never had",
 		goal = function()
 			return 5
 		end,
@@ -341,12 +337,13 @@ function Config.ZoneEnd(zone: number): number
 end
 
 function Config.SlotCount(slotLevel: number, vip: boolean?): number
-	return math.min(Config.StartSlots + slotLevel + (if vip then 2 else 0), Config.MaxSlots)
+	return math.min(Config.StartSlots + slotLevel + (if vip then Config.VipSlots else 0), Config.MaxSlots)
 end
 
--- Luck multiplies the chance of every Epic-or-rarer tier. Each level adds LuckStep.
+-- Luck raises the chance of every tier above Common. Each level adds LuckStep to the
+-- multiplier; Uncommon gets a third of the boost, Rare two thirds, Epic and rarer all of it.
 Config.LuckStep = 0.065
-Config.LuckFromTier = 4 -- Epic
+Config.LuckFullTier = 4 -- Epic: the first tier that gets the whole boost
 Config.LuckyBootsBonus = 0.25 -- game pass
 Config.PotionBonus = 0.5 -- while a Luck Potion is active
 Config.PotionSeconds = 15 * 60
@@ -359,32 +356,34 @@ function Config.LuckMultiplier(luckLevel: number, boots: boolean?, potion: boole
 		+ (if potion then Config.PotionBonus else 0)
 end
 
--- Rarity weights for a zone after luck. The extra chance for Epic and rarer is taken
--- from the zone's most common tier, so the total stays 100.
-function Config.WeightsFor(zoneIndex: number, luckMult: number, scoutMult: number?)
+-- How much luck multiplies one tier's chance
+function Config.LuckForTier(tier: number, luckMult: number): number
+	if tier <= 1 then
+		return 1
+	end
+	return luckMult ^ math.min(1, (tier - 1) / (Config.LuckFullTier - 1))
+end
+
+-- Rarity weights for a zone after luck. The extra chance is taken from Common first;
+-- in zones with too few Commons to cover it, everything is scaled back to 100.
+function Config.WeightsFor(zoneIndex: number, luckMult: number)
 	local base = Config.Zones[zoneIndex].weights
 	local out = {}
 	local added = 0
-	local rare = Config.RarityIndex.Rare
 	for i, w in base do
-		if i >= Config.LuckFromTier then
-			out[i] = w * luckMult
-			added += out[i] - w
-		elseif i == rare and scoutMult then
-			out[i] = w * scoutMult
-			added += out[i] - w
-		else
-			out[i] = w
-		end
+		out[i] = w * Config.LuckForTier(i, luckMult)
+		added += out[i] - w
 	end
-	for i = 1, rare - 1 do
-		if out[i] > 0 then
-			local take = math.min(out[i], added)
-			out[i] -= take
-			added -= take
-			if added <= 0 then
-				break
-			end
+	local take = math.min(out[1], added)
+	out[1] -= take
+	added -= take
+	if added > 0 then
+		local total = 0
+		for _, w in out do
+			total += w
+		end
+		for i, w in out do
+			out[i] = w * 100 / total
 		end
 	end
 	return out
@@ -468,12 +467,12 @@ Config.Monetization = {
 		LuckyBoots = {
 			id = 0, -- paste the "Lucky Boots" game pass ID here (suggested 249 R$)
 			name = "Lucky Boots",
-			desc = "+25% chance of Epic and rarer on every kick",
+			desc = "+25% luck: better odds of every rarer player",
 		},
 		VIP = {
 			id = 0, -- paste the "VIP" game pass ID here (suggested 399 R$)
 			name = "VIP",
-			desc = "+2 squad pads, gold name tag, [VIP] chat tag, +10% Coins",
+			desc = "+2 bench seats, gold name tag, [VIP] chat tag, +10% Coins",
 		},
 		AutoKick = {
 			id = 0, -- paste the "Auto-Kick" game pass ID here (suggested 149 R$)
@@ -553,8 +552,45 @@ Config.VipCoinBonus = 0.1
 ------------------------------------------------------------------------
 
 Config.DailyRewards = { 20, 30, 40, 60, 80, 100, 200 } -- coins for day 1..7 of a login streak
-Config.MilestoneEvery = 25 -- new players discovered per milestone
-Config.MilestoneCoins = 40
+-- Lifetime quests: milestone tracks that never reset (not even on rebirth). Each goal
+-- reached is claimed once on the Quests page for Coins plus cash worth some income.
+-- stat: which lifetime counter the track reads (see lifeStat in Main.server).
+Config.Lifetime = {
+	{
+		id = "kicks",
+		text = "Kick the ball %s times",
+		goals = { 25, 100, 250, 500, 1000, 2500, 5000, 10000, 25000, 50000, 100000 },
+	},
+	{
+		id = "distance",
+		text = "Kick %s studs in total",
+		goals = { 10000, 50000, 250000, 1e6, 2.5e6, 1e7, 2.5e7, 1e8, 2.5e8, 1e9 },
+	},
+	{
+		id = "collected",
+		text = "Catch %s different players",
+		goals = { 10, 25, 50, 100, 200, 400, 750, 1000, 1500, 2500, 4000, 6000, 8000, 10000 },
+	},
+	{
+		id = "rare",
+		text = "Catch %s Rare or better players",
+		goals = { 5, 25, 100, 250, 500, 1000, 2500, 5000, 10000 },
+	},
+	{ id = "wins", text = "Win %s matches", goals = { 1, 5, 10, 25, 50, 100, 250, 500, 1000 } },
+	{ id = "goals", text = "Score %s training goals", goals = { 5, 25, 100, 250, 500, 1000, 2500, 5000 } },
+	{ id = "rebirths", text = "Rebirth %s times", goals = { 1, 2, 3, 5, 8, 12, 20, 30, 50 } },
+}
+Config.LifetimeById = {}
+for _, t in Config.Lifetime do
+	Config.LifetimeById[t.id] = t
+end
+
+-- Reward for reaching goal number `tier` of a lifetime track
+function Config.LifetimeReward(tier: number, income: number): (number, number)
+	local coins = 15 + 10 * (tier - 1)
+	local cash = math.floor(math.max(500 * tier, income * 60 * tier))
+	return coins, cash
+end
 Config.ClubCompleteCoins = 50 -- every player of a club (3+ players) discovered
 Config.ClubCompleteMin = 3
 Config.LeagueCompleteCoins = 500 -- every player of a roster league discovered

@@ -58,7 +58,7 @@ local function grant(st, product)
 		ctx.notify(st.player, product.name .. ": +" .. Config.FormatCoins(product.amount), Color3.fromRGB(255, 220, 90))
 	elseif product.kind == "potion" then
 		ctx.addPotion(st, Config.PotionSeconds)
-		ctx.notify(st.player, "Luck Potion! Epic+ odds boosted for 15 min", Color3.fromRGB(120, 255, 160))
+		ctx.notify(st.player, "Luck Potion! Better odds of rarer players for 15 min", Color3.fromRGB(120, 255, 160))
 	elseif product.kind == "cosmetic" then
 		ctx.grantCosmetic(st, product.cosmetic, true)
 		ctx.notify(st.player, "Unlocked " .. product.name .. "!", Color3.fromRGB(255, 200, 255))

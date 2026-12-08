@@ -59,6 +59,12 @@
         },
         "Reward": {
           "$className": "RemoteEvent"
+        },
+        "Training": {
+          "$className": "RemoteFunction"
+        },
+        "ClaimQuest": {
+          "$className": "RemoteFunction"
         }
       }
     },

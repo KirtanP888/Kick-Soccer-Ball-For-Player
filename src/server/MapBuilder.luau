@@ -4,6 +4,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Stadium = require(ReplicatedStorage.Shared.Stadium)
+local Training = require(ReplicatedStorage.Shared.Training)
 
 local MapBuilder = {}
 
@@ -76,7 +77,9 @@ local FORMATION = {
 	{ 0, -38 }, -- GK
 }
 local BENCH_Z = -150
-local BENCH_SEATS = 9
+-- 9 seats from Squad Size + 2 more with VIP (Config.MaxSlots - the XI)
+local BENCH_SEATS = 11
+local BENCH_W = 42
 
 local function buildMiniPitch(model, x, color)
 	local cz = MINI_Z
@@ -186,14 +189,14 @@ local function buildMiniPitch(model, x, color)
 	-- Dugout at the back for the subs
 	part({
 		Name = "DugoutBack",
-		Size = Vector3.new(MINI_W + 2, 7, 1),
+		Size = Vector3.new(BENCH_W + 2, 7, 1),
 		Position = Vector3.new(x, 4, BENCH_Z - 4),
 		Color = color:Lerp(Color3.new(0, 0, 0), 0.35),
 		Parent = model,
 	})
 	part({
 		Name = "DugoutRoof",
-		Size = Vector3.new(MINI_W + 2, 0.5, 7),
+		Size = Vector3.new(BENCH_W + 2, 0.5, 7),
 		CFrame = CFrame.new(x, 7.8, BENCH_Z - 1) * CFrame.Angles(math.rad(-8), 0, 0),
 		Color = Color3.fromRGB(190, 225, 255),
 		Material = Enum.Material.Glass,
@@ -203,7 +206,7 @@ local function buildMiniPitch(model, x, color)
 	})
 	part({
 		Name = "DugoutBench",
-		Size = Vector3.new(MINI_W, 1, 2.4),
+		Size = Vector3.new(BENCH_W, 1, 2.4),
 		Position = Vector3.new(x, 1.1, BENCH_Z - 2.4),
 		Color = color,
 		Parent = model,
@@ -303,9 +306,9 @@ local function buildPlots(map)
 		for n, spot in FORMATION do
 			makePad(n, CFrame.new(x + spot[1], 0.9, MINI_Z + spot[2]), 4, true)
 		end
-		local seatGap = MINI_W / BENCH_SEATS
+		local seatGap = BENCH_W / BENCH_SEATS
 		for j = 1, BENCH_SEATS do
-			local sx = x - MINI_W / 2 + seatGap * (j - 0.5)
+			local sx = x - BENCH_W / 2 + seatGap * (j - 0.5)
 			makePad(#FORMATION + j, CFrame.new(sx, 0.7, BENCH_Z), 3.4, false)
 		end
 
@@ -408,6 +411,84 @@ local function buildLeaderboards(map)
 	end
 end
 
+-- Training ground, far to the side of the stadium: one goal per plot so nobody shares.
+-- The keeper, wall and ball are drawn by the shooter's own client.
+local function buildTraining(map)
+	local folder = Instance.new("Folder")
+	folder.Name = "Training"
+	folder.Parent = map
+	local white = Color3.new(1, 1, 1)
+	local length, back = 150, -125
+	local width = Training.BayWidth
+	for bay = 1, Training.Bays do
+		local o = Training.Origin(bay)
+		local function box(name, size, offset, color, props)
+			local p = {
+				Name = name,
+				Size = size,
+				Position = o + offset,
+				Color = color,
+				Parent = folder,
+			}
+			for k, v in props or {} do
+				p[k] = v
+			end
+			return part(p)
+		end
+		local grass = { Material = Enum.Material.Grass }
+		box(
+			"Ground",
+			Vector3.new(width, 4, length),
+			Vector3.new(0, -2, back + length / 2),
+			Color3.fromRGB(62, 140, 55),
+			grass
+		)
+		for i = 0, 6, 2 do
+			box(
+				"Stripe",
+				Vector3.new(width, 0.05, 18),
+				Vector3.new(0, 0.03, -i * 18 - 9),
+				Color3.fromRGB(76, 160, 66),
+				{
+					Material = Enum.Material.Grass,
+					CanCollide = false,
+				}
+			)
+		end
+		local function line(sx, sz, x, z)
+			box("Line", Vector3.new(sx, 0.06, sz), Vector3.new(x, 0.08, z), white, { CanCollide = false })
+		end
+		line(width - 4, 0.5, 0, 0)
+		line(52, 0.5, 0, -42)
+		line(0.5, 42, -26, -21)
+		line(0.5, 42, 26, -21)
+		for _, kind in Training.Order do
+			local spot = Training.Kinds[kind].spot
+			line(1, 1, spot.X, spot.Z)
+		end
+		-- Goal and net
+		local half, height = Training.GoalHalf, Training.GoalHeight
+		for _, sx in { -1, 1 } do
+			box("Post", Vector3.new(0.7, height, 0.7), Vector3.new(sx * half, height / 2, 0), white)
+		end
+		box("Crossbar", Vector3.new(half * 2 + 0.7, 0.7, 0.7), Vector3.new(0, height, 0), white)
+		local net = { Material = Enum.Material.ForceField, Transparency = 0.4, CanCollide = false }
+		box("Net", Vector3.new(half * 2, height, 0.2), Vector3.new(0, height / 2, 6), white, net)
+		box("NetTop", Vector3.new(half * 2, 0.2, 6), Vector3.new(0, height, 3), white, net)
+		for _, sx in { -1, 1 } do
+			box("NetSide", Vector3.new(0.2, height, 6), Vector3.new(sx * half, height / 2, 3), white, net)
+		end
+		-- Fences: low at the sides between bays, tall behind the goal to catch wild shots
+		local dark = Color3.fromRGB(30, 42, 60)
+		for _, sx in { -1, 1 } do
+			box("Fence", Vector3.new(1, 6, length), Vector3.new(sx * width / 2, 3, back + length / 2), dark)
+		end
+		box("BackFence", Vector3.new(width, 6, 1), Vector3.new(0, 3, back), dark)
+		local wall = box("GoalWall", Vector3.new(width, 22, 1), Vector3.new(0, 11, 24), dark)
+		surfaceText(wall, Enum.NormalId.Front, "TRAINING GROUND", Color3.fromRGB(255, 220, 80), dark)
+	end
+end
+
 function MapBuilder.Build()
 	for _, name in { "Baseplate", "SpawnLocation" } do
 		local old = workspace:FindFirstChild(name)
@@ -429,6 +510,7 @@ function MapBuilder.Build()
 	Stadium.Collision(map)
 	local plots = buildPlots(map)
 	buildLeaderboards(map)
+	buildTraining(map)
 	return plots
 end
 
