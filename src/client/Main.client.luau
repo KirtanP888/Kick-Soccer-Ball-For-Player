@@ -1740,7 +1740,7 @@ local tabBar = new("ScrollingFrame", {
 })
 -- Second row: filter by rarity
 local rarityBar = new("ScrollingFrame", {
-	Size = UDim2.new(1, -30, 0, 40),
+	Size = UDim2.new(1, -250, 0, 40),
 	Position = UDim2.fromOffset(15, 128),
 	BackgroundTransparency = 1,
 	ScrollBarThickness = 3,
@@ -1756,7 +1756,7 @@ local rarityBar = new("ScrollingFrame", {
 	}),
 })
 local scroll = new("ScrollingFrame", {
-	Size = UDim2.new(1, -30, 1, -182),
+	Size = UDim2.new(1, -30, 1, -226),
 	Position = UDim2.fromOffset(15, 170),
 	BackgroundTransparency = 1,
 	ScrollBarThickness = 8,
@@ -1772,9 +1772,58 @@ local scroll = new("ScrollingFrame", {
 	new("UIPadding", { PaddingTop = UDim.new(0, 4), PaddingLeft = UDim.new(0, 4) }),
 })
 
+-- Name search (matches every player, so you can look anyone up) and paging:
+-- 10k players is far too many cells to show at once.
+local searchBox = new("TextBox", {
+	Size = UDim2.fromOffset(212, 34),
+	Position = UDim2.new(1, -227, 0, 131),
+	BackgroundColor3 = Color3.fromRGB(30, 33, 50),
+	Font = Enum.Font.FredokaOne,
+	TextScaled = true,
+	TextColor3 = Color3.new(1, 1, 1),
+	PlaceholderText = "🔍 Search players",
+	PlaceholderColor3 = Color3.fromRGB(150, 150, 175),
+	Text = "",
+	ClearTextOnFocus = false,
+	Parent = idxPanel.frame,
+}, { corner(10), stroke(2), new("UIPadding", { PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8) }) })
+local PAGE = 60
+local pager = new("Frame", {
+	Size = UDim2.fromOffset(260, 36),
+	Position = UDim2.new(0.5, -130, 1, -48),
+	BackgroundTransparency = 1,
+	Parent = idxPanel.frame,
+})
+local prevBtn = button({ Size = UDim2.fromOffset(56, 36), Parent = pager }, "◀", Color3.fromRGB(90, 90, 110))
+local nextBtn = button(
+	{ Size = UDim2.fromOffset(56, 36), Position = UDim2.new(1, -56, 0, 0), Parent = pager },
+	"▶",
+	Color3.fromRGB(90, 90, 110)
+)
+local pageLabel =
+	text({ Text = "", Size = UDim2.new(1, -130, 1, -6), Position = UDim2.fromOffset(65, 3), Parent = pager })
+
 local idxFilter = "ALL"
 local idxRarity = 0 -- 0 = every rarity
+local idxPage = 1
+local idxSearch = ""
+local idxShown = {} -- cells currently visible
 local idxCells = {}
+-- Best first, then roster order
+local idxSorted = table.clone(Roster.List)
+table.sort(idxSorted, function(a, b)
+	if a.ovr ~= b.ovr then
+		return a.ovr > b.ovr
+	end
+	return a.id < b.id
+end)
+local function normName(s)
+	return string.lower((string.gsub(s, "[^%w ]", "")))
+end
+local searchKey = {}
+for _, e in Roster.List do
+	searchKey[e.id] = normName(e.name)
+end
 -- Cells are built the first time they need to show (1000+ players is a lot of UI)
 local function getCell(e)
 	if idxCells[e.id] then
@@ -1783,7 +1832,7 @@ local function getCell(e)
 	local rarity = Config.Rarities[e.rarity]
 	local cell = new(
 		"Frame",
-		{ BackgroundColor3 = Color3.fromRGB(40, 44, 65), LayoutOrder = (100 - e.ovr) * 1000 + e.id, Parent = scroll },
+		{ BackgroundColor3 = Color3.fromRGB(40, 44, 65), Visible = false, Parent = scroll },
 		{ corner(12), new("UIStroke", { Thickness = 3, Color = rarity.color }) }
 	)
 	local shirt = new("Frame", {
@@ -1841,6 +1890,7 @@ local function addTab(id, label, color, order)
 	)
 	b.Activated:Connect(function()
 		idxFilter = id
+		idxPage = 1
 		sound(S.Click, 0.5)
 		refreshIndex()
 	end)
@@ -1860,6 +1910,7 @@ local function addRarityButton(index, label, color)
 	)
 	b.Activated:Connect(function()
 		idxRarity = if idxRarity == index then 0 else index
+		idxPage = 1
 		sound(S.Click, 0.5)
 		refreshIndex()
 	end)
@@ -1870,6 +1921,31 @@ for i, r in Config.Rarities do
 	addRarityButton(i, r.name, r.color)
 end
 
+prevBtn.Activated:Connect(function()
+	idxPage -= 1
+	sound(S.Click, 0.5)
+	refreshIndex()
+end)
+nextBtn.Activated:Connect(function()
+	idxPage += 1
+	sound(S.Click, 0.5)
+	refreshIndex()
+end)
+local searchToken = 0
+searchBox:GetPropertyChangedSignal("Text"):Connect(function()
+	searchToken += 1
+	local my = searchToken
+	-- Wait for a pause in typing before scanning 10k names
+	task.delay(0.25, function()
+		if my ~= searchToken then
+			return
+		end
+		idxSearch = searchBox.Text
+		idxPage = 1
+		refreshIndex()
+	end)
+end)
+
 function refreshIndex()
 	if not data or not idxPanel.frame.Visible then
 		return
@@ -1878,41 +1954,64 @@ function refreshIndex()
 	for _, id in data.discovered do
 		found[id] = true
 	end
-	local count, shown, shownFound = 0, 0, 0
-	for _, e in Roster.List do
-		local id = e.id
-		local isFound = found[id] == true
-		if isFound then
-			count += 1
+	local count = #data.discovered
+	local query = normName(idxSearch)
+	local searching = query ~= ""
+	local matches, shownFound = {}, 0
+	for _, e in idxSorted do
+		local isFound = found[e.id] == true
+		-- MINE = your collection; league tabs show everyone, with ??? for unknowns.
+		-- A search looks through every player regardless of tab.
+		local visible
+		if searching then
+			visible = string.find(searchKey[e.id], query, 1, true) ~= nil
+		elseif idxFilter == "ALL" then
+			visible = isFound
+		else
+			visible = e.league == idxFilter
 		end
-		-- ALL = your collection; league tabs show everyone, with ??? for unknowns
-		local visible = if idxFilter == "ALL" then isFound else e.league == idxFilter
-		if idxRarity ~= 0 and e.rarity ~= idxRarity then
+		if visible and idxRarity ~= 0 and e.rarity ~= idxRarity then
 			visible = false
 		end
-		local c = if visible then getCell(e) else idxCells[id]
-		if not c then
-			continue
-		end
-		c.cell.Visible = visible
 		if visible then
-			shown += 1
+			table.insert(matches, e)
 			if isFound then
 				shownFound += 1
 			end
 		end
-		if isFound then
+	end
+	local shown = #matches
+	local pages = math.max(1, math.ceil(shown / PAGE))
+	idxPage = math.clamp(idxPage, 1, pages)
+	for _, c in idxShown do
+		c.cell.Visible = false
+	end
+	table.clear(idxShown)
+	local first = (idxPage - 1) * PAGE
+	for i = first + 1, math.min(shown, first + PAGE) do
+		local e = matches[i]
+		local c = getCell(e)
+		c.cell.LayoutOrder = i
+		c.cell.Visible = true
+		table.insert(idxShown, c)
+		if found[e.id] then
 			c.shirt.BackgroundColor3 = e.kitPrimary
 			c.num.Text = tostring(e.number)
 			c.name.Text = e.name
+			c.name.TextColor3 = Color3.new(1, 1, 1)
 			c.inc.Visible = true
 		else
 			c.shirt.BackgroundColor3 = Color3.fromRGB(20, 20, 25)
 			c.num.Text = "?"
-			c.name.Text = "???"
+			-- You typed the name, so show it, greyed out
+			c.name.Text = if searching then e.name else "???"
+			c.name.TextColor3 = Color3.fromRGB(130, 130, 150)
 			c.inc.Visible = false
 		end
 	end
+	scroll.CanvasPosition = Vector2.zero
+	pager.Visible = pages > 1
+	pageLabel.Text = string.format("%d / %d", idxPage, pages)
 	for id, b in tabButtons do
 		local st = b:FindFirstChildOfClass("UIStroke")
 		st.Color = if id == idxFilter then Color3.new(1, 1, 1) else Color3.new(0, 0, 0)
@@ -1925,8 +2024,9 @@ function refreshIndex()
 	end
 	local league = Roster.LeagueById[idxFilter]
 	local rarityName = if idxRarity ~= 0 then Config.Rarities[idxRarity].name .. " " else ""
-	idxCount.Text = if league
-		then string.format("%s%s %d/%d", rarityName, league.name, shownFound, shown)
+	idxCount.Text = if searching
+		then string.format("%d match%s (%d found)", shown, if shown == 1 then "" else "es", shownFound)
+		elseif league then string.format("%s%s %d/%d", rarityName, league.name, shownFound, shown)
 		elseif idxRarity ~= 0 then string.format("%sfound: %d", rarityName, shown)
 		else string.format(
 			"Found %d / %d  (🪙 at %d)",

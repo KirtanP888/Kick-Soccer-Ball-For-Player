@@ -5,6 +5,7 @@
 local Config = require(script.Parent.Config)
 local Extra = require(script.Parent.RosterExtra)
 local Deep = require(script.Parent.RosterDeep)
+local More = require(script.Parent.RosterMore)
 
 local rgb = Color3.fromRGB
 
@@ -173,10 +174,13 @@ local Kits = {
 for _, l in Extra.Leagues do
 	table.insert(Leagues, l)
 end
+for _, l in More.Leagues do
+	table.insert(Leagues, l)
+end
 
 -- Club info (badge name, abbreviation, style). Adds kits for clubs that define colors.
 local Clubs = {}
-for line in string.gmatch(Extra.CLUBS .. "\n" .. Deep.CLUBS, "[^\n]+") do
+for line in string.gmatch(Extra.CLUBS .. "\n" .. Deep.CLUBS .. "\n" .. More.CLUBS, "[^\n]+") do
 	local f = string.split(line, ";")
 	if #f < 5 then
 		continue
@@ -826,7 +830,7 @@ local function rarityFor(ovr: number, league: string, goat: boolean): number
 end
 
 local seen = {}
-for line in string.gmatch(DATA .. "\n" .. Extra.PLAYERS .. "\n" .. Deep.PLAYERS, "[^\n]+") do
+for line in string.gmatch(DATA .. "\n" .. Extra.PLAYERS .. "\n" .. Deep.PLAYERS .. "\n" .. More.PLAYERS, "[^\n]+") do
 	local f = string.split(line, ";")
 	if #f < 8 then
 		continue
