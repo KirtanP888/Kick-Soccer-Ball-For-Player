@@ -19,8 +19,8 @@ end
 
 -- Pitch layout (studs). Kick line is at Z = 0, the pitch runs toward +Z.
 Config.PitchWidth = 300
-Config.PitchLength = 540
-Config.ZoneLength = 75
+Config.PitchLength = 1100
+Config.ZoneLength = 155
 
 -- Zones: farther = rarer. Weights are percentage chances per rarity index.
 -- A specific GOAT is roughly 1 in a million even in the GOAT Zone.
@@ -51,7 +51,7 @@ Config.GoldenChance = 0.04
 Config.GoldenMultiplier = 3
 Config.GoldenOvrBonus = 3
 Config.KickCooldown = 1.0
-Config.RunnerSpeed = 75
+Config.RunnerSpeed = 140
 
 -- Rebirth: resets cash, upgrades and squad for a permanent income boost.
 Config.RebirthBase = 250000
@@ -83,7 +83,7 @@ Config.PvpRewardSeconds = 90 -- PvP winner gets this many seconds of the richer 
 Config.YouthOvr = 40 -- filler when a squad has fewer than 11 players
 
 function Config.MaxDistance(powerLevel: number): number
-	return math.min(80 + 38 * powerLevel, Config.PitchLength - 15)
+	return math.min(170 + 78 * powerLevel, Config.PitchLength - 15)
 end
 
 function Config.UpgradeCost(name: string, level: number): number

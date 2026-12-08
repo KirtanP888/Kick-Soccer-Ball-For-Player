@@ -28,7 +28,10 @@ local rng = Random.new()
 local states = {} -- [Player] = state
 local runners = {} -- active running footballers
 
-local PAD_TOP_Y = 1.6
+local XI_SIZE = 11 -- pads 1..11 are the mini pitch, the rest are dugout seats
+local PITCH_SCALE = 0.72
+local BENCH_SCALE = 0.55
+local SQUAD_TAG_DISTANCE = 45
 
 ------------------------------------------------------------------------
 -- Data. Saved by player name so adding players never breaks old saves.
@@ -203,14 +206,16 @@ local function notify(player, text, color)
 end
 
 local function padRoot(rig, pad: BasePart)
-	local pos = Vector3.new(pad.Position.X, PAD_TOP_Y + Rig.RootHeight(rig), pad.Position.Z)
+	local top = pad.Position.Y + pad.Size.X / 2
+	local pos = Vector3.new(pad.Position.X, top + Rig.RootHeight(rig), pad.Position.Z)
 	return CFrame.lookAt(pos, pos + Vector3.new(0, 0, 1))
 end
 
 local function poseOnPad(rig, pad, parts, cfs)
 	Rig.Pose(rig, padRoot(rig, pad), nil, parts, cfs)
+	local top = pad.Position.Y + pad.Size.X / 2
 	table.insert(parts, rig.ball)
-	table.insert(cfs, CFrame.new(pad.Position.X + 0.6 * rig.S, PAD_TOP_Y + 0.9, pad.Position.Z + 1.5 * rig.S))
+	table.insert(cfs, CFrame.new(pad.Position.X + 0.6 * rig.S, top + 0.9, pad.Position.Z + 1.5 * rig.S))
 end
 
 local function refreshPads(st)
@@ -221,8 +226,11 @@ local function refreshPads(st)
 	local unlocked = Config.SlotCount(st.data.slots)
 	for i, pad in plot.pads do
 		local open = i <= unlocked
-		pad.Color = if open then Color3.new(1, 1, 1) else Color3.fromRGB(60, 60, 60)
-		pad.Transparency = if open then 0 else 0.5
+		local onPitch = pad:GetAttribute("OnPitch")
+		pad.Color = if open
+			then (if onPitch then Color3.fromRGB(235, 255, 235) else Color3.new(1, 1, 1))
+			else Color3.fromRGB(60, 60, 60)
+		pad.Transparency = if open then (if onPitch then 0.55 else 0) else 0.6
 		pad.Material = if open then Enum.Material.SmoothPlastic else Enum.Material.Glass
 		pad.Lock.Enabled = not open
 	end
@@ -265,15 +273,72 @@ local function attachSellPrompt(st, padIndex, rig)
 	end)
 end
 
-local function placeOnPad(st, padIndex, rig)
-	local pad = st.plot.pads[padIndex]
-	rig.model:SetAttribute("Owner", st.player.UserId)
+-- Puts every squad member in place: the best XI (by OVR) on the mini pitch in formation,
+-- everyone else on the dugout seats. Rigs are rebuilt only when they change size.
+-- Data keys in st.data.squad are just storage slots; where a player stands comes from rank.
+local function layoutSquad(st)
+	if not st.plot then
+		return
+	end
+	local order = {}
+	for key in st.data.squad do
+		local idx = tonumber(key)
+		if idx and not st.arriving[idx] then
+			table.insert(order, idx)
+		end
+	end
+	table.sort(order, function(a, b)
+		local sa, sb = st.data.squad[tostring(a)], st.data.squad[tostring(b)]
+		local oa, ob = Roster.Ovr(sa.id, sa.golden), Roster.Ovr(sb.id, sb.golden)
+		if oa ~= ob then
+			return oa > ob
+		end
+		return a < b
+	end)
+
 	local parts, cfs = {}, {}
-	poseOnPad(rig, pad, parts, cfs)
-	workspace:BulkMoveTo(parts, cfs, Enum.BulkMoveMode.FireCFrameChanged)
-	rig.model:SetAttribute("OnPad", true)
-	st.rigs[padIndex] = rig
-	attachSellPrompt(st, padIndex, rig)
+	for rank, idx in order do
+		local s = st.data.squad[tostring(idx)]
+		local spot = st.plot.pads[rank]
+		if not spot then
+			break
+		end
+		local onPitch = rank <= XI_SIZE
+		local mul = if onPitch then PITCH_SCALE else BENCH_SCALE
+		local rig = st.rigs[idx]
+		if rig and rig.mul ~= mul then
+			rig.model:Destroy()
+			rig = nil
+		end
+		if not rig then
+			rig = Rig.Build(s.id, s.golden, footballersFolder, mul)
+			rig.mul = mul
+			rig.model:SetAttribute("Owner", st.player.UserId)
+			local tag = rig.torso:FindFirstChild("Tag")
+			if tag then
+				tag.MaxDistance = SQUAD_TAG_DISTANCE
+			end
+			st.rigs[idx] = rig
+			attachSellPrompt(st, idx, rig)
+		end
+		-- Toggle the flags so client animators re-capture the new spot
+		rig.model:SetAttribute("OnPad", false)
+		rig.model:SetAttribute("OnPitch", false)
+		poseOnPad(rig, spot, parts, cfs)
+		rig.model:SetAttribute("Rank", rank)
+		rig.model:SetAttribute("Home", Vector3.new(spot.Position.X, spot.Position.Y + spot.Size.X / 2, spot.Position.Z))
+		rig.pendingFlag = if onPitch then "OnPitch" else "OnPad"
+	end
+	if #parts > 0 then
+		workspace:BulkMoveTo(parts, cfs, Enum.BulkMoveMode.FireCFrameChanged)
+	end
+	for _, idx in order do
+		local rig = st.rigs[idx]
+		if rig and rig.pendingFlag then
+			rig.model:SetAttribute(rig.pendingFlag, true)
+			rig.pendingFlag = nil
+		end
+	end
 end
 
 function sellFootballer(st, padIndex, quiet)
@@ -294,9 +359,11 @@ function sellFootballer(st, padIndex, quiet)
 		rig.model:Destroy()
 		st.rigs[padIndex] = nil
 	end
+	st.arriving[padIndex] = nil
 	setMoney(st, st.data.money + value)
 	recomputeIncome(st)
 	if not quiet then
+		layoutSquad(st)
 		pushData(st)
 		notify(
 			st.player,
@@ -347,12 +414,11 @@ local function spawnSquad(st)
 	for key, s in st.data.squad do
 		local idx = tonumber(key)
 		if idx and Roster.ById[s.id] and st.plot.pads[idx] then
-			local rig = Rig.Build(s.id, s.golden, footballersFolder)
-			placeOnPad(st, idx, rig)
-		else
-			st.data.squad[key] = nil
+			continue
 		end
+		st.data.squad[key] = nil
 	end
+	layoutSquad(st)
 end
 
 local function onPlayerAdded(player)
@@ -387,6 +453,7 @@ local function onPlayerAdded(player)
 		canSave = canSave,
 		plot = plot,
 		rigs = {},
+		arriving = {}, -- pads whose new player is still running home
 		income = 0,
 		kicking = false,
 		lastKick = 0,
@@ -422,6 +489,7 @@ local function clearSquadModels(st)
 		rig.model:Destroy()
 	end
 	st.rigs = {}
+	st.arriving = {}
 	for i = #runners, 1, -1 do
 		if runners[i].st == st then
 			if runners[i].rig.model.Parent then
@@ -505,7 +573,7 @@ local function pickFootballer(rarity)
 end
 
 local function groundY(z)
-	return if z < -11 then 0.6 else 0
+	return if z < -15 and z > -74 then 0.8 elseif z < -11 then 0.6 else 0
 end
 
 local CELEBRATIONS = { "siuu", "kneeslide", "backflip", "airplane", "juggle", "skypoint" }
@@ -554,10 +622,10 @@ local function onLand(st, landPos: Vector3, zone: number, distance: number)
 	if pad then
 		st.data.squad[tostring(pad)] = { id = entry.id, golden = golden }
 		st.rigs[pad] = rig
+		st.arriving[pad] = true
 		recomputeIncome(st)
-		local padPart = st.plot.pads[pad]
-		table.insert(waypoints, Vector3.new(st.plot.x, 0, -16))
-		table.insert(waypoints, Vector3.new(padPart.Position.X, 0, padPart.Position.Z))
+		table.insert(waypoints, Vector3.new(st.plot.x, 0, -14))
+		table.insert(waypoints, Vector3.new(st.plot.x, 0, -30))
 	else
 		table.insert(waypoints, Vector3.new(st.plot.x, 0, -4))
 	end
@@ -634,8 +702,8 @@ Remotes.KickRequest.OnServerEvent:Connect(function(player, power)
 	local landX = math.clamp(start.X + side, -Config.PitchWidth / 2 + 10, Config.PitchWidth / 2 - 10)
 	local land = Vector3.new(landX, 0, start.Z + distance)
 	local zone = Config.ZoneForDistance(math.max(0, land.Z))
-	local flight = 1.0 + distance / 250
-	local height = 10 + distance * 0.2
+	local flight = 1.2 + distance / 230
+	local height = 12 + distance * 0.2
 
 	Remotes.BallKicked:FireAllClients(player.UserId, start, land, flight, height, perfect, zone)
 	task.delay(flight, onLand, st, land, zone, distance)
@@ -753,9 +821,9 @@ RunService.Heartbeat:Connect(function(dt)
 			if #r.waypoints == 0 then
 				table.remove(runners, i)
 				if r.pad and r.st.rigs[r.pad] == rig then
-					poseOnPad(rig, r.st.plot.pads[r.pad], parts, cfs)
-					rig.model:SetAttribute("OnPad", true)
-					attachSellPrompt(r.st, r.pad, rig)
+					-- Swap the full-size runner for a lineup-sized player in their spot
+					r.st.arriving[r.pad] = nil
+					layoutSquad(r.st)
 				else
 					rig.model:Destroy()
 				end
@@ -847,6 +915,7 @@ Remotes.SellPad.OnServerInvoke = function(player, which)
 				count += 1
 			end
 		end
+		layoutSquad(st)
 		pushData(st)
 		return true, string.format("Sold %d players for %s", count, Config.FormatMoney(total))
 	end

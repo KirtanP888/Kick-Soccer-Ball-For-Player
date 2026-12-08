@@ -14,8 +14,10 @@ local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local Ui = require(script.Parent:WaitForChild("Ui"))
 local KickAnim = require(script.Parent:WaitForChild("KickAnim"))
 local Idle = require(script.Parent:WaitForChild("Idle"))
+local Pitch = require(script.Parent:WaitForChild("Pitch"))
 local MatchUi = require(script.Parent:WaitForChild("MatchUi"))
 local Mystery = require(script.Parent:WaitForChild("Mystery"))
+local RevealFx = require(script.Parent:WaitForChild("RevealFx"))
 local Badge = require(Shared:WaitForChild("Badge"))
 local new, text, button, corner, stroke, sound, toast =
 	Ui.new, Ui.text, Ui.button, Ui.corner, Ui.stroke, Ui.sound, Ui.toast
@@ -818,6 +820,34 @@ local function showReveal(result)
 		Parent = gui,
 	}, { corner(20), new("UIStroke", { Thickness = 5, Color = rarity.color }) })
 	local scale = new("UIScale", { Scale = 0, Parent = card })
+	card.Rotation = -14
+	-- Shine that sweeps across the card
+	local clip = new("Frame", {
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		ClipsDescendants = true,
+		ZIndex = 33,
+		Parent = card,
+	}, { corner(20) })
+	local shine = new("Frame", {
+		Size = UDim2.new(0, 90, 1.6, 0),
+		Position = UDim2.new(0, -160, -0.3, 0),
+		Rotation = 20,
+		BackgroundColor3 = Color3.new(1, 1, 1),
+		BackgroundTransparency = 0.55,
+		BorderSizePixel = 0,
+		ZIndex = 33,
+		Parent = clip,
+	}, {
+		new("UIGradient", {
+			Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 1),
+				NumberSequenceKeypoint.new(0.5, 0),
+				NumberSequenceKeypoint.new(1, 1),
+			}),
+		}),
+	})
+	local cardStroke = card:FindFirstChildOfClass("UIStroke")
 
 	local ovrCard = Ui.ovrCard(Roster.Ovr(result.id, result.golden), rarity, UDim2.fromOffset(78, 64), card)
 	ovrCard.Position = UDim2.fromOffset(14, 14)
@@ -840,6 +870,8 @@ local function showReveal(result)
 		TextColor3 = if result.golden then Color3.fromRGB(255, 210, 60) else rarity.color,
 		Parent = card,
 	})
+	local slam = new("UIScale", { Scale = 2.6, Parent = rarityText })
+	rarityText.TextTransparency = 1
 	if rarity.name == "GOAT" or rarity.name == "Icon" then
 		rarityText.TextColor3 = Color3.new(1, 1, 1)
 		local g = new("UIGradient", {
@@ -900,6 +932,52 @@ local function showReveal(result)
 
 	TweenService:Create(scale, TweenInfo.new(0.45, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 })
 		:Play()
+	TweenService:Create(card, TweenInfo.new(0.5, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Rotation = 0 })
+		:Play()
+	-- Rarity word slams down onto the card
+	task.delay(0.3, function()
+		TweenService:Create(slam, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Scale = 1 })
+			:Play()
+		TweenService:Create(rarityText, TweenInfo.new(0.15), { TextTransparency = 0 }):Play()
+		task.wait(0.22)
+		shake(0.25 + e.rarity * 0.1, 0.15)
+		sound(S.Bounce, 0.5, 0.7)
+	end)
+	-- OVR counts up from 0
+	local ovrLabel = ovrCard:FindFirstChild("Ovr")
+	if ovrLabel then
+		local target = Roster.Ovr(result.id, result.golden)
+		task.spawn(function()
+			local t0 = os.clock()
+			while card.Parent do
+				local a = math.clamp((os.clock() - t0) / 0.7, 0, 1)
+				ovrLabel.Text = tostring(math.floor(target * (1 - (1 - a) ^ 3) + 0.5))
+				if a >= 1 then
+					break
+				end
+				RunService.RenderStepped:Wait()
+			end
+		end)
+	end
+	-- Shine sweep (twice for the rare stuff)
+	task.spawn(function()
+		for _ = 1, (if e.rarity >= 4 or result.golden then 2 else 1) do
+			task.wait(0.45)
+			shine.Position = UDim2.new(0, -160, -0.3, 0)
+			TweenService:Create(shine, TweenInfo.new(0.55, Enum.EasingStyle.Quad), {
+				Position = UDim2.new(1, 60, -0.3, 0),
+			}):Play()
+		end
+	end)
+	-- Pulsing border glow for Epic and up
+	if cardStroke and e.rarity >= 4 then
+		task.spawn(function()
+			while card.Parent do
+				cardStroke.Thickness = 5 + math.abs(math.sin(os.clock() * 5)) * 4
+				RunService.RenderStepped:Wait()
+			end
+		end)
+	end
 
 	if e.rarity >= 4 or result.golden then
 		confetti({ rarity.color, Color3.new(1, 1, 1), Color3.fromRGB(255, 220, 60) })
@@ -1012,6 +1090,7 @@ local function playMystery(result)
 		end)
 	end
 
+	local fx = if model then RevealFx.Mystery(model) else nil
 	mysteryFrame.Visible = true
 	mysteryScale.Scale = 0.4
 	TweenService:Create(mysteryScale, TweenInfo.new(0.3, Enum.EasingStyle.Back), { Scale = 1 }):Play()
@@ -1038,6 +1117,9 @@ local function playMystery(result)
 			mysteryStroke.Color = c
 			if model then
 				Mystery.SetOutline(model, c)
+			end
+			if fx then
+				fx:Tier(tier, c)
 			end
 			if tier > 1 then
 				sound(S.Chime, 0.4, 0.8 + tier * 0.12)
@@ -1070,15 +1152,20 @@ local function revealMoment(result)
 	local model = result.model
 	if model then
 		Mystery.Reveal(model)
+		RevealFx.Explode(model, e.rarity, result.golden == true)
 	end
 	revealSounds(e.rarity, result.golden)
+	-- Zoom punch: snap in, then breathe back out
+	fovTarget = 30
+	task.delay(0.14, function()
+		fovTarget = 62
+	end)
 	flashScreen(
 		if e.rarity >= 4 then rarity.color else Color3.new(1, 1, 1),
 		0.35 + e.rarity * 0.07,
 		0.5 + e.rarity * 0.08
 	)
 	shake(0.3 + e.rarity * 0.25, 0.25 + e.rarity * 0.06)
-	fovTarget = 62
 	if model and model.PrimaryPart then
 		local pos = model.PrimaryPart.Position * Vector3.new(1, 0, 1)
 		burst(pos, rarity.color, e.rarity >= 4)
@@ -1107,6 +1194,7 @@ Remotes.Caught.OnClientEvent:Connect(function(result)
 		playMystery(r)
 		revealMoment(r)
 		showReveal(r)
+		RevealFx.Finish()
 	end
 	revealing = false
 end)
@@ -1122,7 +1210,11 @@ task.spawn(function()
 		local mult = Config.IncomeMultiplier(data and data.rebirths)
 		if folder then
 			for _, m in folder:GetChildren() do
-				if m:GetAttribute("Owner") == player.UserId and m:GetAttribute("OnPad") and m.PrimaryPart then
+				if
+					m:GetAttribute("Owner") == player.UserId
+					and (m:GetAttribute("OnPad") or m:GetAttribute("OnPitch"))
+					and m.PrimaryPart
+				then
 					local income = Roster.Income(m:GetAttribute("FootballerId"), m:GetAttribute("Golden")) * 2 * mult
 					local bb = new("BillboardGui", {
 						Size = UDim2.fromOffset(120, 34),
@@ -1608,4 +1700,5 @@ task.spawn(function()
 end)
 
 Idle.Start()
+Pitch.Start()
 Mystery.Start()

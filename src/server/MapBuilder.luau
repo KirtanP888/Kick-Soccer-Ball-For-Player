@@ -270,7 +270,7 @@ local function buildWalls(map)
 				Material = Enum.Material.Concrete,
 				Parent = map,
 			})
-			for cz = zFrom + 4, zTo - 4, 7 do
+			for cz = zFrom + 4, zTo - 4, 9 do
 				if rng:NextNumber() < 0.55 then
 					local c = Color3.fromHSV(rng:NextNumber(), 0.6, 0.9)
 					part({
@@ -286,7 +286,7 @@ local function buildWalls(map)
 			end
 		end
 		-- Floodlight towers
-		for _, fz in { -60, L - 20 } do
+		for _, fz in { -60, L / 2, L - 20 } do
 			local fx = side * (HALF + 50)
 			part({
 				Name = "LightPole",
@@ -433,8 +433,145 @@ local PLOT_COLORS = {
 	Color3.fromRGB(240, 120, 40),
 }
 
-local PAD_COLS = { -15, -5, 5, 15 }
-local PAD_ROWS = { -24, -38, -52, -66, -80 }
+-- Mini pitch inside each plot: the best XI play on it, the rest sit in the dugout.
+local MINI_Z = -45 -- center of the mini pitch
+local MINI_W = 40
+local MINI_L = 58
+-- Formation spots (x, z offset from the mini pitch center, +z = attacking toward the big pitch).
+-- Order = squad rank: best player up front, worst in goal.
+local FORMATION = {
+	{ 0, 16 }, -- ST
+	{ -12, 12 }, -- LW
+	{ 12, 12 }, -- RW
+	{ 0, 2 }, -- CAM
+	{ -9, -2 }, -- CM
+	{ 9, -2 }, -- CM
+	{ -15, -12 }, -- LB
+	{ 15, -12 }, -- RB
+	{ -5, -15 }, -- CB
+	{ 5, -15 }, -- CB
+	{ 0, -25 }, -- GK
+}
+local BENCH_Z = -85
+local BENCH_SEATS = 9
+
+local function buildMiniPitch(model, x, color)
+	local cz = MINI_Z
+	local white = Color3.new(1, 1, 1)
+	part({
+		Name = "MiniPitch",
+		Size = Vector3.new(MINI_W, 0.2, MINI_L),
+		Position = Vector3.new(x, 0.7, cz),
+		Color = Color3.fromRGB(70, 165, 60),
+		Material = Enum.Material.Grass,
+		Parent = model,
+	})
+	-- Mowed stripes
+	for i = 0, 5 do
+		if i % 2 == 0 then
+			part({
+				Name = "MiniStripe",
+				Size = Vector3.new(MINI_W, 0.05, MINI_L / 6),
+				Position = Vector3.new(x, 0.81, cz - MINI_L / 2 + MINI_L / 12 + i * MINI_L / 6),
+				Color = Color3.fromRGB(84, 182, 72),
+				Material = Enum.Material.Grass,
+				CanCollide = false,
+				Parent = model,
+			})
+		end
+	end
+	local function line(sx, sz, px, pz)
+		part({
+			Name = "MiniLine",
+			Size = Vector3.new(sx, 0.06, sz),
+			Position = Vector3.new(x + px, 0.85, cz + pz),
+			Color = white,
+			CanCollide = false,
+			Parent = model,
+		})
+	end
+	line(MINI_W, 0.4, 0, MINI_L / 2 - 0.2)
+	line(MINI_W, 0.4, 0, -MINI_L / 2 + 0.2)
+	line(0.4, MINI_L, MINI_W / 2 - 0.2, 0)
+	line(0.4, MINI_L, -MINI_W / 2 + 0.2, 0)
+	line(MINI_W, 0.4, 0, 0)
+	for _, e in { -1, 1 } do
+		-- Penalty boxes
+		line(18, 0.4, 0, e * (MINI_L / 2 - 8))
+		line(0.4, 8, -9, e * (MINI_L / 2 - 4))
+		line(0.4, 8, 9, e * (MINI_L / 2 - 4))
+		-- Little goals (no collision so nobody gets stuck)
+		local gz = cz + e * (MINI_L / 2 + 0.6)
+		for _, gx in { -4, 4 } do
+			part({
+				Name = "MiniPost",
+				Size = Vector3.new(0.5, 4, 0.5),
+				Position = Vector3.new(x + gx, 2.8, gz),
+				Color = white,
+				CanCollide = false,
+				Parent = model,
+			})
+		end
+		part({
+			Name = "MiniBar",
+			Size = Vector3.new(8.5, 0.5, 0.5),
+			Position = Vector3.new(x, 4.8, gz),
+			Color = white,
+			CanCollide = false,
+			Parent = model,
+		})
+		part({
+			Name = "MiniNet",
+			Size = Vector3.new(8, 4, 0.1),
+			Position = Vector3.new(x, 2.8, gz + e * 2),
+			Color = white,
+			Transparency = 0.6,
+			Material = Enum.Material.ForceField,
+			CanCollide = false,
+			Parent = model,
+		})
+	end
+	-- Center circle (a thin ring of dots)
+	for a = 0, 15 do
+		local ang = a / 16 * math.pi * 2
+		line(0.6, 0.6, math.cos(ang) * 6, math.sin(ang) * 6)
+	end
+
+	-- Dugout at the back for the subs
+	part({
+		Name = "DugoutBack",
+		Size = Vector3.new(MINI_W + 2, 7, 1),
+		Position = Vector3.new(x, 4, BENCH_Z - 4),
+		Color = color:Lerp(Color3.new(0, 0, 0), 0.35),
+		Parent = model,
+	})
+	part({
+		Name = "DugoutRoof",
+		Size = Vector3.new(MINI_W + 2, 0.5, 7),
+		CFrame = CFrame.new(x, 7.8, BENCH_Z - 1) * CFrame.Angles(math.rad(-8), 0, 0),
+		Color = Color3.fromRGB(190, 225, 255),
+		Material = Enum.Material.Glass,
+		Transparency = 0.45,
+		CanCollide = false,
+		Parent = model,
+	})
+	part({
+		Name = "DugoutBench",
+		Size = Vector3.new(MINI_W, 1, 2.4),
+		Position = Vector3.new(x, 1.1, BENCH_Z - 2.4),
+		Color = color,
+		Parent = model,
+	})
+	local subsBoard = part({
+		Name = "SubsBoard",
+		Size = Vector3.new(10, 2.4, 0.4),
+		Position = Vector3.new(x, 9.6, BENCH_Z - 4),
+		Color = Color3.fromRGB(20, 20, 25),
+		CanCollide = false,
+		Parent = model,
+	})
+	surfaceText(subsBoard, Enum.NormalId.Back, "SUBS", Color3.fromRGB(255, 220, 60), Color3.fromRGB(20, 20, 25))
+end
 
 local function buildPlots(map)
 	-- Concrete apron behind the kick line
@@ -481,30 +618,41 @@ local function buildPlots(map)
 			})
 		end
 
+		buildMiniPitch(model, x, color)
+		model:SetAttribute("PitchCenter", Vector3.new(x, 0.8, MINI_Z))
+		model:SetAttribute("PitchSize", Vector3.new(MINI_W, 0, MINI_L))
+
+		-- Pads 1-11: formation spots on the mini pitch. Pads 12+: dugout seats.
 		local pads = {}
-		local n = 0
-		for _, rz in PAD_ROWS do
-			for _, cx in PAD_COLS do
-				n += 1
-				local pad = part({
-					Name = "Pad" .. n,
-					Shape = Enum.PartType.Cylinder,
-					Size = Vector3.new(1, 8, 8),
-					CFrame = CFrame.new(x + cx, 1.1, rz) * CFrame.Angles(0, 0, math.pi / 2),
-					Color = Color3.fromRGB(60, 60, 60),
-					Transparency = 0.5,
-					Parent = model,
-				})
-				pad:SetAttribute("Index", n)
-				local lockAnchor = Instance.new("BillboardGui")
-				lockAnchor.Name = "Lock"
-				lockAnchor.Size = UDim2.fromScale(4, 2)
-				lockAnchor.StudsOffsetWorldSpace = Vector3.new(0, 2.5, 0)
-				lockAnchor.MaxDistance = 80
-				lockAnchor.Parent = pad
-				label(lockAnchor, "LOCKED", Color3.fromRGB(200, 200, 200))
-				pads[n] = pad
-			end
+		local function makePad(n, cf, size, onPitch)
+			local pad = part({
+				Name = "Pad" .. n,
+				Shape = Enum.PartType.Cylinder,
+				Size = Vector3.new(0.2, size, size),
+				CFrame = cf * CFrame.Angles(0, 0, math.pi / 2),
+				Color = Color3.fromRGB(60, 60, 60),
+				Transparency = 0.5,
+				CanCollide = false,
+				Parent = model,
+			})
+			pad:SetAttribute("Index", n)
+			pad:SetAttribute("OnPitch", onPitch)
+			local lockAnchor = Instance.new("BillboardGui")
+			lockAnchor.Name = "Lock"
+			lockAnchor.Size = UDim2.fromScale(3, 1.5)
+			lockAnchor.StudsOffsetWorldSpace = Vector3.new(0, 1.5, 0)
+			lockAnchor.MaxDistance = 60
+			lockAnchor.Parent = pad
+			label(lockAnchor, "LOCKED", Color3.fromRGB(200, 200, 200))
+			pads[n] = pad
+		end
+		for n, spot in FORMATION do
+			makePad(n, CFrame.new(x + spot[1], 0.9, MINI_Z + spot[2]), 4, true)
+		end
+		local seatGap = MINI_W / BENCH_SEATS
+		for j = 1, BENCH_SEATS do
+			local sx = x - MINI_W / 2 + seatGap * (j - 0.5)
+			makePad(#FORMATION + j, CFrame.new(sx, 1.7, BENCH_Z), 3.4, false)
 		end
 
 		local kickSpot = part({

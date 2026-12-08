@@ -36,8 +36,12 @@ local function addPart(rig, name, size: Vector3, color: Color3, frame: string, o
 		m.MeshType = Enum.MeshType.Sphere
 		m.Parent = p
 	end
+	local scaled = offset.Rotation + offset.Position * S
+	-- Pivot name and offset let clients re-pose the rig without the server's tables
+	p:SetAttribute("F", frame)
+	p:SetAttribute("O", scaled)
 	p.Parent = rig.model
-	table.insert(rig.parts, { part = p, frame = frame, offset = offset.Rotation + offset.Position * S })
+	table.insert(rig.parts, { part = p, frame = frame, offset = scaled })
 	return p
 end
 
@@ -156,19 +160,21 @@ local function buildTag(rig, id, golden)
 	odds.Name = "Odds"
 end
 
-function Rig.Build(id: number, golden: boolean?, parent: Instance?)
+-- scaleMul shrinks or grows the whole rig (mini pitch and bench players are smaller).
+function Rig.Build(id: number, golden: boolean?, parent: Instance?, scaleMul: number?)
 	local e = Roster.ById[id]
 	local rarity = Config.Rarities[e.rarity]
 	local rig = {
 		model = Instance.new("Model"),
 		parts = {},
-		S = rarity.scale,
+		S = rarity.scale * (scaleMul or 1),
 		golden = golden,
 		entry = e,
 	}
 	rig.model.Name = e.name
 	rig.model:SetAttribute("FootballerId", id)
 	rig.model:SetAttribute("Golden", golden == true)
+	rig.model:SetAttribute("S", rig.S)
 
 	local shirt = if golden then GOLD else e.kitPrimary
 	local shorts = if golden then GOLD else e.kitSecondary
@@ -296,12 +302,11 @@ function Rig.Build(id: number, golden: boolean?, parent: Instance?)
 	return rig
 end
 
--- pose fields (all optional): leg, arm (swing, radians), raise (0..1 arms up),
--- side (0..1 arms out sideways), bob (base units), lean (radians forward)
 local EMPTY = {}
-function Rig.Pose(rig, root: CFrame, pose, outParts, outCFrames)
+
+-- Pivot frames for a pose. Shared with the client, which animates mini-pitch players itself.
+function Rig.Frames(root: CFrame, S: number, pose)
 	pose = pose or EMPTY
-	local S = rig.S
 	local leg = pose.leg or 0
 	local arm = pose.arm or 0
 	local raise = pose.raise or 0
@@ -309,16 +314,16 @@ function Rig.Pose(rig, root: CFrame, pose, outParts, outCFrames)
 	local r = root * CFrame.new(0, (pose.bob or 0) * S, 0) * CFrame.Angles(-(pose.lean or 0), 0, 0)
 	local armAngle = -raise * math.pi * 0.95
 	local sideAngle = side * 1.45
-	local frames = {
+	return {
 		root = r,
-		head = r * CFrame.new(0, 1.65 * S, 0),
+		head = r * CFrame.new(0, 1.65 * S, 0) * CFrame.Angles(pose.nod or 0, pose.turn or 0, 0),
 		armL = r
 			* CFrame.new(-1.5 * S, 0.9 * S, 0)
-			* CFrame.Angles(arm + armAngle, 0, -sideAngle - raise * 0.25)
+			* CFrame.Angles(arm + armAngle + (pose.armL or 0), 0, -sideAngle - raise * 0.25)
 			* CFrame.new(0, -0.9 * S, 0),
 		armR = r
 			* CFrame.new(1.5 * S, 0.9 * S, 0)
-			* CFrame.Angles(-arm + armAngle, 0, sideAngle + raise * 0.25)
+			* CFrame.Angles(-arm + armAngle + (pose.armR or 0), 0, sideAngle + raise * 0.25)
 			* CFrame.new(0, -0.9 * S, 0),
 		legL = r
 			* CFrame.new(-0.5 * S, -1 * S, 0)
@@ -329,6 +334,13 @@ function Rig.Pose(rig, root: CFrame, pose, outParts, outCFrames)
 			* CFrame.Angles(leg + (pose.legR or 0), 0, 0)
 			* CFrame.new(0, -1 * S, 0),
 	}
+end
+
+-- pose fields (all optional): leg, arm (swing, radians), raise (0..1 arms up),
+-- side (0..1 arms out sideways), bob (base units), lean (radians forward),
+-- legL/legR/armL/armR (extra per-limb swing), nod/turn (head)
+function Rig.Pose(rig, root: CFrame, pose, outParts, outCFrames)
+	local frames = Rig.Frames(root, rig.S, pose)
 	for _, info in rig.parts do
 		table.insert(outParts, info.part)
 		table.insert(outCFrames, frames[info.frame] * info.offset)
