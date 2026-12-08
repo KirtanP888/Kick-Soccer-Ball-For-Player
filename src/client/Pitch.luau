@@ -76,6 +76,8 @@ local function watch(model)
 		end
 	end
 	model:GetAttributeChangedSignal("OnPitch"):Connect(check)
+	-- A new spot can arrive without the flag visibly changing
+	model:GetAttributeChangedSignal("Home"):Connect(check)
 	model.AncestryChanged:Connect(function()
 		if not model.Parent then
 			members[model] = nil

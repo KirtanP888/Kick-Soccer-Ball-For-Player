@@ -652,7 +652,7 @@ local function buildPlots(map)
 		local seatGap = MINI_W / BENCH_SEATS
 		for j = 1, BENCH_SEATS do
 			local sx = x - MINI_W / 2 + seatGap * (j - 0.5)
-			makePad(#FORMATION + j, CFrame.new(sx, 1.7, BENCH_Z), 3.4, false)
+			makePad(#FORMATION + j, CFrame.new(sx, 0.7, BENCH_Z), 3.4, false)
 		end
 
 		local kickSpot = part({

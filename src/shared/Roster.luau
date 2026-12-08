@@ -4,6 +4,7 @@
 
 local Config = require(script.Parent.Config)
 local Extra = require(script.Parent.RosterExtra)
+local Deep = require(script.Parent.RosterDeep)
 
 local rgb = Color3.fromRGB
 
@@ -175,7 +176,7 @@ end
 
 -- Club info (badge name, abbreviation, style). Adds kits for clubs that define colors.
 local Clubs = {}
-for line in string.gmatch(Extra.CLUBS, "[^\n]+") do
+for line in string.gmatch(Extra.CLUBS .. "\n" .. Deep.CLUBS, "[^\n]+") do
 	local f = string.split(line, ";")
 	if #f < 5 then
 		continue
@@ -825,7 +826,7 @@ local function rarityFor(ovr: number, league: string, goat: boolean): number
 end
 
 local seen = {}
-for line in string.gmatch(DATA .. "\n" .. Extra.PLAYERS, "[^\n]+") do
+for line in string.gmatch(DATA .. "\n" .. Extra.PLAYERS .. "\n" .. Deep.PLAYERS, "[^\n]+") do
 	local f = string.split(line, ";")
 	if #f < 8 then
 		continue
@@ -895,6 +896,11 @@ for r in Config.Rarities do
 	end
 	local count = #Roster.ByRarity[r]
 	Roster.RarityOdds[r] = if best > 0 and count > 0 then count / best else math.huge
+end
+-- With so many Commons, one specific Common can be rarer than one specific Legendary.
+-- Floor each tier at 1.5x the tier below so rarer players always read as rarer.
+for r = 2, #Config.Rarities do
+	Roster.RarityOdds[r] = math.max(Roster.RarityOdds[r], Roster.RarityOdds[r - 1] * 1.5)
 end
 
 function Roster.Odds(id: number, golden: boolean?): number
