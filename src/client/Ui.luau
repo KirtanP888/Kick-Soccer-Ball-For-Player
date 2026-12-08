@@ -7,15 +7,33 @@ local Ui = {}
 
 local player = Players.LocalPlayer
 
+-- Licensed SFX from Roblox's free audio library (ProSoundEffects and APM).
+local function id(n)
+	return "rbxassetid://" .. n
+end
 Ui.Sounds = {
-	Kick = "rbxasset://sounds/action_jump_land.mp3",
-	Click = "rbxasset://sounds/volume_slider.ogg",
-	Big = "rbxasset://sounds/impact_explosion_03.mp3",
-	Oof = "rbxasset://sounds/oof.ogg",
-	Thud = "rbxasset://sounds/action_get_up.mp3",
-	Whoosh = "rbxasset://sounds/action_falling.ogg",
+	Kick = id(9119327493), -- soccer ball kick
+	Bounce = id(9119319631), -- ball bounce on grass
+	Whistle = id(9117261163), -- referee whistle
+	Cheer = id(9112766176), -- crowd cheer and applause
+	Groan = id(9114010229), -- crowd disappointment
+	Ambience = id(9119562817), -- stadium crowd loop
+	Cash = id(9113728756), -- cash register
+	Click = id(9119717529), -- UI switch click
+	Whoosh = id(9120718279), -- fast swish
+	DrumRoll = id(1842251033), -- snare drum roll
+	Boom = id(9125404320), -- deep impact
+	Chime = id(9114301515), -- synth chime (tier up)
+	Sparkle = id(9119447936), -- wind chimes sparkle
+	Shimmer = id(9125646918), -- magic shimmer whoosh
+	Sting = id(1840076509), -- short victory sting
+	Fanfare = id(1836473422), -- victory fanfare sting
 	Step = "rbxasset://sounds/action_footsteps_plastic.mp3",
 }
+-- Old names still used in places
+Ui.Sounds.Big = Ui.Sounds.Boom
+Ui.Sounds.Oof = Ui.Sounds.Groan
+Ui.Sounds.Thud = Ui.Sounds.Bounce
 
 function Ui.new(class, props, children)
 	local inst = Instance.new(class)
@@ -91,18 +109,35 @@ function Ui.button(props, label, color)
 	return b
 end
 
-function Ui.sound(id, volume, pitch)
-	local s = new("Sound", { SoundId = id, Volume = volume or 0.5, PlaybackSpeed = pitch or 1, Parent = SoundService })
+-- Play a one-shot sound. maxLength trims long clips with a short fade-out.
+function Ui.sound(soundId, volume, pitch, maxLength)
+	local s = new("Sound", {
+		SoundId = soundId,
+		Volume = volume or 0.5,
+		PlaybackSpeed = pitch or 1,
+		Parent = SoundService,
+	})
 	s:Play()
 	s.Ended:Connect(function()
 		s:Destroy()
 	end)
-	task.delay(5, function()
+	local life = maxLength or 12
+	task.delay(life, function()
 		if s.Parent then
+			if maxLength then
+				local tw = TweenService:Create(s, TweenInfo.new(0.6), { Volume = 0 })
+				tw:Play()
+				tw.Completed:Wait()
+			end
 			s:Destroy()
 		end
 	end)
+	return s
 end
+
+-- Low stadium crowd in the background
+local ambience = new("Sound", { SoundId = Ui.Sounds.Ambience, Volume = 0.12, Looped = true, Parent = SoundService })
+ambience:Play()
 
 Ui.gui = new("ScreenGui", {
 	Name = "KickGui",

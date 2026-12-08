@@ -15,6 +15,8 @@ local Ui = require(script.Parent:WaitForChild("Ui"))
 local KickAnim = require(script.Parent:WaitForChild("KickAnim"))
 local Idle = require(script.Parent:WaitForChild("Idle"))
 local MatchUi = require(script.Parent:WaitForChild("MatchUi"))
+local Mystery = require(script.Parent:WaitForChild("Mystery"))
+local Badge = require(Shared:WaitForChild("Badge"))
 local new, text, button, corner, stroke, sound, toast =
 	Ui.new, Ui.text, Ui.button, Ui.corner, Ui.stroke, Ui.sound, Ui.toast
 local S = Ui.Sounds
@@ -495,6 +497,17 @@ local function endKick()
 	kicking = false
 end
 
+local endToken = 0
+local function scheduleEnd(delay)
+	endToken += 1
+	local token = endToken
+	task.delay(delay, function()
+		if token == endToken and kicking then
+			endKick()
+		end
+	end)
+end
+
 local function getKickSpot()
 	local idx = player:GetAttribute("Plot")
 	local plots = workspace:FindFirstChild("Plots")
@@ -710,7 +723,7 @@ Remotes.BallKicked.OnClientEvent:Connect(
 					burst(land, color, zone >= 5)
 					if mine then
 						shake(if zone >= 5 then 1.6 else 0.8, 0.35)
-						sound(S.Thud, 0.8)
+						sound(S.Bounce, 1)
 						fovTarget = baseFov
 					end
 				end
@@ -740,11 +753,7 @@ Remotes.BallKicked.OnClientEvent:Connect(
 		end)
 
 		if mine then
-			task.delay(flight + 3.4, function()
-				if kicking then
-					endKick()
-				end
-			end)
+			scheduleEnd(flight + 3.4)
 		end
 	end
 )
@@ -812,12 +821,14 @@ local function showReveal(result)
 
 	local ovrCard = Ui.ovrCard(Roster.Ovr(result.id, result.golden), rarity, UDim2.fromOffset(78, 64), card)
 	ovrCard.Position = UDim2.fromOffset(14, 14)
-	local badge = Ui.leagueBadge(league, UDim2.fromOffset(46, 42), card)
-	badge.Position = UDim2.fromOffset(30, 84)
+	local badge = Ui.leagueBadge(league, UDim2.fromOffset(40, 38), card)
+	badge.Position = UDim2.fromOffset(10, 88)
+	local crest = Badge.Club(Roster.Clubs[e.club], UDim2.fromOffset(40, 46), card, 31)
+	crest.Position = UDim2.fromOffset(56, 84)
 	text({
-		Text = league.name,
-		Size = UDim2.fromOffset(100, 18),
-		Position = UDim2.fromOffset(4, 130),
+		Text = Roster.Clubs[e.club].name,
+		Size = UDim2.fromOffset(104, 18),
+		Position = UDim2.fromOffset(2, 136),
 		TextColor3 = Color3.fromRGB(200, 200, 220),
 		Parent = card,
 	})
@@ -854,6 +865,13 @@ local function showReveal(result)
 		TextColor3 = Color3.fromRGB(255, 230, 150),
 		Parent = card,
 	})
+	text({
+		Text = Config.FormatOdds(result.odds or Roster.Odds(result.id, result.golden)),
+		Size = UDim2.fromOffset(110, 26),
+		Position = UDim2.fromOffset(0, 160),
+		TextColor3 = rarity.color,
+		Parent = card,
+	})
 	local foot = ""
 	if result.autoSold then
 		foot = "Squad full! Auto-sold for " .. Config.FormatMoney(result.autoSold)
@@ -886,15 +904,6 @@ local function showReveal(result)
 	if e.rarity >= 4 or result.golden then
 		confetti({ rarity.color, Color3.new(1, 1, 1), Color3.fromRGB(255, 220, 60) })
 	end
-	if e.rarity >= 5 then
-		flashScreen(rarity.color, 0.8, 0.8)
-		sound(S.Big, 0.5)
-		shake(if e.rarity >= 6 then 2 else 1, 0.6)
-	elseif e.rarity == 1 then
-		sound(S.Oof, 0.4)
-	else
-		sound(S.Click, 0.8, 1.3)
-	end
 
 	local hold = if e.rarity >= 6 then 3.2 elseif e.rarity >= 4 then 2.6 else 1.8
 	task.wait(hold)
@@ -905,15 +914,188 @@ local function showReveal(result)
 	card:Destroy()
 end
 
-Remotes.Caught.OnClientEvent:Connect(function(result)
+------------------------------------------------------------------------
+-- Mystery reveal: zoom in on a black silhouette while the odds climb
+------------------------------------------------------------------------
+
+local TIER_NAMES = {}
+for i, r in Config.Rarities do
+	TIER_NAMES[i] = string.upper(r.name)
+end
+
+local mysteryFrame = new("Frame", {
+	Size = UDim2.fromOffset(460, 150),
+	AnchorPoint = Vector2.new(0.5, 0),
+	Position = UDim2.fromScale(0.5, 0.12),
+	BackgroundColor3 = Color3.fromRGB(10, 10, 16),
+	BackgroundTransparency = 0.25,
+	Visible = false,
+	ZIndex = 35,
+	Parent = gui,
+}, { corner(18) })
+local mysteryStroke = new("UIStroke", { Thickness = 4, Color = Color3.new(1, 1, 1), Parent = mysteryFrame })
+local mysteryScale = new("UIScale", { Parent = mysteryFrame })
+local mysteryTitle = text({
+	Text = "WHO IS IT?",
+	Size = UDim2.new(1, -20, 0, 34),
+	Position = UDim2.fromOffset(10, 8),
+	TextColor3 = Color3.fromRGB(220, 220, 235),
+	ZIndex = 36,
+	Parent = mysteryFrame,
+})
+local mysteryOdds = text({
+	Text = "1 in 2",
+	Size = UDim2.new(1, -20, 0, 64),
+	Position = UDim2.fromOffset(10, 42),
+	ZIndex = 36,
+	Parent = mysteryFrame,
+})
+mysteryOdds.Font = Enum.Font.GothamBlack
+local mysteryTier = text({
+	Text = "",
+	Size = UDim2.new(1, -20, 0, 32),
+	Position = UDim2.fromOffset(10, 108),
+	ZIndex = 36,
+	Parent = mysteryFrame,
+})
+
+local function revealSounds(rarityIndex, golden)
+	if rarityIndex <= 1 and not golden then
+		sound(S.Click, 0.7, 0.8)
+		return
+	end
+	sound(S.Boom, 0.45 + rarityIndex * 0.05)
+	if rarityIndex == 2 then
+		sound(S.Chime, 0.5, 1.2)
+	elseif rarityIndex == 3 then
+		sound(S.Sparkle, 0.6, 1, 2.5)
+	elseif rarityIndex == 4 then
+		sound(S.Sparkle, 0.7, 1, 2.5)
+		sound(S.Cheer, 0.35, 1, 3)
+	elseif rarityIndex <= 6 then
+		sound(S.Shimmer, 0.7)
+		sound(S.Sting, 0.6)
+		sound(S.Cheer, 0.5, 1, 4.5)
+	else
+		sound(S.Shimmer, 0.8)
+		sound(S.Fanfare, 0.7, 1, 6)
+		sound(S.Cheer, 0.7, 1, 7)
+	end
+end
+
+-- Runs while the silhouette is up. Returns when it's time to reveal.
+local function playMystery(result)
 	local e = Roster.ById[result.id]
-	-- Camera swings round to watch the celebration
-	if kicking and result.model then
-		holdModel = result.model
+	local model = result.model
+	local hold = result.hold or 1.5
+	local final = math.max(2, result.odds or Roster.Odds(result.id, result.golden))
+	local t0 = os.clock()
+
+	-- Camera: swoop in close on the silhouette, then keep pushing in
+	if kicking and model and model.PrimaryPart then
+		local root = model.PrimaryPart
+		local ext = model:GetExtentsSize()
+		local look = root.CFrame.LookVector * Vector3.new(1, 0, 1)
+		look = if look.Magnitude > 0.01 then look.Unit else Vector3.new(0, 0, -1)
+		local focus = root.Position + Vector3.new(0, ext.Y * 0.15, 0)
+		local dist = ext.Y * 1.5 + 5
+		camMode = "scripted"
+		camSpeed = 5
+		camTarget = CFrame.lookAt(focus + look * dist + Vector3.new(0, ext.Y * 0.25, 0), focus)
+		fovTarget = 52
+		task.delay(0.6, function()
+			if os.clock() - t0 < hold then
+				fovTarget = 40
+				camSpeed = 1.5
+				camTarget = CFrame.lookAt(focus + look * dist * 0.75 + Vector3.new(0, ext.Y * 0.15, 0), focus)
+			end
+		end)
+	end
+
+	mysteryFrame.Visible = true
+	mysteryScale.Scale = 0.4
+	TweenService:Create(mysteryScale, TweenInfo.new(0.3, Enum.EasingStyle.Back), { Scale = 1 }):Play()
+	mysteryTitle.Text = "WHO IS IT?"
+	local drum = if hold >= 1.8 then sound(S.DrumRoll, 0.5, 1, hold + 0.2) else nil
+
+	local lastTier = 0
+	local logMin, logMax = math.log(2), math.log(final)
+	local rollTime = math.max(0.6, hold - 0.25)
+	while true do
+		local t = os.clock() - t0
+		local x = math.clamp(t / rollTime, 0, 1)
+		-- Slow start, faster finish: "it keeps getting rarer..."
+		local eased = x * x * (3 - 2 * x)
+		local v = math.exp(logMin + (logMax - logMin) * eased)
+		mysteryOdds.Text = Config.FormatOdds(v)
+		local tier = math.clamp(1 + math.floor(x * e.rarity), 1, e.rarity)
+		if tier ~= lastTier then
+			lastTier = tier
+			local c = Config.Rarities[tier].color
+			mysteryTier.Text = TIER_NAMES[tier] .. "?"
+			mysteryTier.TextColor3 = c
+			mysteryOdds.TextColor3 = c
+			mysteryStroke.Color = c
+			if model then
+				Mystery.SetOutline(model, c)
+			end
+			if tier > 1 then
+				sound(S.Chime, 0.4, 0.8 + tier * 0.12)
+				shake(0.15 + tier * 0.08, 0.15)
+				mysteryScale.Scale = 1.12
+				TweenService:Create(mysteryScale, TweenInfo.new(0.2, Enum.EasingStyle.Back), { Scale = 1 }):Play()
+			end
+		end
+		if t >= hold then
+			break
+		end
+		RunService.RenderStepped:Wait()
+	end
+	if drum then
+		drum:Stop()
+	end
+	mysteryOdds.Text = Config.FormatOdds(final)
+	mysteryTitle.Text = (if result.golden then "GOLDEN " else "") .. e.name
+	task.delay(1.1, function()
+		local tw = TweenService:Create(mysteryScale, TweenInfo.new(0.2), { Scale = 0 })
+		tw:Play()
+		tw.Completed:Wait()
+		mysteryFrame.Visible = false
+	end)
+end
+
+local function revealMoment(result)
+	local e = Roster.ById[result.id]
+	local rarity = Config.Rarities[e.rarity]
+	local model = result.model
+	if model then
+		Mystery.Reveal(model)
+	end
+	revealSounds(e.rarity, result.golden)
+	flashScreen(
+		if e.rarity >= 4 then rarity.color else Color3.new(1, 1, 1),
+		0.35 + e.rarity * 0.07,
+		0.5 + e.rarity * 0.08
+	)
+	shake(0.3 + e.rarity * 0.25, 0.25 + e.rarity * 0.06)
+	fovTarget = 62
+	if model and model.PrimaryPart then
+		local pos = model.PrimaryPart.Position * Vector3.new(1, 0, 1)
+		burst(pos, rarity.color, e.rarity >= 4)
+		if e.rarity >= 5 then
+			lightBeam(pos, rarity.color)
+		end
+	end
+	-- Now orbit them while they celebrate
+	if kicking and model then
+		holdModel = model
 		camSpeed = 3
 	end
-	if e.rarity >= 5 and result.model and result.model.PrimaryPart then
-		lightBeam(result.model.PrimaryPart.Position * Vector3.new(1, 0, 1), Config.Rarities[e.rarity].color)
+end
+
+Remotes.Caught.OnClientEvent:Connect(function(result)
+	if kicking then
+		scheduleEnd((result.hold or 1.5) + 3.4)
 	end
 	table.insert(revealQueue, result)
 	if revealing then
@@ -921,7 +1103,10 @@ Remotes.Caught.OnClientEvent:Connect(function(result)
 	end
 	revealing = true
 	while #revealQueue > 0 do
-		showReveal(table.remove(revealQueue, 1))
+		local r = table.remove(revealQueue, 1)
+		playMystery(r)
+		revealMoment(r)
+		showReveal(r)
 	end
 	revealing = false
 end)
@@ -1074,7 +1259,9 @@ function refreshUpgrades()
 				Config.MaxDistance(math.min(lv + 1, u.max))
 			)
 		elseif name == "Luck" then
-			row.effect.Text = string.format("Rare boost: +%d%% -> +%d%%", lv * 18, math.min(lv + 1, u.max) * 18)
+			local step = math.floor(Config.LuckStep * 100 + 0.5)
+			row.effect.Text =
+				string.format("Rare boost: +%d%% -> +%d%% per tier", lv * step, math.min(lv + 1, u.max) * step)
 		else
 			row.effect.Text =
 				string.format("Pads: %d -> %d", Config.SlotCount(lv), Config.SlotCount(math.min(lv + 1, u.max)))
@@ -1167,19 +1354,25 @@ function refreshSquad()
 		local oc = Ui.ovrCard(Roster.Ovr(s.id, s.golden), rarity, UDim2.fromOffset(52, 42), row)
 		oc.Position = UDim2.fromOffset(8, 7)
 		local lb = Ui.leagueBadge(Roster.LeagueById[e.league], UDim2.fromOffset(36, 34), row)
-		lb.Position = UDim2.fromOffset(68, 11)
+		lb.Position = UDim2.fromOffset(66, 11)
+		local crest = Badge.Club(Roster.Clubs[e.club], UDim2.fromOffset(32, 38), row)
+		crest.Position = UDim2.fromOffset(106, 9)
 		text({
 			Text = (if s.golden then "Golden " else "") .. e.name,
-			Size = UDim2.fromOffset(260, 28),
-			Position = UDim2.fromOffset(114, 4),
+			Size = UDim2.fromOffset(250, 28),
+			Position = UDim2.fromOffset(146, 4),
 			TextXAlignment = Enum.TextXAlignment.Left,
 			TextColor3 = if s.golden then Color3.fromRGB(255, 210, 60) else Color3.new(1, 1, 1),
 			Parent = row,
 		})
 		text({
-			Text = rarity.name .. "  |  " .. Config.FormatRate(Roster.Income(s.id, s.golden)),
-			Size = UDim2.fromOffset(260, 20),
-			Position = UDim2.fromOffset(114, 32),
+			Text = rarity.name
+				.. "  |  "
+				.. Config.FormatRate(Roster.Income(s.id, s.golden))
+				.. "  |  "
+				.. Config.FormatOdds(Roster.Odds(s.id, s.golden)),
+			Size = UDim2.fromOffset(250, 20),
+			Position = UDim2.fromOffset(146, 32),
 			TextXAlignment = Enum.TextXAlignment.Left,
 			TextColor3 = rarity.color,
 			Parent = row,
@@ -1240,7 +1433,7 @@ local scroll = new("ScrollingFrame", {
 	Parent = idxPanel.frame,
 }, {
 	new("UIGridLayout", {
-		CellSize = UDim2.fromOffset(120, 150),
+		CellSize = UDim2.fromOffset(120, 162),
 		CellPadding = UDim2.fromOffset(8, 8),
 		SortOrder = Enum.SortOrder.LayoutOrder,
 	}),
@@ -1249,7 +1442,11 @@ local scroll = new("ScrollingFrame", {
 
 local idxFilter = "ALL"
 local idxCells = {}
-for _, e in Roster.List do
+-- Cells are built the first time they need to show (1000+ players is a lot of UI)
+local function getCell(e)
+	if idxCells[e.id] then
+		return idxCells[e.id]
+	end
 	local rarity = Config.Rarities[e.rarity]
 	local cell = new(
 		"Frame",
@@ -1272,6 +1469,8 @@ for _, e in Roster.List do
 	oc.Position = UDim2.fromOffset(4, 4)
 	local lb = Ui.leagueBadge(Roster.LeagueById[e.league], UDim2.fromOffset(26, 24), cell)
 	lb.Position = UDim2.new(1, -30, 0, 4)
+	local crest = Badge.Club(Roster.Clubs[e.club], UDim2.fromOffset(26, 30), cell)
+	crest.Position = UDim2.new(1, -30, 0, 32)
 	local name =
 		text({ Text = e.name, Size = UDim2.new(1, -8, 0, 24), Position = UDim2.fromOffset(4, 70), Parent = cell })
 	text({
@@ -1284,11 +1483,20 @@ for _, e in Roster.List do
 	local inc = text({
 		Text = Config.FormatRate(e.income),
 		Size = UDim2.new(1, -8, 0, 16),
-		Position = UDim2.fromOffset(4, 120),
+		Position = UDim2.fromOffset(4, 118),
 		TextColor3 = Color3.fromRGB(140, 255, 140),
 		Parent = cell,
 	})
-	idxCells[e.id] = { cell = cell, shirt = shirt, num = num, name = name, inc = inc, entry = e }
+	text({
+		Text = Config.FormatOdds(Roster.Odds(e.id)),
+		Size = UDim2.new(1, -8, 0, 18),
+		Position = UDim2.fromOffset(4, 138),
+		TextColor3 = Color3.fromRGB(255, 230, 150),
+		Parent = cell,
+	})
+	local c = { cell = cell, shirt = shirt, num = num, name = name, inc = inc, entry = e }
+	idxCells[e.id] = c
+	return c
 end
 
 local tabButtons = {}
@@ -1305,13 +1513,13 @@ local function addTab(id, label, color, order)
 	end)
 	tabButtons[id] = b
 end
-addTab("ALL", "ALL", Color3.fromRGB(90, 90, 110), 0)
+addTab("ALL", "MINE", Color3.fromRGB(90, 90, 110), 0)
 for i, l in Roster.Leagues do
 	addTab(l.id, l.icon, l.color, i)
 end
 
 function refreshIndex()
-	if not data then
+	if not data or not idxPanel.frame.Visible then
 		return
 	end
 	local found = {}
@@ -1319,22 +1527,29 @@ function refreshIndex()
 		found[id] = true
 	end
 	local count, shown, shownFound = 0, 0, 0
-	for id, c in idxCells do
-		local visible = idxFilter == "ALL" or c.entry.league == idxFilter
-		c.cell.Visible = visible
-		if found[id] then
+	for _, e in Roster.List do
+		local id = e.id
+		local isFound = found[id] == true
+		if isFound then
 			count += 1
 		end
+		-- ALL = your collection; league tabs show everyone, with ??? for unknowns
+		local visible = if idxFilter == "ALL" then isFound else e.league == idxFilter
+		local c = if visible then getCell(e) else idxCells[id]
+		if not c then
+			continue
+		end
+		c.cell.Visible = visible
 		if visible then
 			shown += 1
-			if found[id] then
+			if isFound then
 				shownFound += 1
 			end
 		end
-		if found[id] then
-			c.shirt.BackgroundColor3 = c.entry.kitPrimary
-			c.num.Text = tostring(c.entry.number)
-			c.name.Text = c.entry.name
+		if isFound then
+			c.shirt.BackgroundColor3 = e.kitPrimary
+			c.num.Text = tostring(e.number)
+			c.name.Text = e.name
 			c.inc.Visible = true
 		else
 			c.shirt.BackgroundColor3 = Color3.fromRGB(20, 20, 25)
@@ -1393,3 +1608,4 @@ task.spawn(function()
 end)
 
 Idle.Start()
+Mystery.Start()

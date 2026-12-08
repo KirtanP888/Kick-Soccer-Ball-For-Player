@@ -3,6 +3,7 @@
 -- Legends with 90+ OVR are Icons. Only players flagged G are GOATs.
 
 local Config = require(script.Parent.Config)
+local Extra = require(script.Parent.RosterExtra)
 
 local rgb = Color3.fromRGB
 
@@ -167,6 +168,33 @@ local Kits = {
 	grey = kit(rgb(120, 120, 130), rgb(40, 40, 50)),
 	yellow = kit(rgb(245, 220, 40), rgb(30, 90, 50)),
 }
+
+for _, l in Extra.Leagues do
+	table.insert(Leagues, l)
+end
+
+-- Club info (badge name, abbreviation, style). Adds kits for clubs that define colors.
+local Clubs = {}
+for line in string.gmatch(Extra.CLUBS, "[^\n]+") do
+	local f = string.split(line, ";")
+	if #f < 5 then
+		continue
+	end
+	local key = f[1]
+	if f[6] and f[7] then
+		Kits[key] = kit(Color3.fromHex(f[6]), Color3.fromHex(f[7]))
+	end
+	Clubs[key] = { key = key, name = f[2], abbr = f[3], style = f[4], stars = tonumber(f[5]) or 0 }
+end
+for key, k in Kits do
+	local c = Clubs[key]
+	if not c then
+		c = { key = key, name = key, abbr = string.upper(string.sub(key, 1, 3)), style = "plain", stars = 0 }
+		Clubs[key] = c
+	end
+	c.primary = k[1]
+	c.secondary = k[2]
+end
 
 local Skins = {
 	rgb(255, 214, 180),
@@ -767,6 +795,7 @@ Roster.ByName = {}
 Roster.ByRarity = {}
 Roster.ByLeague = {}
 Roster.Kits = Kits
+Roster.Clubs = Clubs
 Roster.Leagues = Leagues
 Roster.LeagueById = {}
 
@@ -796,7 +825,7 @@ local function rarityFor(ovr: number, league: string, goat: boolean): number
 end
 
 local seen = {}
-for line in string.gmatch(DATA, "[^\n]+") do
+for line in string.gmatch(DATA .. "\n" .. Extra.PLAYERS, "[^\n]+") do
 	local f = string.split(line, ";")
 	if #f < 8 then
 		continue
@@ -811,10 +840,12 @@ for line in string.gmatch(DATA, "[^\n]+") do
 	local league = f[3]
 	local flags = f[9] or ""
 	local goat = string.find(flags, "G") ~= nil
-	local k = Kits[f[4]] or Kits.grey
-	if not Kits[f[4]] then
-		warn("[Roster] unknown kit", f[4], "for", name)
+	local clubKey = f[4]
+	if not Kits[clubKey] then
+		warn("[Roster] unknown kit", clubKey, "for", name)
+		clubKey = "grey"
 	end
+	local k = Kits[clubKey]
 	if not Roster.LeagueById[league] then
 		warn("[Roster] unknown league", league, "for", name)
 		league = "ROW"
@@ -834,6 +865,7 @@ for line in string.gmatch(DATA, "[^\n]+") do
 		league = league,
 		rarity = rarity,
 		income = income,
+		club = clubKey,
 		kitPrimary = k[1],
 		kitSecondary = k[2],
 		skin = Skins[tonumber(f[5]) or 2] or Skins[2],
@@ -847,6 +879,31 @@ for line in string.gmatch(DATA, "[^\n]+") do
 	Roster.ByName[entry.name] = entry
 	table.insert(Roster.ByRarity[rarity], entry)
 	table.insert(Roster.ByLeague[league], entry)
+end
+
+-- Odds. For each rarity, the best chance across zones (no luck) of rolling that tier,
+-- split evenly between its players: the "1 in X" printed on cards and tags.
+Roster.RarityOdds = {}
+for r in Config.Rarities do
+	local best = 0
+	for _, z in Config.Zones do
+		local total = 0
+		for _, w in z.weights do
+			total += w
+		end
+		best = math.max(best, z.weights[r] / total)
+	end
+	local count = #Roster.ByRarity[r]
+	Roster.RarityOdds[r] = if best > 0 and count > 0 then count / best else math.huge
+end
+
+function Roster.Odds(id: number, golden: boolean?): number
+	local e = Roster.ById[id]
+	if not e then
+		return 1
+	end
+	local base = Roster.RarityOdds[e.rarity]
+	return base / (if golden then Config.GoldenChance else 1 - Config.GoldenChance)
 end
 
 function Roster.Income(id: number, golden: boolean?): number

@@ -22,16 +22,20 @@ Config.PitchWidth = 300
 Config.PitchLength = 540
 Config.ZoneLength = 75
 
--- Zones: farther = rarer. Weights are relative chances per rarity index.
+-- Zones: farther = rarer. Weights are percentage chances per rarity index.
+-- A specific GOAT is roughly 1 in a million even in the GOAT Zone.
 Config.Zones = {
-	{ name = "Sunday League", weights = { 80, 18, 2, 0, 0, 0, 0, 0 } },
-	{ name = "Lower Leagues", weights = { 45, 40, 14, 1, 0, 0, 0, 0 } },
-	{ name = "Pro Leagues", weights = { 0, 45, 40, 14, 1, 0, 0, 0 } },
-	{ name = "Top Flight", weights = { 0, 0, 50, 40, 9.5, 0.5, 0, 0 } },
-	{ name = "Champions", weights = { 0, 0, 0, 55, 38, 6.5, 0.45, 0.05 } },
-	{ name = "Ballon d'Or", weights = { 0, 0, 0, 20, 55, 22, 2.7, 0.3 } },
-	{ name = "GOAT Zone", weights = { 0, 0, 0, 0, 40, 44, 13, 3 } },
+	{ name = "Sunday League", weights = { 86, 13, 1, 0, 0, 0, 0, 0 } },
+	{ name = "Lower Leagues", weights = { 56, 34, 9, 1, 0, 0, 0, 0 } },
+	{ name = "Pro Leagues", weights = { 22, 45, 26, 6.5, 0.5, 0, 0, 0 } },
+	{ name = "Top Flight", weights = { 0, 32, 45, 19, 3.8, 0.2, 0, 0 } },
+	{ name = "Champions", weights = { 0, 6, 45, 37.5, 10, 1.45, 0.05, 0.00004 } },
+	{ name = "Ballon d'Or", weights = { 0, 0, 25, 45, 25, 4.8, 0.2, 0.0001 } },
+	{ name = "GOAT Zone", weights = { 0, 0, 0, 40, 45, 14.4, 0.6, 0.0002 } },
 }
+
+-- Seconds the caught player stays a black silhouette while the odds roll up, per rarity.
+Config.RevealHold = { 1.2, 1.5, 1.9, 2.3, 2.8, 3.3, 3.9, 4.6 }
 
 -- Upgrades. cost(level) = base * growth ^ level, where level is the current level.
 Config.Upgrades = {
@@ -95,6 +99,8 @@ function Config.SlotCount(slotLevel: number): number
 	return math.min(Config.StartSlots + slotLevel, Config.MaxSlots)
 end
 
+Config.LuckStep = 0.1
+
 -- Rarity weights for a zone after applying luck: each luck level makes rarer
 -- tiers inside the zone more likely.
 function Config.WeightsFor(zoneIndex: number, luckLevel: number)
@@ -108,7 +114,7 @@ function Config.WeightsFor(zoneIndex: number, luckLevel: number)
 	end
 	local out = {}
 	for i, w in base do
-		out[i] = w * (1 + 0.18 * luckLevel) ^ (i - lowest)
+		out[i] = w * (1 + Config.LuckStep * luckLevel) ^ (i - lowest)
 	end
 	return out
 end
@@ -130,6 +136,22 @@ function Config.FormatMoney(n: number): string
 		elseif v >= 10 then string.format("%.1f", v)
 		else string.format("%.2f", v)
 	return "$" .. s .. suffixes[i]
+end
+
+-- "1 in 1.2M" style odds text.
+function Config.FormatOdds(n: number): string
+	n = math.max(1, n)
+	if n < 1000 then
+		return "1 in " .. tostring(math.floor(n + 0.5))
+	end
+	local suffixes = { "K", "M", "B", "T" }
+	local i = 0
+	while n >= 1000 and i < #suffixes do
+		n /= 1000
+		i += 1
+	end
+	local fmt = if n >= 100 then "%.0f" elseif n >= 10 then "%.1f" else "%.2f"
+	return "1 in " .. string.format(fmt, n) .. suffixes[i]
 end
 
 function Config.FormatRate(n: number): string

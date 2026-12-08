@@ -545,7 +545,10 @@ local function onLand(st, landPos: Vector3, zone: number, distance: number)
 	local rig = Rig.Build(entry.id, golden, footballersFolder)
 	rig.model:SetAttribute("Owner", st.player.UserId)
 	local h = Rig.RootHeight(rig)
-	Rig.PoseNow(rig, CFrame.lookAt(Vector3.new(landPos.X, h, landPos.Z), Vector3.new(st.plot.x, h, -4)), { raise = 1 })
+	Rig.PoseNow(rig, CFrame.lookAt(Vector3.new(landPos.X, h, landPos.Z), Vector3.new(st.plot.x, h, -4)), {})
+	-- Mystery phase: clients show a black silhouette and roll the odds up until RevealAt
+	local hold = Config.RevealHold[entry.rarity] + (if golden then 0.6 else 0)
+	rig.model:SetAttribute("RevealAt", workspace:GetServerTimeNow() + hold)
 
 	local waypoints = { Vector3.new(st.plot.x + rng:NextNumber(-6, 6), 0, 6) }
 	if pad then
@@ -569,6 +572,7 @@ local function onLand(st, landPos: Vector3, zone: number, distance: number)
 		waypoints = waypoints,
 		pad = pad,
 		celeb = celeb,
+		hold = hold,
 		celebTime = 0,
 		celebDur = if entry.rarity >= 5 then 2.2 else 1.6,
 		phase = 0,
@@ -577,16 +581,30 @@ local function onLand(st, landPos: Vector3, zone: number, distance: number)
 
 	result.model = rig.model
 	result.celebration = celeb
+	result.hold = hold
+	result.odds = Roster.Odds(entry.id, golden)
 	Remotes.Caught:FireClient(st.player, result)
 	pushData(st)
 
 	if entry.rarity >= Config.RarityIndex.Mythic then
 		local r = Config.Rarities[entry.rarity]
-		for _, p in Players:GetPlayers() do
-			if p ~= st.player then
-				notify(p, string.format("%s just caught %s %s!", st.player.DisplayName, r.name, entry.name), r.color)
+		task.delay(hold, function()
+			for _, p in Players:GetPlayers() do
+				if p ~= st.player then
+					notify(
+						p,
+						string.format(
+							"%s just caught %s %s! (%s)",
+							st.player.DisplayName,
+							r.name,
+							entry.name,
+							Config.FormatOdds(result.odds)
+						),
+						r.color
+					)
+				end
 			end
-		end
+		end)
 	end
 end
 
@@ -709,6 +727,10 @@ RunService.Heartbeat:Connect(function(dt)
 		local S = rig.S
 		local h = Rig.RootHeight(rig)
 
+		if r.hold > 0 then
+			r.hold -= dt
+			continue
+		end
 		if r.celebTime < r.celebDur then
 			r.celebTime += dt
 			local root, pose, ballCf = celebrationFrame(r, math.clamp(r.celebTime / r.celebDur, 0, 1))

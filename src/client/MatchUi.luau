@@ -619,7 +619,7 @@ local function play(packet)
 
 	addFeed("Kick off! " .. home.name .. " vs " .. away.name, Color3.fromRGB(255, 220, 90))
 	popBanner("KICK OFF!", Color3.new(1, 1, 1), 1.2)
-	Ui.sound(Ui.Sounds.Click, 0.8)
+	Ui.sound(Ui.Sounds.Whistle, 0.6)
 
 	running = RunService.RenderStepped:Connect(function(dt)
 		local el = os.clock() - t0
@@ -633,6 +633,10 @@ local function play(packet)
 			if ev.kind == "ht" then
 				addFeed(ev.text, Color3.fromRGB(255, 220, 90))
 				popBanner("HALF TIME", Color3.new(1, 1, 1), 1)
+				Ui.sound(Ui.Sounds.Whistle, 0.6)
+				task.delay(0.4, function()
+					Ui.sound(Ui.Sounds.Whistle, 0.6)
+				end)
 			elseif ev.kind == "ft" then
 				addFeed(ev.text, Color3.fromRGB(255, 220, 90))
 			else
@@ -668,7 +672,12 @@ local function play(packet)
 							if yours then Color3.fromRGB(120, 255, 140) else Color3.fromRGB(255, 110, 110),
 							1.3
 						)
-						Ui.sound(if yours then Ui.Sounds.Big else Ui.Sounds.Oof, 0.5)
+						Ui.sound(Ui.Sounds.Kick, 0.7)
+						if yours then
+							Ui.sound(Ui.Sounds.Cheer, 0.6, 1, 3)
+						else
+							Ui.sound(Ui.Sounds.Groan, 0.5, 1, 2.5)
+						end
 						addFeed(
 							ev.minute .. "' " .. ev.text,
 							if yours then Color3.fromRGB(140, 255, 160) else Color3.fromRGB(255, 150, 150)
@@ -730,6 +739,15 @@ local function play(packet)
 					else Color3.fromRGB(255, 110, 110)
 			)
 			closeBtn.Visible = true
+			for i = 0, 2 do
+				task.delay(i * 0.35, function()
+					Ui.sound(Ui.Sounds.Whistle, 0.6, if i == 2 then 0.9 else 1)
+				end)
+			end
+			if myGoals > theirGoals then
+				Ui.sound(Ui.Sounds.Fanfare, 0.5, 1, 5)
+				Ui.sound(Ui.Sounds.Cheer, 0.5, 1, 4)
+			end
 		end
 	end)
 end

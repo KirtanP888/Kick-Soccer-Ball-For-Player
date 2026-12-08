@@ -5,6 +5,7 @@ local CollectionService = game:GetService("CollectionService")
 
 local Config = require(script.Parent.Config)
 local Roster = require(script.Parent.Roster)
+local Badge = require(script.Parent.Badge)
 
 local Rig = {}
 
@@ -63,7 +64,7 @@ local function buildTag(rig, id, golden)
 	local league = Roster.LeagueById[e.league]
 	local bb = Instance.new("BillboardGui")
 	bb.Name = "Tag"
-	bb.Size = UDim2.fromOffset(240, 96)
+	bb.Size = UDim2.fromOffset(240, 118)
 	bb.StudsOffsetWorldSpace = Vector3.new(0, 3.3 * rig.S, 0)
 	bb.MaxDistance = 140
 	bb.LightInfluence = 0
@@ -79,6 +80,7 @@ local function buildTag(rig, id, golden)
 	layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
 	layout.VerticalAlignment = Enum.VerticalAlignment.Center
 	layout.Padding = UDim.new(0, 4)
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
 	layout.Parent = row
 
 	local badge = Instance.new("Frame")
@@ -93,9 +95,14 @@ local function buildTag(rig, id, golden)
 		textLabel(badge, league.icon, Color3.new(1, 1, 1), UDim2.fromScale(0.86, 0.86), UDim2.fromScale(0.07, 0.07))
 	icon:FindFirstChildOfClass("UIStroke"):Destroy()
 
+	local crest = Badge.Club(Roster.Clubs[e.club], UDim2.fromOffset(26, 30), row)
+	crest.LayoutOrder = 1
+	badge.LayoutOrder = 0
+
 	local ovrCard = Instance.new("Frame")
 	ovrCard.Size = UDim2.fromOffset(46, 28)
 	ovrCard.BackgroundColor3 = rarity.color
+	ovrCard.LayoutOrder = 2
 	ovrCard.Parent = row
 	Instance.new("UICorner", ovrCard).CornerRadius = UDim.new(0, 8)
 	local ovrStroke = Instance.new("UIStroke")
@@ -139,6 +146,14 @@ local function buildTag(rig, id, golden)
 		UDim2.new(1, 0, 0, 18),
 		UDim2.fromOffset(0, 77)
 	)
+	local odds = textLabel(
+		bb,
+		Config.FormatOdds(Roster.Odds(id, golden)),
+		rarity.color,
+		UDim2.new(1, 0, 0, 18),
+		UDim2.fromOffset(0, 97)
+	)
+	odds.Name = "Odds"
 end
 
 function Rig.Build(id: number, golden: boolean?, parent: Instance?)
