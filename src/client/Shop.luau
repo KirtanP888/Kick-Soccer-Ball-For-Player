@@ -283,7 +283,7 @@ local function boostDesc(p)
 	end
 	local left = player:GetAttribute("Potion") or 0
 	return string.format(
-		"+%d%% Epic+ odds for 15 min. Stacks.%s",
+		"+%d%% luck for 15 min. Stacks.%s",
 		math.floor(Config.PotionBonus * 100),
 		if left > 0 then string.format("  (%d:%02d left)", left // 60, left % 60) else ""
 	)

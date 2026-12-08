@@ -25,6 +25,7 @@ local CosmeticFx = require(script.Parent:WaitForChild("CosmeticFx"))
 local FieldStream = require(script.Parent:WaitForChild("FieldStream"))
 local Aim = require(script.Parent:WaitForChild("Aim"))
 local TrainingUi = require(script.Parent:WaitForChild("TrainingUi"))
+local QuestsUi = require(script.Parent:WaitForChild("QuestsUi"))
 local LeaveScreen = require(script.Parent:WaitForChild("LeaveScreen"))
 local new, text, button, corner, stroke, sound, toast =
 	Ui.new, Ui.text, Ui.button, Ui.corner, Ui.stroke, Ui.sound, Ui.toast
@@ -142,6 +143,7 @@ local sideButtons = {
 	{ "Upgrades", Color3.fromRGB(255, 170, 40) },
 	{ "Squad", Color3.fromRGB(230, 80, 120) },
 	{ "Index", Color3.fromRGB(80, 150, 255) },
+	{ "Quests", Color3.fromRGB(255, 200, 40) },
 	{ "Matches", Color3.fromRGB(40, 190, 100) },
 	{ "Training", Color3.fromRGB(150, 90, 230) },
 	{ "Shop", Color3.fromRGB(255, 120, 200) },
@@ -1981,23 +1983,15 @@ local upgradeEffects = {
 	Bounce = function(lv)
 		return "+" .. pct(Config.RollFraction(lv))
 	end,
-	Scout = function(lv)
-		return string.format("x%.2f", Config.ScoutMultiplier(lv))
-	end,
-	Sponsor = function(lv)
-		return string.format("x%.2f", Config.SponsorMultiplier(lv))
-	end,
 	Slots = function(lv)
 		return tostring(Config.SlotCount(lv, data and data.passes.VIP))
 	end,
 }
 local upgradeLabels = {
 	Power = "Reach",
-	Luck = "Epic+ odds",
+	Luck = "Luck",
 	Bounce = "Bounce & roll",
-	Scout = "Rare odds",
-	Sponsor = "Income",
-	Slots = "Pads",
+	Slots = "Squad",
 }
 
 function refreshUpgrades()
@@ -2422,7 +2416,8 @@ function refreshIndex()
 	local matches, shownFound = {}, 0
 	for _, e in idxSorted do
 		local isFound = found[e.id] == true
-		-- MINE = your collection; league tabs show everyone, with ??? for unknowns.
+		-- MINE = your collection; league tabs show everyone. Every player is known from the
+		-- start (any of them can drop at any time); ones you haven't caught are dimmed.
 		-- A search looks through every player regardless of tab.
 		local visible
 		if searching then
@@ -2463,10 +2458,9 @@ function refreshIndex()
 			c.name.TextColor3 = Color3.new(1, 1, 1)
 			c.inc.Visible = true
 		else
-			c.shirt.BackgroundColor3 = Color3.fromRGB(20, 20, 25)
-			c.num.Text = "?"
-			-- You typed the name, so show it, greyed out
-			c.name.Text = if searching then e.name else "???"
+			c.shirt.BackgroundColor3 = e.kitPrimary:Lerp(Color3.fromRGB(20, 20, 25), 0.6)
+			c.num.Text = tostring(e.number)
+			c.name.Text = e.name
 			c.name.TextColor3 = Color3.fromRGB(130, 130, 150)
 			c.inc.Visible = false
 		end
@@ -2487,15 +2481,10 @@ function refreshIndex()
 	local league = Roster.LeagueById[idxFilter]
 	local rarityName = if idxRarity ~= 0 then Config.Rarities[idxRarity].name .. " " else ""
 	idxCount.Text = if searching
-		then string.format("%d match%s (%d found)", shown, if shown == 1 then "" else "es", shownFound)
+		then string.format("%d match%s (%d caught)", shown, if shown == 1 then "" else "es", shownFound)
 		elseif league then string.format("%s%s %d/%d", rarityName, league.name, shownFound, shown)
-		elseif idxRarity ~= 0 then string.format("%sfound: %d", rarityName, shown)
-		else string.format(
-			"Found %d / %d  (🪙 at %d)",
-			count,
-			#Roster.List,
-			(count // Config.MilestoneEvery + 1) * Config.MilestoneEvery
-		)
+		elseif idxRarity ~= 0 then string.format("%scaught: %d", rarityName, shown)
+		else string.format("Caught %d / %d", count, #Roster.List)
 end
 
 ------------------------------------------------------------------------
@@ -2869,15 +2858,16 @@ local function refreshQuests()
 		local quest = q.list[i]
 		row.label.Parent.Visible = quest ~= nil
 		if quest then
-			row.label.Text = (if quest.done then "✅ " else "") .. quest.text
+			row.label.Text = (if quest.claimed then "✅ " elseif quest.done then "🎁 " else "") .. quest.text
 			row.label.TextColor3 = if quest.done then Color3.fromRGB(140, 255, 160) else Color3.new(1, 1, 1)
 			local a = math.clamp(quest.progress / math.max(1, quest.goal), 0, 1)
 			TweenService:Create(row.fill, TweenInfo.new(0.3), { Size = UDim2.fromScale(a, 1) }):Play()
 			row.fill.BackgroundColor3 = if quest.done
 				then Color3.fromRGB(255, 200, 60)
 				else Color3.fromRGB(90, 200, 110)
-			row.count.Text = if quest.done
-				then "DONE"
+			row.count.Text = if quest.claimed
+				then "CLAIMED"
+				elseif quest.done then "CLAIM IN QUESTS!"
 				else string.format(
 					"%s / %s",
 					string.sub(Config.FormatMoney(quest.progress), 2),
@@ -2908,6 +2898,19 @@ task.spawn(function()
 		task.wait(20)
 	end
 end)
+
+------------------------------------------------------------------------
+-- Quests page: claim daily quest rewards and lifetime milestones
+------------------------------------------------------------------------
+
+QuestsUi.Init({
+	button = sideButtonRefs.Quests,
+	tracker = questPanel,
+	confetti = confetti,
+	getData = function()
+		return data
+	end,
+})
 
 local function showWelcomeBack(info)
 	local h = info.away // 3600
@@ -3213,6 +3216,7 @@ local function applyData(d)
 	Shop.SetData(d)
 	showDaily()
 	refreshQuests()
+	QuestsUi.Refresh()
 	if tutStep == nil or (d.tutorial or 0) > tutStep then
 		tutStep = math.max(tutStep or 0, d.tutorial or Config.TutorialSteps)
 	end

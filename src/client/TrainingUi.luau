@@ -80,7 +80,7 @@ new("Frame", {
 })
 local barMark = new("Frame", {
 	Size = UDim2.new(0, 8, 1, 14),
-	Position = UDim2.new(0, -4, 0, -7),
+	Position = UDim2.fromOffset(-4, -7),
 	BackgroundColor3 = Color3.new(1, 1, 1),
 	ZIndex = 3,
 	Parent = barFrame,

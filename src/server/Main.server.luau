@@ -65,10 +65,14 @@ local NUMBER_KEYS = {
 	"balls",
 	"ballsAt",
 	"pity",
+	"pityRare",
 	"lastSeen",
 	"tutorial",
 	"potion",
-	"milestones",
+	"totalDistance",
+	"rareCaught",
+	"wins",
+	"trainGoals",
 }
 
 -- Every upgrade level lives in the save under its Config key (power, luck, bounce...)
@@ -87,13 +91,19 @@ local function defaultData()
 		bestLeague = 1,
 		bestZone = 1, -- farthest zone ever reached (for the "new stadium" moment)
 		pity = 0, -- kicks in a row without an Epic or better
+		pityRare = 0, -- kicks in a row without a Rare or better
 		balls = Training.MaxBalls, -- training balls left
 		ballsAt = 0, -- os.time() the ball refill clock started
 		lastSeen = 0, -- os.time() of the last save, for offline earnings
 		tutorial = 0, -- tutorial steps finished (Config.TutorialSteps = done)
-		quests = { day = -1, goals = {}, progress = {}, done = {} },
+		quests = { day = -1, goals = {}, progress = {}, done = {}, claimed = {}, bonus = false },
 		potion = 0, -- seconds of Luck Potion left (counts down while playing)
-		milestones = 0, -- discovery milestones already paid
+		-- Lifetime counters for the lifetime quests (never reset, not even on rebirth)
+		totalDistance = 0,
+		rareCaught = 0,
+		wins = 0,
+		trainGoals = 0,
+		life = {}, -- [track id] = goals of that track already claimed
 		squad = {},
 		discovered = {}, -- [id] = true at runtime
 		daily = { day = 0, streak = 0 },
@@ -119,9 +129,34 @@ local function fromSave(saved)
 			data[k] = saved[k]
 		end
 	end
+	-- Cash back for levels of upgrades that were removed, or that are now past their max
+	-- (Squad Size went from 12 levels to 9). data.refund is only shown once on join.
+	local refund = 0
+	local function payBack(base, growth, from, to)
+		for lv = from, to - 1 do
+			refund += math.floor(base * growth ^ lv)
+		end
+	end
+	for key, u in Config.RemovedUpgrades do
+		local lv = tonumber(saved[key])
+		if lv and lv == lv then
+			payBack(u.base, u.growth, 0, math.clamp(math.floor(lv), 0, 1000))
+		end
+	end
 	for _, name in Config.UpgradeOrder do
 		local u = Config.Upgrades[name]
-		data[u.key] = math.clamp(math.floor(data[u.key]), 0, u.max or math.huge)
+		local lv = math.floor(data[u.key])
+		if u.max and lv > u.max then
+			-- Paid at the old prices: Squad Size was 200 x 2^level
+			if name == "Slots" then
+				payBack(200, 2, u.max, math.min(lv, 1000))
+			end
+		end
+		data[u.key] = math.clamp(lv, 0, u.max or math.huge)
+	end
+	if refund > 0 then
+		data.money += refund
+		data.refund = refund
 	end
 	data.bestLeague = math.clamp(math.floor(data.bestLeague), 1, #Config.TrophyLeagues)
 	data.bestZone = math.clamp(math.floor(data.bestZone), 1, #Config.Zones)
@@ -151,6 +186,15 @@ local function fromSave(saved)
 			q.goals[i] = tonumber(saved.quests.g and saved.quests.g[i]) or 1
 			q.progress[i] = tonumber(saved.quests.p and saved.quests.p[i]) or 0
 			q.done[i] = saved.quests.d and saved.quests.d[i] == true or false
+			-- Saves from before rewards were claimed by hand had already paid finished quests
+			q.claimed[i] = if saved.quests.c then saved.quests.c[i] == true else q.done[i]
+		end
+		q.bonus = if saved.quests.c then saved.quests.b == true else q.done[1] and q.done[2] and q.done[3]
+	end
+	for id, n in (if type(saved.life) == "table" then saved.life else {}) do
+		local track = Config.LifetimeById[id]
+		if track and type(n) == "number" and n == n then
+			data.life[id] = math.clamp(math.floor(n), 0, #track.goals)
 		end
 	end
 	if type(saved.daily) == "table" then
@@ -202,7 +246,15 @@ local function toSave(data)
 		out.discovered[Roster.ById[id].name] = true
 	end
 	out.daily = data.daily
-	out.quests = { day = data.quests.day, g = data.quests.goals, p = data.quests.progress, d = data.quests.done }
+	out.quests = {
+		day = data.quests.day,
+		g = data.quests.goals,
+		p = data.quests.progress,
+		d = data.quests.done,
+		c = data.quests.claimed,
+		b = data.quests.bonus,
+	}
+	out.life = table.clone(data.life)
 	out.completed = data.completed
 	out.owned = data.owned
 	out.equipped = data.equipped
@@ -304,7 +356,6 @@ end
 
 local function incomeMultiplier(st): number
 	return Config.IncomeMultiplier(st.data.rebirths)
-		* Config.SponsorMultiplier(st.data.sponsor)
 		* (1 + Config.TrophyLeagues[leagueIndex(st)].income)
 		* (if hasPass(st, "DoubleCash") then Config.DoubleCashMultiplier else 1)
 end
@@ -384,7 +435,9 @@ local function ensureQuests(st)
 			q.goals[i] = Config.Quests[kind].goal(info)
 			q.progress[i] = 0
 			q.done[i] = false
+			q.claimed[i] = false
 		end
+		q.bonus = false
 	end
 	return kinds
 end
@@ -408,52 +461,95 @@ local function questProgress(st, kind: string, amount: number)
 			if q.progress[i] >= q.goals[i] then
 				q.done[i] = true
 				finished = true
-				local cash = math.floor(math.max(Config.QuestCashMin, st.income * Config.QuestCashSeconds))
-				addMoney(st, cash)
-				local coins = addCoins(st, Config.QuestCoins)
 				notify(
 					st.player,
-					string.format(
-						"QUEST COMPLETE! %s  (+%s, +%d Coins)",
-						questText(k, q.goals[i]),
-						Config.FormatMoney(cash),
-						coins
-					),
+					"QUEST COMPLETE! " .. questText(k, q.goals[i]) .. "  -  claim it in Quests",
 					Color3.fromRGB(120, 255, 140)
 				)
 			end
 		end
 	end
 	if finished then
-		local all = true
-		for i = 1, #kinds do
-			all = all and q.done[i]
-		end
-		if all then
-			local coins = addCoins(st, Config.QuestAllBonusCoins)
-			notify(
-				st.player,
-				string.format("ALL DAILY QUESTS DONE! Bonus +%d Coins", coins),
-				Color3.fromRGB(255, 220, 80)
-			)
-		end
 		pushData(st)
 	end
+end
+
+local function questCash(st): number
+	return math.floor(math.max(Config.QuestCashMin, st.income * Config.QuestCashSeconds))
+end
+
+-- Lifetime quests ------------------------------------------------------
+
+local function lifeStat(st, id: string): number
+	local d = st.data
+	if id == "kicks" then
+		return d.kicks
+	elseif id == "distance" then
+		return d.totalDistance
+	elseif id == "collected" then
+		return st.discoveredCount
+	elseif id == "rare" then
+		return d.rareCaught
+	elseif id == "wins" then
+		return d.wins
+	elseif id == "goals" then
+		return d.trainGoals
+	elseif id == "rebirths" then
+		return d.rebirths
+	end
+	return 0
+end
+
+local function lifeSnapshot(st)
+	local list = {}
+	for _, t in Config.Lifetime do
+		local claimed = st.data.life[t.id] or 0
+		local tier = claimed + 1
+		local goal = t.goals[tier]
+		local value = lifeStat(st, t.id)
+		local coins, cash = 0, 0
+		if goal then
+			coins, cash = Config.LifetimeReward(tier, st.income)
+		end
+		table.insert(list, {
+			id = t.id,
+			text = string.format(t.text, string.sub(Config.FormatMoney(goal or t.goals[#t.goals]), 2)),
+			value = value,
+			goal = goal,
+			tier = claimed,
+			tiers = #t.goals,
+			ready = goal ~= nil and value >= goal,
+			coins = coins,
+			cash = cash,
+		})
+	end
+	return list
 end
 
 local function questSnapshot(st)
 	local kinds = ensureQuests(st)
 	local q = st.data.quests
 	local list = {}
+	local all = true
 	for i, kind in kinds do
+		all = all and q.done[i]
 		table.insert(list, {
 			text = questText(kind, q.goals[i]),
 			progress = q.progress[i],
 			goal = q.goals[i],
 			done = q.done[i],
+			claimed = q.claimed[i],
 		})
 	end
-	return { list = list, resetAt = (q.day + 1) * 86400 }
+	return {
+		list = list,
+		resetAt = (q.day + 1) * 86400,
+		coins = Config.QuestCoins,
+		cash = questCash(st),
+		bonusCoins = Config.QuestAllBonusCoins,
+		bonusReady = all and not q.bonus,
+		bonusClaimed = q.bonus,
+	}
 end
 
 local function dailyStatus(st)
@@ -507,7 +603,7 @@ local function snapshot(st)
 		quests = questSnapshot(st),
 		tutorial = d.tutorial,
 		offline = st.offline,
-		milestones = d.milestones,
+		life = lifeSnapshot(st),
 	}
 	for _, name in Config.UpgradeOrder do
 		local key = Config.Upgrades[name].key
@@ -928,12 +1024,6 @@ end
 local function checkCollection(st, entry)
 	local d = st.data
 	st.discoveredCount += 1
-	-- Every 25 new players
-	while d.milestones < st.discoveredCount // Config.MilestoneEvery do
-		d.milestones += 1
-		local got = addCoins(st, Config.MilestoneCoins)
-		rewardPopup(st, { kind = "milestone", count = d.milestones * Config.MilestoneEvery, coins = got })
-	end
 	-- Whole club
 	local clubKey = "C:" .. entry.club
 	local clubList = byClub[entry.club]
@@ -1083,6 +1173,10 @@ local function onPlayerAdded(player)
 	st.loaded = true
 	applyCosmetics(st)
 	pushData(st)
+	if data.refund then
+		notify(player, "Upgrades changed: refunded " .. Config.FormatMoney(data.refund), Color3.fromRGB(120, 255, 140))
+		data.refund = nil
+	end
 
 	player.CharacterAdded:Connect(function(c)
 		st.training = false
@@ -1166,8 +1260,8 @@ end)
 -- Kicking
 ------------------------------------------------------------------------
 
-local function rollRarity(zone, mult, scoutMult)
-	local weights = Config.WeightsFor(zone, mult, scoutMult)
+local function rollRarity(zone, mult)
+	local weights = Config.WeightsFor(zone, mult)
 	local total = 0
 	for _, w in weights do
 		total += w
@@ -1216,18 +1310,22 @@ local function onLand(st, landPos: Vector3, zone: number, distance: number, star
 		return
 	end
 	local mult = luckMult(st)
-	local rarity = rollRarity(zone, mult, Config.ScoutMultiplier(st.data.scout))
+	local rarity = rollRarity(zone, mult)
 	-- A new player's first few kicks always include a decent player or two
 	local floor = Config.StarterPull(st.data.kicks + 1)
 	if floor then
 		rarity = math.max(rarity, floor)
 	end
-	-- Pity timer: a long dry spell always ends in an Epic or better
-	local pityTier = Config.RarityIndex[Config.PityRarity]
-	if st.data.pity + 1 >= Config.PityKicks then
-		rarity = math.max(rarity, pityTier)
+	-- Pity timers: a dry spell always ends in a Rare (short) or an Epic (longer)
+	for _, p in Config.Pity do
+		local tier = Config.RarityIndex[p.rarity]
+		if st.data[p.key] + 1 >= p.kicks then
+			rarity = math.max(rarity, tier)
+		end
 	end
-	st.data.pity = if rarity >= pityTier then 0 else st.data.pity + 1
+	for _, p in Config.Pity do
+		st.data[p.key] = if rarity >= Config.RarityIndex[p.rarity] then 0 else st.data[p.key] + 1
+	end
 	st.data.bestZone = math.max(st.data.bestZone, zone)
 	local entry = pickFootballer(rarity)
 	local golden = rng:NextNumber() < Config.GoldenChanceFor(mult)
@@ -1236,9 +1334,11 @@ local function onLand(st, landPos: Vector3, zone: number, distance: number, star
 	local isNew = not st.data.discovered[entry.id]
 	st.data.discovered[entry.id] = true
 	st.data.kicks += 1
+	st.data.totalDistance += math.floor(distance)
 	questProgress(st, "kick", 1)
 	questProgress(st, "distance", math.floor(distance))
 	if rarity >= Config.RarityIndex.Rare then
+		st.data.rareCaught += 1
 		questProgress(st, "rare", 1)
 	end
 	if isNew then
@@ -1315,7 +1415,7 @@ local function onLand(st, landPos: Vector3, zone: number, distance: number, star
 		waypoints = waypoints,
 		pad = pad,
 		celeb = celeb,
-		hold = hold,
+		hold = hold + Config.RevealSlide, -- hatch, then the knee slide in (client/Mystery.luau)
 		celebTime = 0,
 		trapTime = 0,
 		celebDur = CELEB_DUR[celeb] or (if entry.rarity >= 5 then 2.2 else 1.6),
@@ -1716,11 +1816,95 @@ Remotes.BuyUpgrade.OnServerInvoke = function(player, name)
 	st.data[key] = level + 1
 	if name == "Slots" then
 		refreshPads(st)
-	elseif name == "Sponsor" then
-		recomputeIncome(st)
 	end
 	pushData(st)
 	return true, snapshot(st)
+end
+
+------------------------------------------------------------------------
+-- Quests page: claiming daily and lifetime rewards
+------------------------------------------------------------------------
+
+-- Pays one reward. Returns coins and cash paid, or nil if there was nothing to claim.
+local function claimOne(st, kind, key): (number?, number?)
+	local q = st.data.quests
+	if kind == "daily" then
+		local kinds = ensureQuests(st)
+		if type(key) ~= "number" or not kinds[key] or not q.done[key] or q.claimed[key] then
+			return nil
+		end
+		q.claimed[key] = true
+		local cash = questCash(st)
+		addMoney(st, cash)
+		return addCoins(st, Config.QuestCoins), cash
+	elseif kind == "bonus" then
+		local kinds = ensureQuests(st)
+		if q.bonus then
+			return nil
+		end
+		for i = 1, #kinds do
+			if not q.done[i] then
+				return nil
+			end
+		end
+		q.bonus = true
+		return addCoins(st, Config.QuestAllBonusCoins), 0
+	elseif kind == "life" then
+		local track = type(key) == "string" and Config.LifetimeById[key]
+		if not track then
+			return nil
+		end
+		local tier = (st.data.life[key] or 0) + 1
+		local goal = track.goals[tier]
+		if not goal or lifeStat(st, key) < goal then
+			return nil
+		end
+		st.data.life[key] = tier
+		local coins, cash = Config.LifetimeReward(tier, st.income)
+		addMoney(st, cash)
+		return addCoins(st, coins), cash
+	end
+	return nil
+end
+
+Remotes.ClaimQuest.OnServerInvoke = function(player, kind, key)
+	local st = states[player]
+	if not st or not st.loaded then
+		return false, "Loading..."
+	end
+	if not allow(player, "claim", 0.2) then
+		return false, "Slow down!"
+	end
+	local coins, cash = 0, 0
+	if kind == "all" then
+		-- Every reward that's ready: daily quests, the daily bonus and each lifetime goal
+		for i = 1, Config.QuestsPerDay do
+			local c, m = claimOne(st, "daily", i)
+			coins += c or 0
+			cash += m or 0
+		end
+		local c, m = claimOne(st, "bonus")
+		coins += c or 0
+		cash += m or 0
+		for _, t in Config.Lifetime do
+			repeat
+				c, m = claimOne(st, "life", t.id)
+				coins += c or 0
+				cash += m or 0
+			until c == nil
+		end
+	else
+		local c, m = claimOne(st, kind, key)
+		if not c then
+			return false, "Nothing to claim"
+		end
+		coins, cash = c, m or 0
+	end
+	if coins == 0 and cash == 0 then
+		return false, "Nothing to claim"
+	end
+	pushData(st)
+	return true, { coins = coins, cash = cash }
 end
 
 local SELL_LIMITS = { commons = 2, belowRare = 3, belowEpic = 4 } -- sell rarities below this index
@@ -1943,7 +2127,7 @@ Remotes.Training.OnServerInvoke = function(player, action, kind, aimX, aimY, pow
 			return false, "Slow down!"
 		end
 		if ballStatus(st) <= 0 then
-			return false, "No training balls left - one comes back every minute"
+			return false, "No training balls left - one comes back every " .. Training.RegenSeconds .. " seconds"
 		end
 		st.data.balls -= 1
 		local res = Training.Resolve(
@@ -1957,6 +2141,7 @@ Remotes.Training.OnServerInvoke = function(player, action, kind, aimX, aimY, pow
 		)
 		res.reward = 0
 		if res.outcome == "goal" then
+			st.data.trainGoals += 1
 			res.reward = Training.Reward(kind, st.income) * (if res.topCorner then Training.TopCornerMultiplier else 1)
 			-- Paid as the ball hits the net, so the cash counter doesn't spoil the shot
 			task.delay(Training.Kinds[kind].time + 0.4, function()
@@ -2032,6 +2217,7 @@ local function rankedResult(st, oppTrophies, mine, theirs, ghost, oppName)
 	end
 	local score = if mine > theirs then 1 elseif mine == theirs then 0.5 else 0
 	if score == 1 then
+		st.data.wins += 1
 		questProgress(st, "win", 1)
 	end
 	local before = st.data.trophies
@@ -2098,6 +2284,7 @@ Remotes.MatchRequest.OnServerInvoke = function(player, kind, arg)
 		playMatch(st, teamFor(st), Match.AiTeam(opp), nil, function(hg, ag)
 			if hg > ag then
 				reward(st, opp.reward, Config.FriendlyWinCoins, "WIN vs " .. opp.name)
+				st.data.wins += 1
 				questProgress(st, "win", 1)
 			elseif hg == ag then
 				reward(st, math.floor(opp.reward * 0.25), 0, "DRAW vs " .. opp.name)

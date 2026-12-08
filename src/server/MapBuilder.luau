@@ -77,7 +77,9 @@ local FORMATION = {
 	{ 0, -38 }, -- GK
 }
 local BENCH_Z = -150
-local BENCH_SEATS = 9
+-- 9 seats from Squad Size + 2 more with VIP (Config.MaxSlots - the XI)
+local BENCH_SEATS = 11
+local BENCH_W = 42
 
 local function buildMiniPitch(model, x, color)
 	local cz = MINI_Z
@@ -187,14 +189,14 @@ local function buildMiniPitch(model, x, color)
 	-- Dugout at the back for the subs
 	part({
 		Name = "DugoutBack",
-		Size = Vector3.new(MINI_W + 2, 7, 1),
+		Size = Vector3.new(BENCH_W + 2, 7, 1),
 		Position = Vector3.new(x, 4, BENCH_Z - 4),
 		Color = color:Lerp(Color3.new(0, 0, 0), 0.35),
 		Parent = model,
 	})
 	part({
 		Name = "DugoutRoof",
-		Size = Vector3.new(MINI_W + 2, 0.5, 7),
+		Size = Vector3.new(BENCH_W + 2, 0.5, 7),
 		CFrame = CFrame.new(x, 7.8, BENCH_Z - 1) * CFrame.Angles(math.rad(-8), 0, 0),
 		Color = Color3.fromRGB(190, 225, 255),
 		Material = Enum.Material.Glass,
@@ -204,7 +206,7 @@ local function buildMiniPitch(model, x, color)
 	})
 	part({
 		Name = "DugoutBench",
-		Size = Vector3.new(MINI_W, 1, 2.4),
+		Size = Vector3.new(BENCH_W, 1, 2.4),
 		Position = Vector3.new(x, 1.1, BENCH_Z - 2.4),
 		Color = color,
 		Parent = model,
@@ -304,9 +306,9 @@ local function buildPlots(map)
 		for n, spot in FORMATION do
 			makePad(n, CFrame.new(x + spot[1], 0.9, MINI_Z + spot[2]), 4, true)
 		end
-		local seatGap = MINI_W / BENCH_SEATS
+		local seatGap = BENCH_W / BENCH_SEATS
 		for j = 1, BENCH_SEATS do
-			local sx = x - MINI_W / 2 + seatGap * (j - 0.5)
+			local sx = x - BENCH_W / 2 + seatGap * (j - 0.5)
 			makePad(#FORMATION + j, CFrame.new(sx, 0.7, BENCH_Z), 3.4, false)
 		end
 
