@@ -1,0 +1,240 @@
+-- Builds and poses the blocky footballer characters.
+-- Rigs are anchored parts moved with BulkMoveTo, so they need no physics.
+
+local CollectionService = game:GetService("CollectionService")
+
+local Config = require(script.Parent.Config)
+local Roster = require(script.Parent.Roster)
+
+local Rig = {}
+
+local GOLD = Color3.fromRGB(255, 200, 50)
+
+-- frame: which pivot the part follows. offset: CFrame inside that frame (base units).
+local function addPart(rig, name, size: Vector3, color: Color3, frame: string, offset: CFrame, shape: string?)
+	local S = rig.S
+	local p = Instance.new("Part")
+	p.Name = name
+	p.Size = size * S
+	p.Color = color
+	p.Material = if rig.golden and color == GOLD then Enum.Material.Foil else Enum.Material.SmoothPlastic
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanTouch = false
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	if shape == "sphere" then
+		local m = Instance.new("SpecialMesh")
+		m.MeshType = Enum.MeshType.Sphere
+		m.Parent = p
+	end
+	p.Parent = rig.model
+	table.insert(rig.parts, { part = p, frame = frame, offset = offset.Rotation + offset.Position * S })
+	return p
+end
+
+local function textLabel(parent, text, color, size, pos)
+	local t = Instance.new("TextLabel")
+	t.BackgroundTransparency = 1
+	t.Size = size
+	t.Position = pos
+	t.Font = Enum.Font.FredokaOne
+	t.TextScaled = true
+	t.Text = text
+	t.TextColor3 = color
+	local stroke = Instance.new("UIStroke")
+	stroke.Thickness = 2
+	stroke.Color = Color3.new(0, 0, 0)
+	stroke.Parent = t
+	t.Parent = parent
+	return t
+end
+
+function Rig.Build(id: number, golden: boolean?, parent: Instance?)
+	local e = Roster.ById[id]
+	local rarity = Config.Rarities[e.rarity]
+	local rig = {
+		model = Instance.new("Model"),
+		parts = {},
+		S = rarity.scale,
+		golden = golden,
+		entry = e,
+	}
+	rig.model.Name = e.name
+	rig.model:SetAttribute("FootballerId", id)
+	rig.model:SetAttribute("Golden", golden == true)
+
+	local shirt = if golden then GOLD else e.kitPrimary
+	local shorts = if golden then GOLD else e.kitSecondary
+	local skin = e.skin
+	local hairC = e.hairColor
+
+	local torso = addPart(rig, "Torso", Vector3.new(2, 2, 1), shirt, "root", CFrame.new())
+	rig.torso = torso
+	addPart(rig, "Shorts", Vector3.new(2.04, 0.8, 1.04), shorts, "root", CFrame.new(0, -1.2, 0))
+	local head = addPart(rig, "Head", Vector3.new(1.3, 1.3, 1.3), skin, "head", CFrame.new())
+	local face = Instance.new("Decal")
+	face.Texture = "rbxasset://textures/face.png"
+	face.Face = Enum.NormalId.Front
+	face.Parent = head
+
+	addPart(rig, "LeftArm", Vector3.new(1, 2, 1), skin, "armL", CFrame.new())
+	addPart(rig, "RightArm", Vector3.new(1, 2, 1), skin, "armR", CFrame.new())
+	addPart(rig, "LeftSleeve", Vector3.new(1.06, 0.75, 1.06), shirt, "armL", CFrame.new(0, 0.65, 0))
+	addPart(rig, "RightSleeve", Vector3.new(1.06, 0.75, 1.06), shirt, "armR", CFrame.new(0, 0.65, 0))
+	addPart(rig, "LeftLeg", Vector3.new(1, 2, 1), if golden then GOLD else e.kitPrimary, "legL", CFrame.new())
+	addPart(rig, "RightLeg", Vector3.new(1, 2, 1), if golden then GOLD else e.kitPrimary, "legR", CFrame.new())
+	addPart(
+		rig,
+		"LeftBoot",
+		Vector3.new(1.04, 0.45, 1.25),
+		Color3.fromRGB(25, 25, 25),
+		"legL",
+		CFrame.new(0, -0.8, -0.12)
+	)
+	addPart(
+		rig,
+		"RightBoot",
+		Vector3.new(1.04, 0.45, 1.25),
+		Color3.fromRGB(25, 25, 25),
+		"legR",
+		CFrame.new(0, -0.8, -0.12)
+	)
+
+	-- Hair
+	local h = e.hair
+	if h == "short" then
+		addPart(rig, "Hair", Vector3.new(1.38, 0.35, 1.38), hairC, "head", CFrame.new(0, 0.72, 0.02))
+		addPart(rig, "HairBack", Vector3.new(1.38, 0.7, 0.3), hairC, "head", CFrame.new(0, 0.35, 0.58))
+	elseif h == "buzz" then
+		addPart(rig, "Hair", Vector3.new(1.34, 0.14, 1.34), hairC, "head", CFrame.new(0, 0.68, 0))
+	elseif h == "long" then
+		addPart(rig, "Hair", Vector3.new(1.4, 0.35, 1.4), hairC, "head", CFrame.new(0, 0.72, 0.02))
+		addPart(rig, "HairBack", Vector3.new(1.42, 1.6, 0.35), hairC, "head", CFrame.new(0, 0.05, 0.6))
+	elseif h == "curly" then
+		addPart(rig, "Hair", Vector3.new(1.55, 0.7, 1.55), hairC, "head", CFrame.new(0, 0.75, 0.05), "sphere")
+	elseif h == "afro" then
+		addPart(rig, "Hair", Vector3.new(2, 1.3, 1.9), hairC, "head", CFrame.new(0, 0.75, 0.1), "sphere")
+	elseif h == "mohawk" then
+		addPart(rig, "Hair", Vector3.new(0.4, 0.6, 1.4), hairC, "head", CFrame.new(0, 0.9, 0.05))
+		addPart(rig, "HairSides", Vector3.new(1.34, 0.12, 1.34), hairC, "head", CFrame.new(0, 0.68, 0))
+	end
+	if e.beard then
+		addPart(rig, "Beard", Vector3.new(1.36, 0.5, 0.25), hairC, "head", CFrame.new(0, -0.42, -0.6))
+	end
+
+	-- Shirt number on the back
+	local sg = Instance.new("SurfaceGui")
+	sg.Face = Enum.NormalId.Back
+	sg.CanvasSize = Vector2.new(100, 100)
+	sg.Parent = torso
+	local numColor = if (shirt.R + shirt.G + shirt.B) > 2 then Color3.new(0.1, 0.1, 0.1) else Color3.new(1, 1, 1)
+	local num = textLabel(sg, tostring(e.number), numColor, UDim2.fromScale(0.8, 0.8), UDim2.fromScale(0.1, 0.1))
+	num.Font = Enum.Font.GothamBlack
+	num:FindFirstChildOfClass("UIStroke"):Destroy()
+
+	-- Name tag
+	local bb = Instance.new("BillboardGui")
+	bb.Name = "Tag"
+	bb.Size = UDim2.fromOffset(220, 78)
+	bb.StudsOffsetWorldSpace = Vector3.new(0, 3.2 * rig.S, 0)
+	bb.MaxDistance = 140
+	bb.LightInfluence = 0
+	bb.Parent = torso
+	local nameText = (if golden then "Golden " else "") .. e.name
+	textLabel(bb, nameText, if golden then GOLD else Color3.new(1, 1, 1), UDim2.new(1, 0, 0.38, 0), UDim2.new())
+	local rl = textLabel(bb, rarity.name, rarity.color, UDim2.new(1, 0, 0.3, 0), UDim2.fromScale(0, 0.38))
+	if rarity.name == "GOAT" then
+		rl.TextColor3 = Color3.new(1, 1, 1)
+		local g = Instance.new("UIGradient")
+		g.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 80, 80)),
+			ColorSequenceKeypoint.new(0.25, Color3.fromRGB(255, 220, 60)),
+			ColorSequenceKeypoint.new(0.5, Color3.fromRGB(80, 255, 120)),
+			ColorSequenceKeypoint.new(0.75, Color3.fromRGB(80, 160, 255)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(220, 80, 255)),
+		})
+		g.Parent = rl
+		CollectionService:AddTag(g, "RainbowGradient")
+	end
+	local income = Roster.Income(id, golden)
+	textLabel(
+		bb,
+		Config.FormatRate(income),
+		Color3.fromRGB(120, 255, 120),
+		UDim2.new(1, 0, 0.3, 0),
+		UDim2.fromScale(0, 0.69)
+	)
+
+	-- Sparkle aura for Legendary and up
+	if e.rarity >= 5 or golden then
+		local pe = Instance.new("ParticleEmitter")
+		pe.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+		pe.Color = ColorSequence.new(if golden then GOLD else rarity.color)
+		pe.LightEmission = 1
+		pe.Rate = if e.rarity >= 7 then 25 elseif e.rarity >= 6 then 14 else 7
+		pe.Lifetime = NumberRange.new(0.8, 1.4)
+		pe.Speed = NumberRange.new(1, 3)
+		pe.SpreadAngle = Vector2.new(180, 180)
+		pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.6), NumberSequenceKeypoint.new(1, 0) })
+		pe.Parent = torso
+	end
+	if e.rarity >= 6 then
+		local light = Instance.new("PointLight")
+		light.Color = rarity.color
+		light.Range = 14
+		light.Brightness = 2
+		light.Parent = torso
+	end
+
+	rig.model.PrimaryPart = torso
+	rig.model.Parent = parent or workspace
+	return rig
+end
+
+-- Pose the rig. legSwing / armSwing in radians, armRaise 0..1 (1 = arms up), bob in base units.
+function Rig.Pose(
+	rig,
+	root: CFrame,
+	legSwing: number,
+	armSwing: number,
+	armRaise: number,
+	bob: number,
+	outParts,
+	outCFrames
+)
+	local S = rig.S
+	local r = root * CFrame.new(0, bob * S, 0)
+	local armAngle = -armRaise * math.pi * 0.95
+	local frames = {
+		root = r,
+		head = r * CFrame.new(0, 1.65 * S, 0),
+		armL = r
+			* CFrame.new(-1.5 * S, 0.9 * S, 0)
+			* CFrame.Angles(armSwing + armAngle, 0, armRaise * 0.3)
+			* CFrame.new(0, -0.9 * S, 0),
+		armR = r
+			* CFrame.new(1.5 * S, 0.9 * S, 0)
+			* CFrame.Angles(-armSwing + armAngle, 0, -armRaise * 0.3)
+			* CFrame.new(0, -0.9 * S, 0),
+		legL = r * CFrame.new(-0.5 * S, -1 * S, 0) * CFrame.Angles(-legSwing, 0, 0) * CFrame.new(0, -1 * S, 0),
+		legR = r * CFrame.new(0.5 * S, -1 * S, 0) * CFrame.Angles(legSwing, 0, 0) * CFrame.new(0, -1 * S, 0),
+	}
+	for _, info in rig.parts do
+		table.insert(outParts, info.part)
+		table.insert(outCFrames, frames[info.frame] * info.offset)
+	end
+end
+
+function Rig.PoseNow(rig, root: CFrame, legSwing, armSwing, armRaise, bob)
+	local parts, cfs = {}, {}
+	Rig.Pose(rig, root, legSwing or 0, armSwing or 0, armRaise or 0, bob or 0, parts, cfs)
+	workspace:BulkMoveTo(parts, cfs, Enum.BulkMoveMode.FireCFrameChanged)
+end
+
+-- Height of the root (torso center) above the ground the feet stand on.
+function Rig.RootHeight(rig): number
+	return 3.03 * rig.S
+end
+
+return Rig

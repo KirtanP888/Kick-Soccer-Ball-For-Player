@@ -1,0 +1,35 @@
+{
+  "name": "KickForPlayers",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "$className": "ReplicatedStorage",
+      "Shared": { "$path": "src/shared" },
+      "Remotes": {
+        "$className": "Folder",
+        "KickRequest": { "$className": "RemoteEvent" },
+        "BallKicked": { "$className": "RemoteEvent" },
+        "Caught": { "$className": "RemoteEvent" },
+        "Notify": { "$className": "RemoteEvent" },
+        "DataChanged": { "$className": "RemoteEvent" },
+        "BuyUpgrade": { "$className": "RemoteFunction" },
+        "GetData": { "$className": "RemoteFunction" }
+      }
+    },
+    "ServerScriptService": {
+      "$className": "ServerScriptService",
+      "Server": { "$path": "src/server" }
+    },
+    "StarterPlayer": {
+      "$className": "StarterPlayer",
+      "StarterPlayerScripts": {
+        "$className": "StarterPlayerScripts",
+        "Client": { "$path": "src/client" }
+      }
+    },
+    "Workspace": {
+      "$className": "Workspace",
+      "$ignoreUnknownInstances": true
+    }
+  }
+}
