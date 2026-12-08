@@ -137,6 +137,14 @@ local function fitHud()
 	sideScale.Scale = s
 	kickButton.Size = UDim2.fromOffset(240 * s, 90 * s)
 	kickButton.Position = UDim2.new(0.5, -120 * s, 1, -40 - 90 * s)
+	-- Coins / potion pills hug the cash panel and shrink with it
+	coinsPill.Size = UDim2.fromOffset(170 * s, 44 * s)
+	coinsPill.Position = UDim2.new(0.5, 166, 0, 52)
+	potionPill.Size = UDim2.fromOffset(170 * s, 44 * s)
+	potionPill.Position = UDim2.new(0.5, 166, 0, 56 + 44 * s)
+	local infoW = math.min(720, vp.X - 20)
+	infoLabel.Size = UDim2.fromOffset(infoW, 24)
+	infoLabel.Position = UDim2.new(0.5, -infoW / 2, 0, 152)
 end
 camera:GetPropertyChangedSignal("ViewportSize"):Connect(fitHud)
 fitHud()
@@ -1920,7 +1928,12 @@ function refreshIndex()
 	idxCount.Text = if league
 		then string.format("%s%s %d/%d", rarityName, league.name, shownFound, shown)
 		elseif idxRarity ~= 0 then string.format("%sfound: %d", rarityName, shown)
-		else string.format("Found %d / %d", count, #Roster.List)
+		else string.format(
+			"Found %d / %d  (🪙 at %d)",
+			count,
+			#Roster.List,
+			(count // Config.MilestoneEvery + 1) * Config.MilestoneEvery
+		)
 end
 
 ------------------------------------------------------------------------

@@ -374,7 +374,6 @@ Config.EloK = 40 -- trophies at stake against an equal human opponent
 Config.GhostTrophyShare = 0.6 -- AI ghosts win/lose you this share of that
 Config.PromotionShield = 300 -- seconds after a promotion you can't drop below the league floor
 Config.RankedWait = 5 -- seconds to look for a human before playing a ghost
-Config.RankedCooldown = 20
 
 function Config.TrophyLeagueFor(trophies: number): number
 	local idx = 1
