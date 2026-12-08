@@ -1,0 +1,47 @@
+{
+  "name": "PowerKickAdStudio",
+  "servePort": 34875,
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "$className": "ReplicatedStorage",
+      "Shared": {
+        "$path": "../src/shared"
+      },
+      "AdKit": {
+        "$path": "kit"
+      },
+      "Videos": {
+        "$path": "videos"
+      },
+      "AdSettings": {
+        "$path": "settings.luau"
+      }
+    },
+    "ServerScriptService": {
+      "$className": "ServerScriptService",
+      "AdActors": {
+        "$path": "server/Actors.server.luau"
+      }
+    },
+    "StarterPlayer": {
+      "$className": "StarterPlayer",
+      "StarterPlayerScripts": {
+        "$className": "StarterPlayerScripts",
+        "AdDirector": {
+          "$path": "client/Director.client.luau"
+        }
+      }
+    },
+    "Players": {
+      "$className": "Players",
+      "$properties": {
+        "CharacterAutoLoads": false
+      }
+    },
+    "Workspace": {
+      "$className": "Workspace",
+      "$ignoreUnknownInstances": true
+    }
+  }
+}
