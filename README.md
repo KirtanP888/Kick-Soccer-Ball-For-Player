@@ -16,6 +16,8 @@ Roblox game: kick a soccer ball down the pitch, a parody footballer runs to it a
 - `src/server/Shop.luau`: Robux game passes and developer product receipts.
 - `src/server/Leaderboards.luau`: global leaderboards (OrderedDataStores) and the boards behind the plots.
 - `src/client/Main.client.luau`: HUD, shot bar, ball flight, camera, reveal popups, upgrades, squad, index, settings, daily reward and hints.
+- `src/client/TrainingUi.luau` + `src/shared/Training.luau`: the training ground (penalties and free kicks for cash; rewards, ball refill and shot odds are in the shared file).
+- `src/client/LeaveScreen.luau`: the rainbow reminder behind the Escape menu.
 - `src/client/Shop.luau`: the Shop panel. `src/client/MatchUi.luau`: matches, ranked and the leaderboard tab.
 
 Saving uses DataStores (`KickForPlayers_v3`). It only works after the place is published with "Enable Studio Access to API Services" turned on.

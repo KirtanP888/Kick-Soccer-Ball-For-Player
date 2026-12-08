@@ -42,7 +42,7 @@ Config.Zones = {
 }
 
 -- Seconds the caught player stays a black silhouette while the odds roll up, per rarity.
-Config.RevealHold = { 1.2, 1.5, 2.0, 2.6, 3.3, 4.0, 4.8, 6.0 }
+Config.RevealHold = { 2.2, 2.4, 2.8, 3.3, 3.9, 4.6, 5.4, 6.5 }
 
 -- Upgrades. cost(level) = base * growth ^ level, where level is the current level.
 -- key = the field in the player's save data. No level caps (max = nil): the effects below
@@ -90,6 +90,9 @@ Config.GoldenChance = 0.03
 Config.GoldenMultiplier = 3
 Config.GoldenOvrBonus = 3
 Config.KickCooldown = 1.0
+-- Aiming a kick left or right: full aim moves the landing this far sideways per stud of carry
+Config.AimSpread = 0.2
+Config.AimMaxStuds = 110
 Config.RunnerSpeed = 260
 
 -- Upgrade effects ------------------------------------------------------

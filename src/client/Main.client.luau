@@ -23,6 +23,9 @@ local Cosmetics = require(Shared:WaitForChild("Cosmetics"))
 local Shop = require(script.Parent:WaitForChild("Shop"))
 local CosmeticFx = require(script.Parent:WaitForChild("CosmeticFx"))
 local FieldStream = require(script.Parent:WaitForChild("FieldStream"))
+local Aim = require(script.Parent:WaitForChild("Aim"))
+local TrainingUi = require(script.Parent:WaitForChild("TrainingUi"))
+local LeaveScreen = require(script.Parent:WaitForChild("LeaveScreen"))
 local new, text, button, corner, stroke, sound, toast =
 	Ui.new, Ui.text, Ui.button, Ui.corner, Ui.stroke, Ui.sound, Ui.toast
 local S = Ui.Sounds
@@ -140,6 +143,7 @@ local sideButtons = {
 	{ "Squad", Color3.fromRGB(230, 80, 120) },
 	{ "Index", Color3.fromRGB(80, 150, 255) },
 	{ "Matches", Color3.fromRGB(40, 190, 100) },
+	{ "Training", Color3.fromRGB(150, 90, 230) },
 	{ "Shop", Color3.fromRGB(255, 120, 200) },
 	{ "Settings", Color3.fromRGB(120, 130, 150) },
 }
@@ -217,9 +221,10 @@ local function updateCoins()
 end
 player:GetAttributeChangedSignal("Coins"):Connect(updateCoins)
 updateCoins()
+local hudHidden = false
 local function updatePotion()
 	local left = player:GetAttribute("Potion") or 0
-	potionPill.Visible = left > 0
+	potionPill.Visible = left > 0 and not hudHidden
 	potionLabel.Text = string.format("🧪 Luck %d:%02d", left // 60, left % 60)
 end
 player:GetAttributeChangedSignal("Potion"):Connect(updatePotion)
@@ -572,6 +577,86 @@ local function restoreCamera()
 	camera.CameraType = Enum.CameraType.Custom
 end
 
+-- A hard cut: jump straight there instead of gliding
+local function camSnap(cf: CFrame, fov: number?)
+	camMode = "scripted"
+	camera.CameraType = Enum.CameraType.Scriptable
+	camera.CFrame = cf
+	camTarget = cf
+	if fov then
+		camera.FieldOfView = fov
+		fovTarget = fov
+	end
+end
+
+------------------------------------------------------------------------
+-- Cinema: black bars, a caption, and darker stadium lights for the big moment
+------------------------------------------------------------------------
+
+local function cinemaBar(atBottom: boolean)
+	return new("Frame", {
+		AnchorPoint = Vector2.new(0, if atBottom then 1 else 0),
+		Position = UDim2.fromScale(0, if atBottom then 1 else 0),
+		Size = UDim2.fromScale(1, 0),
+		BackgroundColor3 = Color3.new(0, 0, 0),
+		BorderSizePixel = 0,
+		ZIndex = 0, -- under every button and card
+		Parent = gui,
+	})
+end
+local topBar, bottomBar = cinemaBar(false), cinemaBar(true)
+local caption = text({
+	Text = "",
+	AnchorPoint = Vector2.new(0.5, 0),
+	Size = UDim2.new(0.9, 0, 0, 40),
+	Position = UDim2.new(0.5, 0, 0.1, 6),
+	Font = Enum.Font.GothamBlack,
+	Visible = false,
+	Parent = gui,
+})
+local function say(msg: string?, color: Color3?)
+	caption.Visible = msg ~= nil
+	caption.Text = msg or ""
+	caption.TextColor3 = color or Color3.new(1, 1, 1)
+end
+
+local dim = new("ColorCorrectionEffect", { Name = "KfpCutscene", Parent = game:GetService("Lighting") })
+local function setDim(on: boolean)
+	TweenService:Create(dim, TweenInfo.new(if on then 0.7 else 0.15), {
+		Brightness = if on then -0.14 else 0,
+		Contrast = if on then 0.2 else 0,
+		Saturation = if on then -0.35 else 0,
+	}):Play()
+end
+
+local function setBars(on: boolean)
+	local size = UDim2.fromScale(1, if on then 0.09 else 0)
+	for _, bar in { topBar, bottomBar } do
+		TweenService:Create(bar, TweenInfo.new(0.35, Enum.EasingStyle.Quad), { Size = size }):Play()
+	end
+end
+
+local questPanelRef = nil -- the quest tracker is built further down
+local function setHud(show: boolean)
+	hudHidden = not show
+	for _, f in { moneyPanel, coinsPill, zoneBar, infoLabel, sideHolder } do
+		f.Visible = show
+	end
+	if questPanelRef then
+		questPanelRef.Visible = show
+	end
+	updatePotion()
+end
+
+local function setCinematic(on: boolean)
+	setBars(on)
+	setHud(not on)
+	if not on then
+		setDim(false)
+		say(nil)
+	end
+end
+
 ------------------------------------------------------------------------
 -- Kick flow: aim -> lock power -> run-up -> full-body kick -> ball flight
 ------------------------------------------------------------------------
@@ -612,7 +697,22 @@ local function freeze(char, on)
 	end
 end
 
+local aiming = false
+local aimValue = 0 -- -1 (left) .. 1 (right)
+local aimStart = 0
+local aimMarks = {}
+
+local function clearAimMarks()
+	for _, m in aimMarks do
+		m:Destroy()
+	end
+	table.clear(aimMarks)
+end
+
 local function endKick()
+	aiming = false
+	clearAimMarks()
+	setCinematic(false)
 	barActive = false
 	barFrame.Visible = false
 	if restBall then
@@ -650,8 +750,62 @@ local function standHeight(hum, hrp)
 	return (if hum.RigType == Enum.HumanoidRigType.R15 then hum.HipHeight + hrp.Size.Y / 2 else 3) + 0.1
 end
 
-local function startKick()
-	if kicking then
+-- Dotted line on the grass showing where the shot is heading, ending in a target ring
+local function drawAim()
+	local p = kickSpotPos
+	if not aimMarks[1] then
+		for i = 1, 9 do
+			local last = i == 9
+			aimMarks[i] = new("Part", {
+				Name = "AimMark",
+				Shape = Enum.PartType.Cylinder,
+				Size = if last then Vector3.new(0.2, 9, 9) else Vector3.new(0.2, 1.4, 1.4),
+				Color = if last then Color3.fromRGB(255, 70, 70) else Color3.fromRGB(255, 230, 90),
+				Material = Enum.Material.Neon,
+				Transparency = if last then 0.45 else 0.15,
+				Anchored = true,
+				CanCollide = false,
+				CanQuery = false,
+				CastShadow = false,
+				Parent = effects,
+			})
+		end
+	end
+	local pulse = (os.clock() * 2) % 1
+	for i, m in aimMarks do
+		local z = 8 * i + (if i < 9 then pulse * 8 else 6)
+		m.CFrame = CFrame.new(p.X - aimValue * Config.AimSpread * z, 0.4, p.Z + z) * CFrame.Angles(0, 0, math.pi / 2)
+	end
+end
+
+-- Aiming is done: bring up the power bar
+local function lockAim()
+	if not aiming or os.clock() - aimStart < 0.25 then
+		return
+	end
+	aiming = false
+	sound(S.Chime, 0.5, 1.4)
+	say("NOW HIT IT IN THE GREEN!", Color3.fromRGB(140, 255, 150))
+	local p = kickSpotPos
+	camSpeed = 5
+	camTarget = CFrame.lookAt(
+		Vector3.new(p.X + 5, 6, p.Z - 13),
+		Vector3.new(p.X - aimValue * Config.AimSpread * 40, 2.5, p.Z + 40)
+	)
+	fovTarget = 58
+
+	rebuildTicks()
+	barFrame.Visible = true
+	barScale.Scale = 0.3
+	TweenService:Create(barScale, TweenInfo.new(0.3, Enum.EasingStyle.Back), { Scale = 1 }):Play()
+	barActive = true
+	barStart = os.clock()
+	kickButton.Label.Text = "SHOOT!"
+end
+
+-- auto: Auto-Kick skips the aiming and picks a line itself
+local function startKick(auto: boolean?)
+	if kicking or TrainingUi.IsActive() then
 		return
 	end
 	local spot = getKickSpot()
@@ -678,17 +832,26 @@ local function startKick()
 	CosmeticFx.StyleBall(restBall, data and data.equipped and data.equipped.ball)
 	restBall.CFrame = CFrame.new(p + Vector3.new(0, 1, 0))
 
-	camMode = "scripted"
-	camSpeed = 6
-	camTarget = CFrame.lookAt(Vector3.new(p.X + 7, 8, p.Z - 18), Vector3.new(p.X - 2, 3, p.Z + 40))
+	-- Cutscene: open high and wide, then swoop in behind the player's shoulder
+	setCinematic(true)
+	aimValue = 0
+	camSnap(CFrame.lookAt(Vector3.new(p.X + 26, 24, p.Z - 40), Vector3.new(p.X, 2, p.Z + 20)), 70)
+	camSpeed = 3.2
+	camTarget = CFrame.lookAt(Vector3.new(p.X + 1.5, 11, p.Z - 22), Vector3.new(p.X, 2, p.Z + 40))
+	fovTarget = 60
+	sound(S.Whoosh, 0.35, 0.8)
 
-	rebuildTicks()
-	barFrame.Visible = true
-	barScale.Scale = 0.3
-	TweenService:Create(barScale, TweenInfo.new(0.3, Enum.EasingStyle.Back), { Scale = 1 }):Play()
-	barActive = true
-	barStart = os.clock()
-	kickButton.Label.Text = "SHOOT!"
+	aiming = true
+	aimStart = os.clock()
+	Aim.Reset()
+	if auto then
+		aimValue = math.random() * 1.2 - 0.6
+		aimStart -= 1
+		lockAim()
+	else
+		say("AIM YOUR SHOT!", Color3.fromRGB(255, 220, 90))
+		kickButton.Label.Text = "LOCK AIM"
+	end
 end
 
 local function lockShot()
@@ -697,6 +860,9 @@ local function lockShot()
 	end
 	barActive = false
 	local power = currentPower
+	local aim = aimValue
+	clearAimMarks()
+	say(nil)
 	if power >= 0.92 then
 		toast("PERFECT KICK!", Color3.fromRGB(120, 255, 140))
 	end
@@ -733,7 +899,8 @@ local function lockShot()
 		flashScreen(Color3.new(1, 1, 1), 0.35 + power * 0.3, 0.15)
 		shake(0.4 + power * 0.8, 0.15)
 		fovTarget = 85
-		Remotes.KickRequest:FireServer(power)
+		-- The camera looks down +Z, so "right" on screen is -X in the world
+		Remotes.KickRequest:FireServer(power, -aim)
 	end)
 	task.delay(4, function()
 		if kicking and not followBall and restBall then
@@ -742,21 +909,28 @@ local function lockShot()
 	end)
 end
 
-kickButton.Activated:Connect(function()
+local function press()
 	if barActive then
 		task.spawn(lockShot)
+	elseif aiming then
+		lockAim()
 	else
 		startKick()
 	end
-end)
+end
+kickButton.Activated:Connect(press)
 
 UserInputService.InputBegan:Connect(function(input, processed)
 	if input.KeyCode == Enum.KeyCode.E and not processed then
-		if barActive then
-			task.spawn(lockShot)
-		else
-			startKick()
-		end
+		press()
+	elseif
+		aiming
+		and (
+			input.KeyCode == Enum.KeyCode.Space
+			or (input.UserInputType == Enum.UserInputType.MouseButton1 and not processed)
+		)
+	then
+		lockAim()
 	elseif
 		barActive
 		and (
@@ -775,8 +949,22 @@ player.CharacterAdded:Connect(function()
 	end
 end)
 
-RunService.RenderStepped:Connect(function()
+RunService.RenderStepped:Connect(function(dt)
 	local t = os.clock()
+	if aiming then
+		local keys = Aim.Keys()
+		local pointer = Aim.Pointer()
+		if pointer then
+			aimValue = math.clamp((pointer.X / camera.ViewportSize.X - 0.5) * 3, -1, 1)
+		else
+			aimValue = math.clamp(aimValue + keys * (dt or 0) * 1.5, -1, 1)
+		end
+		drawAim()
+		-- Never leave someone stuck on the aim screen
+		if t - aimStart > 12 then
+			lockAim()
+		end
+	end
 	if barActive then
 		local x = ((t - barStart) * barRate) % 2
 		currentPower = 1 - math.abs(x - 1)
@@ -910,6 +1098,7 @@ Remotes.BallKicked.OnClientEvent:Connect(
 		local bounceFx = 0
 		local spin = 0
 		local lastT = 0
+		local cutToLanding = false
 		local shownZone = Config.ZoneForDistance(math.max(0, land.Z))
 		FieldStream.Prefetch(restPos.Z)
 		if mine then
@@ -942,6 +1131,8 @@ Remotes.BallKicked.OnClientEvent:Connect(
 						shake(if landZone >= 5 then 1.6 else 0.8, 0.35)
 						sound(S.Bounce, 1)
 						fovTarget = baseFov
+						camSpeed = 7
+						say(nil)
 						celebrateStadium(landZone)
 					end
 				end
@@ -1006,8 +1197,19 @@ Remotes.BallKicked.OnClientEvent:Connect(
 				distanceLabel.Text = string.format("%d studs", math.max(0, pos.Z - start.Z))
 				distanceLabel.TextColor3 =
 					Config.Rarities[math.min(Config.ZoneForDistance(math.max(0, pos.Z)), #Config.Rarities)].color
-				if t < flight then
+				if t < flight * 0.62 then
 					camTarget = CFrame.lookAt(pos + Vector3.new(4, 9 + height * 0.12, -30), pos)
+				elseif t < flight then
+					-- Waiting at the drop zone, watching it fall out of the sky at us
+					local eye = landTop + dir * 34 + Vector3.new(11, 6, 0)
+					if not cutToLanding then
+						cutToLanding = true
+						speedUntil = 0
+						camSnap(CFrame.lookAt(eye, pos), 55)
+						camSpeed = 14
+						say("WHO'S DOWN THERE?", Color3.fromRGB(255, 220, 90))
+					end
+					camTarget = CFrame.lookAt(eye, pos)
 				elseif t < flight + rollTime then
 					-- Chase the bounce and roll, easing down behind the ball
 					camTarget = CFrame.lookAt(pos + Vector3.new(4, 12, -34), pos)
@@ -1443,23 +1645,53 @@ local function playMystery(result)
 	local final = math.max(2, result.odds or Roster.Odds(result.id, result.golden))
 	local t0 = os.clock()
 
-	-- Camera: swoop in close on the silhouette, then keep pushing in
+	-- Cutscene while the odds climb: a high sweep down onto the silhouette, a slow tilt up
+	-- from the boots, then a push in on the face
 	if kicking and model and model.PrimaryPart then
 		local root = model.PrimaryPart
 		local ext = model:GetExtentsSize()
 		local look = root.CFrame.LookVector * Vector3.new(1, 0, 1)
 		look = if look.Magnitude > 0.01 then look.Unit else Vector3.new(0, 0, -1)
-		local focus = root.Position + Vector3.new(0, ext.Y * 0.15, 0)
-		local dist = ext.Y * 1.5 + 5
-		camMode = "scripted"
-		camSpeed = 5
-		camTarget = CFrame.lookAt(focus + look * dist + Vector3.new(0, ext.Y * 0.25, 0), focus)
-		fovTarget = 52
-		task.delay(0.6, function()
-			if os.clock() - t0 < hold then
-				fovTarget = 40
-				camSpeed = 1.5
-				camTarget = CFrame.lookAt(focus + look * dist * 0.75 + Vector3.new(0, ext.Y * 0.15, 0), focus)
+		local side = look:Cross(Vector3.yAxis)
+		local mid = root.Position
+		local feet = mid - Vector3.new(0, ext.Y * 0.4, 0)
+		local head = mid + Vector3.new(0, ext.Y * 0.28, 0)
+		local far = ext.Y * 1.5 + 5
+		setCinematic(true)
+		setDim(true)
+		say(nil)
+		distanceLabel.Visible = false
+		local function shot(from: CFrame, to: CFrame, fov: number, speed: number)
+			if kicking then
+				camSnap(from, fov)
+				camTarget = to
+				camSpeed = speed
+				flashScreen(Color3.new(0, 0, 0), 0.8, 0.25)
+			end
+		end
+		local up = Vector3.new(0, ext.Y, 0)
+		shot(
+			CFrame.lookAt(mid + look * far * 2.2 + side * far + up * 2, mid),
+			CFrame.lookAt(mid + look * far * 1.3 - side * far * 0.3 + up * 0.6, mid),
+			55,
+			1.6
+		)
+		task.delay(hold * 0.38, function()
+			local eye = feet + look * far * 0.55 + side * far * 0.3
+			shot(CFrame.lookAt(eye, feet), CFrame.lookAt(eye + Vector3.new(0, ext.Y * 0.25, 0), head), 45, 1.8)
+		end)
+		task.delay(hold * 0.68, function()
+			shot(CFrame.lookAt(head + look * far * 0.9, head), CFrame.lookAt(head + look * far * 0.45, head), 42, 1.5)
+			if kicking then
+				fovTarget = 30
+			end
+		end)
+		-- A heartbeat that speeds up toward the reveal
+		task.spawn(function()
+			while kicking and os.clock() - t0 < hold - 0.3 do
+				local x = (os.clock() - t0) / hold
+				sound(S.Bounce, 0.35 + x * 0.5, 0.45, 0.5)
+				task.wait(0.75 - x * 0.5)
 			end
 		end)
 	end
@@ -1529,6 +1761,12 @@ local function revealMoment(result)
 		RevealFx.Explode(model, e.rarity, result.golden == true)
 	end
 	revealSounds(e.rarity, result.golden)
+	-- Lights back up, HUD back for the card and the coins; the bars stay until the kick ends
+	setDim(false)
+	say(nil)
+	if kicking then
+		setHud(true)
+	end
 	-- Zoom punch: snap in, then breathe back out
 	fovTarget = 30
 	task.delay(0.14, function()
@@ -2359,11 +2597,12 @@ task.spawn(function()
 			and not kicking
 			and not Ui.anyOpen()
 			and not MatchUi.IsWatching()
+			and not TrainingUi.IsActive()
 			and player:GetAttribute("Plot")
 		then
 			local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
 			if hum and hum.Health > 0 then
-				startKick()
+				startKick(true)
 				local target = 0.83 + math.random() * 0.05
 				local t0 = os.clock()
 				local last = 0
@@ -2541,6 +2780,9 @@ end)
 sideButtonRefs.Matches.Activated:Connect(function()
 	MatchUi.Toggle()
 end)
+sideButtonRefs.Training.Activated:Connect(function()
+	TrainingUi.Enter()
+end)
 sideButtonRefs.Shop.Activated:Connect(function()
 	Shop.Toggle()
 end)
@@ -2608,10 +2850,7 @@ for i = 1, Config.QuestsPerDay do
 	})
 	questRows[i] = { label = label, fill = fill, count = count }
 end
--- Out of the way while aiming (the shot bar sits on the right)
-barFrame:GetPropertyChangedSignal("Visible"):Connect(function()
-	questPanel.Visible = not barFrame.Visible
-end)
+questPanelRef = questPanel
 local function fitQuests()
 	local vp = camera.ViewportSize
 	questScale.Scale = math.clamp(math.min(vp.Y / 760, vp.X / 1100), 0.6, 1)
@@ -2868,7 +3107,7 @@ end)
 -- Step -> (target GuiObject, message, which side of the target the bubble sits, has a button)
 local function tutorialTarget(step)
 	if step == 1 then
-		return kickButton, "Press KICK, then tap again when the bar is in the GREEN!", "above", false
+		return kickButton, "Press KICK, aim your shot, then stop the bar in the GREEN!", "above", false
 	elseif step == 2 then
 		return moneyPanel, "Your new player earns you cash every second, even while you kick!", "below", true
 	elseif step == 3 then
@@ -3011,6 +3250,30 @@ task.spawn(function()
 	applyData(Remotes.GetData:InvokeServer())
 end)
 
+TrainingUi.Init({
+	busy = function()
+		return kicking or MatchUi.IsWatching()
+	end,
+	setCamera = function(cf: CFrame, speed: number, fov: number)
+		camMode = "scripted"
+		camTarget = cf
+		camSpeed = speed
+		fovTarget = fov
+	end,
+	releaseCamera = restoreCamera,
+	setHud = function(show: boolean)
+		setHud(show)
+		moneyPanel.Visible = true -- watch the winnings land
+		kickButton.Visible = show
+	end,
+	freeze = freeze,
+	standHeight = standHeight,
+	makeBall = makeBall,
+	burst = burst,
+	shake = shake,
+	confetti = confetti,
+})
+LeaveScreen.Start()
 Idle.Start()
 Pitch.Start()
 Mystery.Start()

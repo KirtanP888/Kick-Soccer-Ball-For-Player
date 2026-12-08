@@ -9,6 +9,7 @@ local CollectionService = game:GetService("CollectionService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared.Config)
+local Training = require(Shared.Training)
 local Roster = require(Shared.Roster)
 local Rig = require(Shared.Rig)
 local Cosmetics = require(Shared.Cosmetics)
@@ -61,6 +62,8 @@ local NUMBER_KEYS = {
 	"bestOvr",
 	"bestLeague",
 	"bestZone",
+	"balls",
+	"ballsAt",
 	"pity",
 	"lastSeen",
 	"tutorial",
@@ -84,6 +87,8 @@ local function defaultData()
 		bestLeague = 1,
 		bestZone = 1, -- farthest zone ever reached (for the "new stadium" moment)
 		pity = 0, -- kicks in a row without an Epic or better
+		balls = Training.MaxBalls, -- training balls left
+		ballsAt = 0, -- os.time() the ball refill clock started
 		lastSeen = 0, -- os.time() of the last save, for offline earnings
 		tutorial = 0, -- tutorial steps finished (Config.TutorialSteps = done)
 		quests = { day = -1, goals = {}, progress = {}, done = {} },
@@ -121,6 +126,7 @@ local function fromSave(saved)
 	data.bestLeague = math.clamp(math.floor(data.bestLeague), 1, #Config.TrophyLeagues)
 	data.bestZone = math.clamp(math.floor(data.bestZone), 1, #Config.Zones)
 	data.potion = math.clamp(data.potion, 0, Config.PotionMaxSeconds)
+	data.balls = math.clamp(math.floor(data.balls), 0, Training.MaxBalls)
 	-- Saves from before the tutorial existed: anyone who has already kicked skips it
 	if type(saved.tutorial) ~= "number" and data.kicks > 0 then
 		data.tutorial = Config.TutorialSteps
@@ -1079,6 +1085,7 @@ local function onPlayerAdded(player)
 	pushData(st)
 
 	player.CharacterAdded:Connect(function(c)
+		st.training = false
 		teleportToPlot(st, c)
 		c:WaitForChild("Head", 5)
 		buildNameTag(st)
@@ -1355,9 +1362,9 @@ local function onLand(st, landPos: Vector3, zone: number, distance: number, star
 	end
 end
 
-Remotes.KickRequest.OnServerEvent:Connect(function(player, power)
+Remotes.KickRequest.OnServerEvent:Connect(function(player, power, aim)
 	local st = states[player]
-	if not st or not st.loaded or not st.plot or st.kicking then
+	if not st or not st.loaded or not st.plot or st.kicking or st.training then
 		return
 	end
 	local now = os.clock()
@@ -1368,13 +1375,19 @@ Remotes.KickRequest.OnServerEvent:Connect(function(player, power)
 		return
 	end
 	power = math.clamp(power, 0, 1)
+	if type(aim) ~= "number" or aim ~= aim then
+		aim = 0
+	end
+	aim = math.clamp(aim, -1, 1)
 	st.kicking = true
 	st.lastKick = now
 
 	local carry, roll, distance, perfect = Config.Shot(st.data, power, rng:NextNumber())
 
 	local start = st.plot.kickSpot.Position + Vector3.new(0, 1, 0)
-	local side = rng:NextNumber(-1, 1) * math.min(30, carry * 0.04)
+	-- The aim picks left or right of the pitch; it never changes the distance or the odds
+	local side = aim * math.min(Config.AimMaxStuds, carry * Config.AimSpread)
+		+ rng:NextNumber(-1, 1) * math.min(6, carry * 0.008)
 	local landX = math.clamp(start.X + side, -Config.PitchWidth / 2 + 10, Config.PitchWidth / 2 - 10)
 	local land = Vector3.new(landX, 0, start.Z + carry)
 	-- The zone is wherever the ball finally stops, so the bounce and roll count
@@ -1854,6 +1867,106 @@ Remotes.ShopAction.OnServerInvoke = function(player, action, arg, value)
 		end
 		st.data.settings[arg] = value
 		return true
+	end
+	return false, "Bad request"
+end
+
+------------------------------------------------------------------------
+-- Training ground: penalties and free kicks for cash
+------------------------------------------------------------------------
+
+local function ballStatus(st)
+	local d = st.data
+	local nextIn
+	d.balls, d.ballsAt, nextIn = Training.Refill(d.balls, d.ballsAt, os.time())
+	return d.balls, nextIn
+end
+
+local function trainingInfo(st)
+	local balls, nextIn = ballStatus(st)
+	local rewards = {}
+	for _, kind in Training.Order do
+		rewards[kind] = Training.Reward(kind, st.income)
+	end
+	return { balls = balls, nextIn = nextIn, rewards = rewards, bay = st.plot.index }
+end
+
+local function moveCharacter(player, cf: CFrame)
+	local char = player.Character
+	local hrp = char and char:FindFirstChild("HumanoidRootPart")
+	if hrp then
+		-- With StreamingEnabled, ask for the far-off area before standing in it
+		pcall(function()
+			player:RequestStreamAroundAsync(cf.Position)
+		end)
+		char:PivotTo(cf)
+	end
+end
+
+Remotes.Training.OnServerInvoke = function(player, action, kind, aimX, aimY, power)
+	local st = states[player]
+	if not st or not st.loaded or not st.plot then
+		return false, "Loading..."
+	end
+	if type(action) ~= "string" then
+		return false, "Bad request"
+	end
+	if action == "enter" then
+		if st.kicking then
+			return false, "Finish your kick first!"
+		end
+		st.training = true
+		local at = Training.Origin(st.plot.index) + Vector3.new(0, 4, -48)
+		moveCharacter(player, CFrame.lookAt(at, at + Vector3.new(0, 0, 10)))
+		return true, trainingInfo(st)
+	elseif action == "leave" then
+		st.training = false
+		if player.Character then
+			teleportToPlot(st, player.Character)
+		end
+		return true
+	elseif action == "status" then
+		return true, trainingInfo(st)
+	elseif action == "shoot" then
+		if not st.training then
+			return false, "Go to the training ground first"
+		end
+		if type(kind) ~= "string" or not Training.Kinds[kind] then
+			return false, "Bad shot"
+		end
+		for _, v in { aimX, aimY, power } do
+			if type(v) ~= "number" or v ~= v then
+				return false, "Bad shot"
+			end
+		end
+		if not allow(player, "train", 1.5) then
+			return false, "Slow down!"
+		end
+		if ballStatus(st) <= 0 then
+			return false, "No training balls left - one comes back every minute"
+		end
+		st.data.balls -= 1
+		local res = Training.Resolve(
+			kind,
+			math.clamp(aimX, -Training.GoalHalf - 6, Training.GoalHalf + 6),
+			math.clamp(aimY, 0, Training.GoalHeight + 5),
+			math.clamp(power, 0, 1),
+			function()
+				return rng:NextNumber()
+			end
+		)
+		res.reward = 0
+		if res.outcome == "goal" then
+			res.reward = Training.Reward(kind, st.income) * (if res.topCorner then Training.TopCornerMultiplier else 1)
+			-- Paid as the ball hits the net, so the cash counter doesn't spoil the shot
+			task.delay(Training.Kinds[kind].time + 0.4, function()
+				if states[player] == st then
+					addMoney(st, res.reward)
+				end
+			end)
+		end
+		res.balls, res.nextIn = ballStatus(st)
+		return true, res
 	end
 	return false, "Bad request"
 end
