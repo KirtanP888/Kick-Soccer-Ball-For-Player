@@ -432,6 +432,18 @@ local function buildCosmetics()
 			local afford = data and data.coins >= item.price
 			label, color = Config.FormatCoins(item.price), if afford then GOLD else Color3.fromRGB(150, 70, 70)
 			onClick = function()
+				local short = item.price - (data and data.coins or 0)
+				if short > 0 then
+					-- Say exactly how far off you are (Coins come from quests, matches, daily rewards)
+					Ui.sound(Ui.Sounds.Oof, 0.3)
+					Ui.toast(
+						"You need "
+							.. Config.FormatCoins(short)
+							.. " more. Earn them in Quests, Matches and daily rewards!",
+						Color3.fromRGB(255, 200, 120)
+					)
+					return
+				end
 				action("buy", item.id)
 			end
 		elseif kind == "robux" then
