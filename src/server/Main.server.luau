@@ -1365,6 +1365,11 @@ local function onLand(st, landPos: Vector3, zone: number, distance: number, star
 	end
 
 	local rig = Rig.Build(entry.id, golden, footballersFolder)
+	-- Catches land far outside the streaming radius, so without this the catcher's client
+	-- gets the model with no parts: no silhouette, no hatch, no odds cutscene. Keep it sent
+	-- to them for the whole run home (it's destroyed, or swapped for a lineup rig, on arrival).
+	rig.model.ModelStreamingMode = Enum.ModelStreamingMode.PersistentPerPlayer
+	rig.model:AddPersistentPlayer(st.player)
 	rig.model:SetAttribute("Owner", st.player.UserId)
 	rig.model:SetAttribute("CelebFx", st.data.equipped.celebration)
 	Cosmetics.StyleBall(rig.ball, st.data.equipped.ball)
