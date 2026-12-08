@@ -145,6 +145,7 @@ local sideButtons = {
 	{ "Index", Color3.fromRGB(80, 150, 255) },
 	{ "Quests", Color3.fromRGB(255, 200, 40) },
 	{ "Matches", Color3.fromRGB(40, 190, 100) },
+	{ "Trade", Color3.fromRGB(60, 170, 230) },
 	{ "Training", Color3.fromRGB(150, 90, 230) },
 	{ "Shop", Color3.fromRGB(255, 120, 200) },
 	{ "Settings", Color3.fromRGB(120, 130, 150) },
@@ -3015,6 +3016,15 @@ end)
 -- Quests page: claim daily quest rewards and lifetime milestones
 ------------------------------------------------------------------------
 
+-- Trading (required here, not at the top: this script is at Luau's 200-locals limit)
+require(script.Parent:WaitForChild("TradeUi")).Init({
+	button = sideButtonRefs.Trade,
+	confetti = confetti,
+	getData = function()
+		return data
+	end,
+})
+
 QuestsUi.Init({
 	button = sideButtonRefs.Quests,
 	tracker = questPanel,
@@ -3329,6 +3339,7 @@ local function applyData(d)
 	showDaily()
 	refreshQuests()
 	QuestsUi.Refresh()
+	require(script.Parent:WaitForChild("TradeUi")).Refresh()
 	if tutStep == nil or (d.tutorial or 0) > tutStep then
 		tutStep = math.max(tutStep or 0, d.tutorial or Config.TutorialSteps)
 	end

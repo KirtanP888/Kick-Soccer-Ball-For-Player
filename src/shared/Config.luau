@@ -3,14 +3,14 @@ local Config = {}
 
 -- Rarities, from most common to rarest. minOvr: lowest overall that lands in this tier.
 Config.Rarities = {
-	{ name = "Common", color = Color3.fromRGB(190, 190, 190), income = 1, scale = 1.5, minOvr = 0 },
-	{ name = "Uncommon", color = Color3.fromRGB(90, 220, 90), income = 2.5, scale = 1.5, minOvr = 65 },
-	{ name = "Rare", color = Color3.fromRGB(60, 150, 255), income = 6, scale = 1.55, minOvr = 72 },
-	{ name = "Epic", color = Color3.fromRGB(180, 80, 255), income = 15, scale = 1.6, minOvr = 78 },
-	{ name = "Legendary", color = Color3.fromRGB(255, 195, 40), income = 45, scale = 1.7, minOvr = 83 },
-	{ name = "Mythic", color = Color3.fromRGB(255, 60, 100), income = 150, scale = 1.85, minOvr = 87 },
-	{ name = "Icon", color = Color3.fromRGB(255, 245, 200), income = 400, scale = 1.95, minOvr = 90 },
-	{ name = "GOAT", color = Color3.fromRGB(0, 255, 230), income = 1000, scale = 2.1, minOvr = 99 },
+	{ name = "Common", color = Color3.fromRGB(190, 190, 190), income = 2.5, scale = 1.5, minOvr = 0 },
+	{ name = "Uncommon", color = Color3.fromRGB(90, 220, 90), income = 6, scale = 1.5, minOvr = 65 },
+	{ name = "Rare", color = Color3.fromRGB(60, 150, 255), income = 15, scale = 1.55, minOvr = 72 },
+	{ name = "Epic", color = Color3.fromRGB(180, 80, 255), income = 40, scale = 1.6, minOvr = 78 },
+	{ name = "Legendary", color = Color3.fromRGB(255, 195, 40), income = 120, scale = 1.7, minOvr = 83 },
+	{ name = "Mythic", color = Color3.fromRGB(255, 60, 100), income = 400, scale = 1.85, minOvr = 87 },
+	{ name = "Icon", color = Color3.fromRGB(255, 245, 200), income = 1000, scale = 1.95, minOvr = 90 },
+	{ name = "GOAT", color = Color3.fromRGB(0, 255, 230), income = 2500, scale = 2.1, minOvr = 99 },
 }
 Config.RarityIndex = {}
 for i, r in Config.Rarities do
