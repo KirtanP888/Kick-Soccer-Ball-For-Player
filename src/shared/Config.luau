@@ -169,7 +169,7 @@ end
 Config.StarterPulls = {
 	[3] = "Rare",
 	[8] = "Rare",
-	[15] = "Epic",
+	[60] = "Epic",
 }
 
 -- Minimum rarity index for the given lifetime kick number, or nil
