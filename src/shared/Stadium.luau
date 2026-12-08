@@ -110,6 +110,97 @@ local function inRange(z, z0, z1)
 	return z >= z0 and z < z1
 end
 
+-- Stand profile, measured outward from the pitch-side edge (local X) and up (Y).
+-- Tall enough, with a roof, that you look into a stadium instead of open sky.
+local LOWER_STEPS, LOWER_DEPTH = 6, 7 -- 10 to 35 studs, with the crowd standing on it
+local CONCOURSE_X, CONCOURSE_DEPTH, CONCOURSE_H = 42, 6, 44
+local UPPER_X, UPPER_STEPS, UPPER_DEPTH = 48, 8, 7 -- 48 to 97 studs
+local BACK_X, BACK_H = 104, 128
+Stadium.STAND_DEPTH = BACK_X + 3
+local CONCRETE = Color3.fromRGB(70, 75, 90)
+local UPPER = Color3.fromRGB(58, 62, 78)
+
+-- One stand of `length` studs. `frame` sits at the pitch-side edge, ground level, middle
+-- of the stand, with local +X pointing away from the pitch. Returns nothing; adds parts.
+local function stand(part, frame: CFrame, length: number, lod: boolean, rng, noFans: boolean?)
+	local function block(name, x, depth, h, color, extra)
+		local props = {
+			Name = name,
+			Size = Vector3.new(depth, h, length),
+			CFrame = frame * CFrame.new(x + depth / 2, h / 2, 0),
+			Color = color,
+			Material = Enum.Material.Concrete,
+		}
+		if extra then
+			for k, v in extra do
+				props[k] = v
+			end
+		end
+		return part(props)
+	end
+	-- Lower tier with a blocky crowd
+	for step = 0, LOWER_STEPS - 1 do
+		local x = step * LOWER_DEPTH
+		local h = 10 + step * 5
+		block("Stand", x, LOWER_DEPTH, h, CONCRETE)
+		if not lod and not noFans then
+			for along = -length / 2 + 4, length / 2 - 4, 14 do
+				if rng:NextNumber() < 0.55 then
+					part({
+						Name = "Fan",
+						Size = Vector3.new(2, 3, 2),
+						CFrame = frame * CFrame.new(
+							x + LOWER_DEPTH / 2 + rng:NextNumber(-1.5, 1.5),
+							h + 1.5,
+							along + rng:NextNumber(-2, 2)
+						),
+						Color = Color3.fromHSV(rng:NextNumber(), 0.6, 0.9),
+						CanCollide = false,
+						CastShadow = false,
+					})
+				end
+			end
+		end
+	end
+	-- Concourse wall between the tiers, with a glowing LED ring
+	block("Concourse", CONCOURSE_X, CONCOURSE_DEPTH, CONCOURSE_H, WALL)
+	block("LedRing", CONCOURSE_X - 0.3, 0.4, 3, Color3.fromRGB(80, 170, 255), {
+		CFrame = frame * CFrame.new(CONCOURSE_X - 0.1, CONCOURSE_H - 4, 0),
+		Material = Enum.Material.Neon,
+		CanCollide = false,
+	})
+	-- Upper tier: a packed crowd reads as one colorful strip per row from down here
+	for step = 0, UPPER_STEPS - 1 do
+		local x = UPPER_X + step * UPPER_DEPTH
+		local h = 48 + step * 7
+		block("UpperStand", x, UPPER_DEPTH, h, UPPER)
+		if not lod then
+			block("Crowd", x + 1, UPPER_DEPTH - 2, 1.6, Color3.fromHSV(rng:NextNumber(), 0.45, 0.75), {
+				CFrame = frame * CFrame.new(x + UPPER_DEPTH / 2, h + 0.8, 0),
+				Size = Vector3.new(UPPER_DEPTH - 2, 1.6, length - 2),
+				Material = Enum.Material.Fabric,
+				CanCollide = false,
+				CastShadow = false,
+			})
+		end
+	end
+	-- Back wall and a roof sloping down toward the pitch
+	block("StandBack", BACK_X, 3, BACK_H, WALL)
+	part({
+		Name = "Roof",
+		Size = Vector3.new(70, 2.5, length),
+		CFrame = frame * CFrame.new(BACK_X + 3 - 35, BACK_H + 1, 0) * CFrame.Angles(0, 0, math.rad(7)),
+		Color = Color3.fromRGB(225, 228, 235),
+		Material = Enum.Material.Metal,
+	})
+end
+
+-- Frames for stands. outward: +1 = toward +X (right side), -1 = left side.
+local function sideFrame(side: number, z: number): CFrame
+	local f = CFrame.new(side * (HALF + 2.5), 0, z)
+	return if side > 0 then f else f * CFrame.Angles(0, math.pi, 0)
+end
+
 -- Builds [z0, z1) of the stadium into `parent`.
 -- opts.lod: cheap version (plain grass, no fans, ad boards, flags or lamps' light)
 -- opts.base: default part properties (clients pass CanCollide = false etc.)
@@ -244,47 +335,20 @@ function Stadium.Segment(z0: number, z1: number, parent: Instance, opts)
 		end
 	end
 
-	-- Side walls, ad boards, stands and the crowd
+	-- Side walls and stands
+	local wallFrom = math.max(z0, Stadium.BACK_Z)
 	local wallTo = math.min(z1, Stadium.END_Z)
-	local wallLen = wallTo - math.max(z0, Stadium.BACK_Z)
+	local wallLen = wallTo - wallFrom
 	for _, side in { -1, 1 } do
 		if wallLen > 0 then
-			local wz = (math.max(z0, Stadium.BACK_Z) + wallTo) / 2
+			local wz = (wallFrom + wallTo) / 2
 			part({
 				Name = "SideWall",
 				Size = Vector3.new(2, 10, wallLen),
 				Position = Vector3.new(side * (HALF + 1), 5, wz),
 				Color = WALL,
 			})
-			for step = 0, 5 do
-				local sx = side * (HALF + 6 + step * 7)
-				local h = 10 + step * 5
-				part({
-					Name = "Stand",
-					Size = Vector3.new(7, h, wallLen),
-					Position = Vector3.new(sx, h / 2, wz),
-					Color = Color3.fromRGB(70, 75, 90),
-					Material = Enum.Material.Concrete,
-				})
-				if not lod then
-					for cz = math.max(z0, Stadium.BACK_Z) + 4, wallTo - 4, 14 do
-						if rng:NextNumber() < 0.55 then
-							part({
-								Name = "Fan",
-								Size = Vector3.new(2, 3, 2),
-								Position = Vector3.new(
-									sx + rng:NextNumber(-1.5, 1.5),
-									h + 1.5,
-									cz + rng:NextNumber(-2, 2)
-								),
-								Color = Color3.fromHSV(rng:NextNumber(), 0.6, 0.9),
-								CanCollide = false,
-								CastShadow = false,
-							})
-						end
-					end
-				end
-			end
+			stand(part, sideFrame(side, wz), wallLen, lod, rng)
 		end
 		-- LED ad boards on a fixed 70-stud grid
 		if not lod then
@@ -314,17 +378,18 @@ function Stadium.Segment(z0: number, z1: number, parent: Instance, opts)
 		local k = math.max(0, math.ceil((z0 - LIGHT_FIRST) / LIGHT_EVERY))
 		local fz = LIGHT_FIRST + k * LIGHT_EVERY
 		while fz < z1 and fz <= L do
-			local fx = side * (HALF + 50)
+			-- Just outside the stand's back wall, towering over its roof
+			local fx = side * (HALF + 2.5 + Stadium.STAND_DEPTH + 6)
 			part({
 				Name = "LightPole",
-				Size = Vector3.new(3, 90, 3),
-				Position = Vector3.new(fx, 45, fz),
+				Size = Vector3.new(3, 160, 3),
+				Position = Vector3.new(fx, 80, fz),
 				Color = Color3.fromRGB(80, 80, 90),
 			})
 			local panel = part({
 				Name = "LightPanel",
-				Size = Vector3.new(16, 10, 2),
-				CFrame = CFrame.lookAt(Vector3.new(fx, 92, fz), Vector3.new(0, 0, fz + 300)),
+				Size = Vector3.new(20, 12, 2),
+				CFrame = CFrame.lookAt(Vector3.new(fx, 162, fz), Vector3.new(0, 0, fz + 300)),
 				Color = Color3.fromRGB(255, 250, 220),
 				Material = Enum.Material.Neon,
 			})
@@ -339,14 +404,21 @@ function Stadium.Segment(z0: number, z1: number, parent: Instance, opts)
 		end
 	end
 
-	-- Back wall behind the plots
+	-- Across both ends the stands run the full width, corners included
+	local endLength = 2 * (HALF + 2.5 + Stadium.STAND_DEPTH)
+	-- Back wall behind the plots (taller, the leaderboards hang on it) and the home stand
 	if inRange(Stadium.BACK_Z, z0, z1) then
 		part({
 			Name = "BackWall",
-			Size = Vector3.new(W + 4, 10, 2),
-			Position = Vector3.new(0, 5, Stadium.BACK_Z),
+			Size = Vector3.new(W + 4, 50, 2),
+			Position = Vector3.new(0, 25, Stadium.BACK_Z),
 			Color = WALL,
 		})
+		-- Local +X points to -Z (away from the pitch)
+		-- Local +X points to -Z, away from the pitch. Its lower tier hides behind the back
+		-- wall, so no crowd there.
+		local backFrame = CFrame.new(0, 0, Stadium.BACK_Z - 1) * CFrame.Angles(0, math.pi / 2, 0)
+		stand(part, backFrame, endLength, lod, rng, true)
 	end
 
 	-- End wall, goal and the giant scoreboard
@@ -358,6 +430,8 @@ function Stadium.Segment(z0: number, z1: number, parent: Instance, opts)
 			Position = Vector3.new(0, 5, zTo),
 			Color = WALL,
 		})
+		-- Far-end stand behind the goal; local +X points to +Z
+		stand(part, CFrame.new(0, 0, zTo + 1) * CFrame.Angles(0, -math.pi / 2, 0), endLength, lod, rng)
 		local gz = L + 6
 		local gw, gh = 44, 16
 		local white = Color3.new(1, 1, 1)
