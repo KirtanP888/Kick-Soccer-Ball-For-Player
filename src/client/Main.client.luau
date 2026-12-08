@@ -359,6 +359,12 @@ local function makeBall()
 	return ball
 end
 
+-- The "new stadium" moment for reaching a zone you've never reached before. It needs the
+-- screen effects further down, so it is filled in there. Returns whether it celebrated.
+local celebrateStadium: (zone: number) -> boolean = function()
+	return false
+end
+
 local function burst(pos: Vector3, color: Color3, big: boolean?)
 	local holder = new("Part", {
 		Size = Vector3.new(1, 1, 1),
@@ -899,6 +905,7 @@ Remotes.BallKicked.OnClientEvent:Connect(
 						shake(if landZone >= 5 then 1.6 else 0.8, 0.35)
 						sound(S.Bounce, 1)
 						fovTarget = baseFov
+						celebrateStadium(landZone)
 					end
 				end
 				local bt = t - flight
@@ -936,7 +943,9 @@ Remotes.BallKicked.OnClientEvent:Connect(
 					burst(pos - Vector3.new(0, 1, 0), color, nowZone >= 5)
 					if mine then
 						sound(S.Bounce, 0.9, 1.4)
-						toast("Rolled into Zone " .. nowZone .. "!", color)
+						if not celebrateStadium(nowZone) then
+							toast("Rolled into Zone " .. nowZone .. "!", color)
+						end
 					end
 				end
 				if r >= 1 then
@@ -1019,6 +1028,105 @@ local RAINBOW = ColorSequence.new({
 
 local revealQueue = {}
 local revealing = false
+
+-- First time reaching a zone: a big banner for the new stadium
+local bestZoneSeen = 1
+celebrateStadium = function(zone: number): boolean
+	if not data then
+		return false
+	end
+	bestZoneSeen = math.max(bestZoneSeen, data.bestZone or 1)
+	if zone <= bestZoneSeen then
+		return false
+	end
+	bestZoneSeen = zone
+	local color = Config.Rarities[math.min(zone, #Config.Rarities)].color
+	flashScreen(color, 0.55, 0.9)
+	confetti({ color, Color3.new(1, 1, 1), Color3.fromRGB(255, 220, 80) })
+	shake(1.4, 0.5)
+	sound(S.Fanfare, 0.7)
+	sound(S.Cheer, 0.7, 1, 4)
+	local banner = new("Frame", {
+		Size = UDim2.fromOffset(620, 150),
+		Position = UDim2.new(0.5, -310, 0.08, 0),
+		BackgroundColor3 = Color3.fromRGB(20, 22, 30),
+		BackgroundTransparency = 0.15,
+		ZIndex = 45,
+		Parent = gui,
+	}, { corner(20), new("UIStroke", { Thickness = 5, Color = color }) })
+	local bscale = new("UIScale", { Scale = 0, Parent = banner })
+	text({
+		Text = "NEW STADIUM UNLOCKED!",
+		Size = UDim2.new(1, -30, 0, 46),
+		Position = UDim2.fromOffset(15, 12),
+		TextColor3 = Color3.fromRGB(255, 220, 80),
+		ZIndex = 46,
+		Parent = banner,
+	})
+	text({
+		Text = string.format("Zone %d  -  %s", zone, Config.Zones[zone].name),
+		Size = UDim2.new(1, -30, 0, 60),
+		Position = UDim2.fromOffset(15, 60),
+		TextColor3 = color,
+		ZIndex = 46,
+		Parent = banner,
+	})
+	TweenService:Create(bscale, TweenInfo.new(0.5, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 })
+		:Play()
+	task.delay(3, function()
+		local tw = TweenService:Create(bscale, TweenInfo.new(0.3), { Scale = 0 })
+		tw:Play()
+		tw.Completed:Wait()
+		banner:Destroy()
+	end)
+	return true
+end
+
+-- Coins fly from the reveal card into your cash counter, ticking up in pitch
+local function coinFountain(fromCenter: Vector2, count: number, color: Color3)
+	local target = moneyLabel.AbsolutePosition + moneyLabel.AbsoluteSize / 2
+	for i = 1, count do
+		task.delay(0.05 * i, function()
+			local coin = new("Frame", {
+				Size = UDim2.fromOffset(26, 26),
+				Position = UDim2.fromOffset(fromCenter.X - 13, fromCenter.Y - 13),
+				BackgroundColor3 = Color3.fromRGB(255, 205, 50),
+				ZIndex = 44,
+				Parent = gui,
+			}, { corner(13), new("UIStroke", { Thickness = 2, Color = color }) })
+			text({
+				Text = "$",
+				Size = UDim2.fromScale(1, 1),
+				TextColor3 = Color3.fromRGB(120, 80, 0),
+				ZIndex = 45,
+				Parent = coin,
+			})
+			-- Pop outward first, then swoop into the counter
+			local out = fromCenter + Vector2.new(math.random(-160, 160), math.random(-120, 60))
+			local up = TweenService:Create(
+				coin,
+				TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+				{ Position = UDim2.fromOffset(out.X - 13, out.Y - 13) }
+			)
+			up:Play()
+			up.Completed:Wait()
+			local fly = TweenService:Create(
+				coin,
+				TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
+				{ Position = UDim2.fromOffset(target.X - 13, target.Y - 13), Size = UDim2.fromOffset(16, 16) }
+			)
+			fly:Play()
+			fly.Completed:Wait()
+			coin:Destroy()
+			sound(S.Chime, 0.18, 1 + i * 0.04)
+			moneyScale.Scale = 1.1
+			TweenService:Create(moneyScale, TweenInfo.new(0.18), { Scale = 1 }):Play()
+		end)
+	end
+	task.delay(0.05 * count + 0.75, function()
+		sound(S.Cash, 0.5)
+	end)
+end
 
 local function showReveal(result)
 	local e = Roster.ById[result.id]
@@ -1194,9 +1302,18 @@ local function showReveal(result)
 		end)
 	end
 
-	if e.rarity >= 4 or result.golden then
+	if e.rarity >= 3 or result.golden or result.isNew then
 		confetti({ rarity.color, Color3.new(1, 1, 1), Color3.fromRGB(255, 220, 60) })
 	end
+	task.delay(0.55, function()
+		if card.Parent then
+			coinFountain(
+				card.AbsolutePosition + card.AbsoluteSize / 2,
+				math.min(24, 3 + e.rarity * 2 + (if result.golden then 4 else 0)),
+				rarity.color
+			)
+		end
+	end)
 
 	local hold = if e.rarity >= 6 then 3.2 elseif e.rarity >= 4 then 2.6 else 1.8
 	task.wait(hold)
@@ -1262,6 +1379,8 @@ local function revealSounds(rarityIndex, golden)
 		sound(S.Chime, 0.5, 1.2)
 	elseif rarityIndex == 3 then
 		sound(S.Sparkle, 0.6, 1, 2.5)
+		sound(S.Sting, 0.4, 1.1)
+		sound(S.Cheer, 0.25, 1, 2.5)
 	elseif rarityIndex == 4 then
 		sound(S.Sparkle, 0.7, 1, 2.5)
 		sound(S.Cheer, 0.35, 1, 3)
@@ -1380,11 +1499,11 @@ local function revealMoment(result)
 		0.35 + e.rarity * 0.07,
 		0.5 + e.rarity * 0.08
 	)
-	shake(0.3 + e.rarity * 0.25, 0.25 + e.rarity * 0.06)
+	shake(0.4 + e.rarity * 0.32, 0.3 + e.rarity * 0.07)
 	if model and model.PrimaryPart then
 		local pos = model.PrimaryPart.Position * Vector3.new(1, 0, 1)
 		burst(pos, rarity.color, e.rarity >= 4)
-		if e.rarity >= 5 then
+		if e.rarity >= 4 then
 			lightBeam(pos, rarity.color)
 		end
 	end

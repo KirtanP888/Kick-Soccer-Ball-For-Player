@@ -164,6 +164,20 @@ function Config.IncomeMultiplier(rebirths: number?): number
 	return 1 + Config.RebirthBonus * (rebirths or 0)
 end
 
+-- Early hook: on these lifetime kicks the catch is at least this rarity, so every new
+-- player gets a decent squad member or two in their first minutes.
+Config.StarterPulls = {
+	[3] = "Rare",
+	[8] = "Rare",
+	[15] = "Epic",
+}
+
+-- Minimum rarity index for the given lifetime kick number, or nil
+function Config.StarterPull(kickNumber: number): number?
+	local name = Config.StarterPulls[kickNumber]
+	return name and Config.RarityIndex[name]
+end
+
 -- Career titles earned by rebirthing, shown over your head. Past the last one the GOAT
 -- just keeps counting.
 Config.RebirthTitles = {

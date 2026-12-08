@@ -641,16 +641,16 @@ function RevealFx.Explode(model: Model, rarityIndex: number, golden: boolean)
 			rarityTitle(root, ext.Y * 0.75 + 2, rarity, golden)
 		end
 		-- Escalating set pieces: the rarer the player, the bigger the show
-		if rarityIndex >= 4 then
-			for i = 1, (rarityIndex - 3) * 2 do
-				local a = i / ((rarityIndex - 3) * 2) * math.pi * 2
+		if rarityIndex >= 3 then
+			for i = 1, (rarityIndex - 2) * 2 do
+				local a = i / ((rarityIndex - 2) * 2) * math.pi * 2
 				lightning(ground + Vector3.new(math.cos(a) * 12, 0, math.sin(a) * 12), color, 0.05 + i * 0.09)
 			end
 		end
-		if rarityIndex >= 6 then
-			meteorShower(ground, color, if rarityIndex >= 8 then 14 else 7)
+		if rarityIndex >= 5 then
+			meteorShower(ground, color, if rarityIndex >= 8 then 18 elseif rarityIndex >= 6 then 10 else 5)
 		end
-		if rarityIndex >= 7 or golden then
+		if rarityIndex >= 6 or golden then
 			haloRings(ground, if golden then GOLD else Color3.fromRGB(255, 235, 170), if rarityIndex >= 8 then 8 else 5)
 		end
 		if rarityIndex >= #Config.Rarities then
@@ -659,8 +659,8 @@ function RevealFx.Explode(model: Model, rarityIndex: number, golden: boolean)
 				shockwave(ground, kp.Value, 120 + i * 30, 0.1 + i * 0.15, 1.4)
 			end
 		end
-		if rarityIndex >= 5 or golden then
-			local n = math.min(16, 2 + power * (if rarityIndex >= 7 then 2 else 1))
+		if rarityIndex >= 3 or golden then
+			local n = math.min(20, 2 + power * (if rarityIndex >= 6 then 2 else 1))
 			for i = 1, n do
 				local ang = i / n * math.pi * 2
 				local c = if rarityIndex >= #Config.Rarities

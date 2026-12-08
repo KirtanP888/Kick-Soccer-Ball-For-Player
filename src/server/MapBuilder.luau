@@ -305,7 +305,7 @@ local function buildPlots(map)
 			Size = Vector3.new(0.3, 7, 7),
 			CFrame = CFrame.new(x, 0.15, -4) * CFrame.Angles(0, 0, math.pi / 2),
 			Color = color,
-			Material = Enum.Material.Neon,
+			Material = Enum.Material.SmoothPlastic,
 			CanCollide = false,
 			Parent = model,
 		})
@@ -384,7 +384,7 @@ local function buildLeaderboards(map)
 				Size = Vector3.new(1.2, 33, 1.4),
 				Position = Vector3.new(b[2] + sx * 30.4, 31, BACK_Z + 1.6),
 				Color = b[3],
-				Material = Enum.Material.Neon,
+				Material = Enum.Material.Metal,
 				Parent = folder,
 			})
 		end

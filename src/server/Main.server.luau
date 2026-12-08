@@ -60,6 +60,7 @@ local NUMBER_KEYS = {
 	"kicks",
 	"bestOvr",
 	"bestLeague",
+	"bestZone",
 	"potion",
 	"milestones",
 }
@@ -78,6 +79,7 @@ local function defaultData()
 		kicks = 0,
 		bestOvr = 0,
 		bestLeague = 1,
+		bestZone = 1, -- farthest zone ever reached (for the "new stadium" moment)
 		potion = 0, -- seconds of Luck Potion left (counts down while playing)
 		milestones = 0, -- discovery milestones already paid
 		squad = {},
@@ -110,6 +112,7 @@ local function fromSave(saved)
 		data[u.key] = math.clamp(math.floor(data[u.key]), 0, u.max or math.huge)
 	end
 	data.bestLeague = math.clamp(math.floor(data.bestLeague), 1, #Config.TrophyLeagues)
+	data.bestZone = math.clamp(math.floor(data.bestZone), 1, #Config.Zones)
 	data.potion = math.clamp(data.potion, 0, Config.PotionMaxSeconds)
 	for pad, s in (if type(saved.squad) == "table" then saved.squad else {}) do
 		local e = type(s) == "table" and Roster.ByName[s.n]
@@ -360,6 +363,7 @@ local function snapshot(st)
 		trophies = d.trophies,
 		league = leagueIndex(st),
 		bestLeague = d.bestLeague,
+		bestZone = d.bestZone,
 		coins = d.coins,
 		kicks = d.kicks,
 		discovered = discovered,
@@ -1070,6 +1074,12 @@ local function onLand(st, landPos: Vector3, zone: number, distance: number, star
 	end
 	local mult = luckMult(st)
 	local rarity = rollRarity(zone, mult, Config.ScoutMultiplier(st.data.scout))
+	-- A new player's first few kicks always include a decent player or two
+	local floor = Config.StarterPull(st.data.kicks + 1)
+	if floor then
+		rarity = math.max(rarity, floor)
+	end
+	st.data.bestZone = math.max(st.data.bestZone, zone)
 	local entry = pickFootballer(rarity)
 	local golden = rng:NextNumber() < Config.GoldenChanceFor(mult)
 	local income = Roster.Income(entry.id, golden)
