@@ -4,13 +4,13 @@ local Config = {}
 -- Rarities, from most common to rarest. minOvr: lowest overall that lands in this tier.
 Config.Rarities = {
 	{ name = "Common", color = Color3.fromRGB(190, 190, 190), income = 1, scale = 1.5, minOvr = 0 },
-	{ name = "Uncommon", color = Color3.fromRGB(90, 220, 90), income = 3, scale = 1.5, minOvr = 65 },
-	{ name = "Rare", color = Color3.fromRGB(60, 150, 255), income = 9, scale = 1.55, minOvr = 72 },
-	{ name = "Epic", color = Color3.fromRGB(180, 80, 255), income = 28, scale = 1.6, minOvr = 78 },
-	{ name = "Legendary", color = Color3.fromRGB(255, 195, 40), income = 90, scale = 1.7, minOvr = 83 },
-	{ name = "Mythic", color = Color3.fromRGB(255, 60, 100), income = 320, scale = 1.85, minOvr = 87 },
-	{ name = "Icon", color = Color3.fromRGB(255, 245, 200), income = 750, scale = 1.95, minOvr = 90 },
-	{ name = "GOAT", color = Color3.fromRGB(0, 255, 230), income = 1600, scale = 2.1, minOvr = 99 },
+	{ name = "Uncommon", color = Color3.fromRGB(90, 220, 90), income = 2.5, scale = 1.5, minOvr = 65 },
+	{ name = "Rare", color = Color3.fromRGB(60, 150, 255), income = 6, scale = 1.55, minOvr = 72 },
+	{ name = "Epic", color = Color3.fromRGB(180, 80, 255), income = 15, scale = 1.6, minOvr = 78 },
+	{ name = "Legendary", color = Color3.fromRGB(255, 195, 40), income = 45, scale = 1.7, minOvr = 83 },
+	{ name = "Mythic", color = Color3.fromRGB(255, 60, 100), income = 150, scale = 1.85, minOvr = 87 },
+	{ name = "Icon", color = Color3.fromRGB(255, 245, 200), income = 400, scale = 1.95, minOvr = 90 },
+	{ name = "GOAT", color = Color3.fromRGB(0, 255, 230), income = 1000, scale = 2.1, minOvr = 99 },
 }
 Config.RarityIndex = {}
 for i, r in Config.Rarities do
@@ -22,39 +22,44 @@ Config.PitchWidth = 300
 Config.PitchLength = 2600
 Config.ZoneLength = 370
 
--- Zones: farther = rarer. Weights are percentage chances per rarity index.
--- A specific GOAT is roughly 1 in two million even in the GOAT Zone.
+-- Zones: farther = rarer. Weights are percentage chances per rarity index
+-- (Common, Uncommon, Rare, Epic, Legendary, Mythic, Icon, GOAT), before luck.
+-- Tuned with .claude/plans/lunetest/economy.luau so a normal player finds their first
+-- Legendary after about 2 hours, a Mythic after a few days of play, an Icon is about
+-- 1 in a million kicks even in the GOAT Zone and one specific GOAT is 1 in 100M+.
 Config.Zones = {
-	{ name = "Sunday League", weights = { 90, 9.5, 0.5, 0, 0, 0, 0, 0 } },
-	{ name = "Lower Leagues", weights = { 62, 31, 6.5, 0.5, 0, 0, 0, 0 } },
-	{ name = "Pro Leagues", weights = { 30, 45, 21, 3.8, 0.2, 0, 0, 0 } },
-	{ name = "Top Flight", weights = { 5, 40, 40, 13, 1.9, 0.1, 0, 0 } },
-	{ name = "Champions", weights = { 0, 15, 50, 28, 6, 0.97, 0.03, 0.00002 } },
-	{ name = "Ballon d'Or", weights = { 0, 3, 35, 42, 17, 2.85, 0.15, 0.00005 } },
-	{ name = "GOAT Zone", weights = { 0, 0, 10, 45, 36, 8.6, 0.4, 0.0001 } },
+	{ name = "Sunday League", weights = { 93, 6.8, 0.2, 0, 0, 0, 0, 0 } },
+	{ name = "Lower Leagues", weights = { 74, 23.5, 2.4, 0.1, 0, 0, 0, 0 } },
+	{ name = "Pro Leagues", weights = { 52, 38, 9, 1, 0.006, 0, 0, 0 } },
+	{ name = "Top Flight", weights = { 30, 45, 20.6, 4.3, 0.05, 0.0004, 0, 0 } },
+	{ name = "Champions", weights = { 14, 42, 34, 9.75, 0.15, 0.0015, 0.00001, 0 } },
+	{ name = "Ballon d'Or", weights = { 5, 33, 43, 18.7, 0.33, 0.0075, 0.00004, 0.0000002 } },
+	{ name = "GOAT Zone", weights = { 0, 22, 48, 29.4, 0.6, 0.015, 0.0001, 0.000001 } },
 }
 
 -- Seconds the caught player stays a black silhouette while the odds roll up, per rarity.
 Config.RevealHold = { 1.2, 1.5, 2.0, 2.6, 3.3, 4.0, 4.8, 6.0 }
 
 -- Upgrades. cost(level) = base * growth ^ level, where level is the current level.
+-- Luck has many small steps: max luck only doubles the chance of Epic and rarer.
 Config.Upgrades = {
-	Power = { display = "Kick Power", desc = "Kick the ball farther", base = 50, growth = 2.0, max = 12 },
-	Luck = { display = "Lucky Boots", desc = "Better odds of rare players", base = 120, growth = 2.3, max = 10 },
-	Slots = { display = "Squad Size", desc = "More pads for players", base = 60, growth = 1.75, max = 14 },
+	Power = { display = "Kick Power", desc = "Kick the ball farther", base = 150, growth = 3.5, max = 12 },
+	Luck = { display = "Lucky Boots", desc = "Better odds of Epic and rarer", base = 400, growth = 1.62, max = 20 },
+	Slots = { display = "Squad Size", desc = "More pads for players", base = 200, growth = 2.0, max = 12 },
 }
 
 Config.StartSlots = 6
-Config.MaxSlots = 20
+Config.MaxSlots = 20 -- 6 + 12 upgrades, +2 more with VIP
 Config.SellMultiplier = 20 -- sell value = income per second * this
-Config.GoldenChance = 0.04
+Config.GoldenChance = 0.03
 Config.GoldenMultiplier = 3
 Config.GoldenOvrBonus = 3
 Config.KickCooldown = 1.0
 Config.RunnerSpeed = 260
+Config.BallRoll = 9 -- studs the kicked ball bounces and rolls past where it lands
 
 -- Rebirth: resets cash, upgrades and squad for a permanent income boost.
-Config.RebirthBase = 250000
+Config.RebirthBase = 25000000
 Config.RebirthGrowth = 4
 Config.RebirthBonus = 0.5 -- +50% income per rebirth
 
@@ -66,21 +71,22 @@ function Config.IncomeMultiplier(rebirths: number?): number
 	return 1 + Config.RebirthBonus * (rebirths or 0)
 end
 
--- Matches against AI clubs. ovr = their team rating.
+-- Friendlies against AI clubs: cash plus a couple of Coins, no trophies.
 Config.MatchOpponents = {
-	{ name = "Sunday Strollers", ovr = 50, reward = 150, color = Color3.fromRGB(150, 150, 150) },
-	{ name = "Pub Rovers FC", ovr = 58, reward = 700, color = Color3.fromRGB(120, 200, 120) },
-	{ name = "Lower League Lads", ovr = 65, reward = 3000, color = Color3.fromRGB(90, 220, 90) },
-	{ name = "Mid-Table Mediocrity", ovr = 71, reward = 12000, color = Color3.fromRGB(60, 150, 255) },
-	{ name = "Europa Nights", ovr = 77, reward = 50000, color = Color3.fromRGB(180, 80, 255) },
-	{ name = "Champions Elite", ovr = 82, reward = 220000, color = Color3.fromRGB(255, 195, 40) },
-	{ name = "Galacticoz XI", ovr = 87, reward = 1000000, color = Color3.fromRGB(255, 60, 100) },
-	{ name = "All-Time Legends XI", ovr = 92, reward = 6000000, color = Color3.fromRGB(0, 255, 230) },
+	{ name = "Sunday Strollers", ovr = 50, reward = 120, color = Color3.fromRGB(150, 150, 150) },
+	{ name = "Pub Rovers FC", ovr = 57, reward = 400, color = Color3.fromRGB(120, 200, 120) },
+	{ name = "Lower League Lads", ovr = 63, reward = 1500, color = Color3.fromRGB(90, 220, 90) },
+	{ name = "Mid-Table Mediocrity", ovr = 69, reward = 6000, color = Color3.fromRGB(60, 150, 255) },
+	{ name = "Europa Nights", ovr = 75, reward = 25000, color = Color3.fromRGB(180, 80, 255) },
+	{ name = "Champions Elite", ovr = 80, reward = 100000, color = Color3.fromRGB(255, 195, 40) },
+	{ name = "Galacticoz XI", ovr = 85, reward = 400000, color = Color3.fromRGB(255, 60, 100) },
+	{ name = "All-Time Legends XI", ovr = 90, reward = 1600000, color = Color3.fromRGB(0, 255, 230) },
 }
 Config.MatchCooldown = 25
 Config.MatchDuration = 26 -- seconds the match viewer plays for
 Config.PvpRewardSeconds = 90 -- PvP winner gets this many seconds of the richer player's income
 Config.YouthOvr = 40 -- filler when a squad has fewer than 11 players
+Config.FriendlyWinCoins = 2
 
 function Config.MaxDistance(powerLevel: number): number
 	return math.min(400 + 183 * powerLevel, Config.PitchLength - 15)
@@ -95,28 +101,55 @@ function Config.ZoneForDistance(d: number): number
 	return math.clamp(math.floor(d / Config.ZoneLength) + 1, 1, #Config.Zones)
 end
 
-function Config.SlotCount(slotLevel: number): number
-	return math.min(Config.StartSlots + slotLevel, Config.MaxSlots)
+function Config.SlotCount(slotLevel: number, vip: boolean?): number
+	return math.min(Config.StartSlots + slotLevel + (if vip then 2 else 0), Config.MaxSlots)
 end
 
-Config.LuckStep = 0.1
+-- Luck multiplies the chance of every Epic-or-rarer tier. Each level adds LuckStep.
+Config.LuckStep = 0.05
+Config.LuckFromTier = 4 -- Epic
+Config.LuckyBootsBonus = 0.25 -- game pass
+Config.PotionBonus = 0.5 -- while a Luck Potion is active
+Config.PotionSeconds = 15 * 60
+Config.PotionMaxSeconds = 4 * 60 * 60
 
--- Rarity weights for a zone after applying luck: each luck level makes rarer
--- tiers inside the zone more likely.
-function Config.WeightsFor(zoneIndex: number, luckLevel: number)
+function Config.LuckMultiplier(luckLevel: number, boots: boolean?, potion: boolean?): number
+	return 1
+		+ Config.LuckStep * luckLevel
+		+ (if boots then Config.LuckyBootsBonus else 0)
+		+ (if potion then Config.PotionBonus else 0)
+end
+
+-- Rarity weights for a zone after luck. The extra chance for Epic and rarer is taken
+-- from the zone's most common tier, so the total stays 100.
+function Config.WeightsFor(zoneIndex: number, luckMult: number)
 	local base = Config.Zones[zoneIndex].weights
-	local lowest = 1
+	local out = {}
+	local added = 0
 	for i, w in base do
-		if w > 0 then
-			lowest = i
-			break
+		if i >= Config.LuckFromTier then
+			out[i] = w * luckMult
+			added += out[i] - w
+		else
+			out[i] = w
 		end
 	end
-	local out = {}
-	for i, w in base do
-		out[i] = w * (1 + Config.LuckStep * luckLevel) ^ (i - lowest)
+	for i = 1, Config.LuckFromTier - 1 do
+		if out[i] > 0 then
+			local take = math.min(out[i], added)
+			out[i] -= take
+			added -= take
+			if added <= 0 then
+				break
+			end
+		end
 	end
 	return out
+end
+
+-- Golden players: a little more likely with luck.
+function Config.GoldenChanceFor(luckMult: number): number
+	return Config.GoldenChance * (1 + (luckMult - 1) * 0.5)
 end
 
 function Config.FormatMoney(n: number): string

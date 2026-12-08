@@ -541,8 +541,8 @@ end)
 -- Kicking
 ------------------------------------------------------------------------
 
-local function rollRarity(zone, luck)
-	local weights = Config.WeightsFor(zone, luck)
+local function rollRarity(zone, luckMult)
+	local weights = Config.WeightsFor(zone, luckMult)
 	local total = 0
 	for _, w in weights do
 		total += w
@@ -585,9 +585,10 @@ local function onLand(st, landPos: Vector3, zone: number, distance: number)
 	if not st.player.Parent or not st.plot then
 		return
 	end
-	local rarity = rollRarity(zone, st.data.luck)
+	local luckMult = Config.LuckMultiplier(st.data.luck)
+	local rarity = rollRarity(zone, luckMult)
 	local entry = pickFootballer(rarity)
-	local golden = rng:NextNumber() < Config.GoldenChance * (1 + 0.1 * st.data.luck)
+	local golden = rng:NextNumber() < Config.GoldenChanceFor(luckMult)
 	local income = Roster.Income(entry.id, golden)
 
 	local isNew = not st.data.discovered[entry.id]

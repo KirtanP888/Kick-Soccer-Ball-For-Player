@@ -1399,9 +1399,11 @@ function refreshUpgrades()
 				Config.MaxDistance(math.min(lv + 1, u.max))
 			)
 		elseif name == "Luck" then
-			local step = math.floor(Config.LuckStep * 100 + 0.5)
-			row.effect.Text =
-				string.format("Rare boost: +%d%% -> +%d%% per tier", lv * step, math.min(lv + 1, u.max) * step)
+			row.effect.Text = string.format(
+				"Epic+ odds: x%.2f -> x%.2f",
+				Config.LuckMultiplier(lv),
+				Config.LuckMultiplier(math.min(lv + 1, u.max))
+			)
 		else
 			row.effect.Text =
 				string.format("Pads: %d -> %d", Config.SlotCount(lv), Config.SlotCount(math.min(lv + 1, u.max)))
