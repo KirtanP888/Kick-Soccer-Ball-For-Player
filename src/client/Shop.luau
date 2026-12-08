@@ -26,7 +26,7 @@ local GOLD = Color3.fromRGB(255, 200, 50)
 
 local panel = Ui.panel("Shop", Color3.fromRGB(255, 120, 200), Vector2.new(800, 580))
 local f = panel.frame
-local coinsLabel = text({
+local coinsLabel = Ui.coinAmount({
 	Text = "",
 	Size = UDim2.fromOffset(200, 34),
 	Position = UDim2.new(1, -270, 0, 15),
@@ -176,13 +176,17 @@ local function row(order, icon, title, desc, btnText, btnColor, onClick)
 		ZIndex = 22,
 		Parent = list,
 	}, { corner(14), stroke(2) })
-	text({
-		Text = icon,
-		Size = UDim2.fromOffset(64, 64),
-		Position = UDim2.fromOffset(10, 10),
-		ZIndex = 23,
-		Parent = r,
-	})
+	if icon == "coin" then
+		Ui.coinIcon({ Size = UDim2.fromOffset(52, 52), Position = UDim2.fromOffset(16, 16), ZIndex = 23, Parent = r })
+	else
+		text({
+			Text = icon,
+			Size = UDim2.fromOffset(64, 64),
+			Position = UDim2.fromOffset(10, 10),
+			ZIndex = 23,
+			Parent = r,
+		})
+	end
 	text({
 		Text = title,
 		Size = UDim2.new(1, -290, 0, 34),
@@ -263,7 +267,7 @@ local BOOSTS = {
 	{ "Cash15m", "💵" },
 	{ "Cash1h", "💼" },
 	{ "Cash4h", "🏦" },
-	{ "Coins250", "🪙" },
+	{ "Coins250", "coin" },
 	{ "Coins1000", "👛" },
 	{ "Coins3000", "🧰" },
 }
@@ -449,6 +453,21 @@ local function buildCosmetics()
 			label,
 			color
 		)
+		if kind == "coins" and not equipped and not owns(item) then
+			-- Price as a drawn coin + number (the label text is just the number)
+			local l = b:FindFirstChild("Label")
+			l.Text = Config.FormatCoinAmount(item.price)
+			l.Size = UDim2.fromScale(0.6, 0.75)
+			l.Position = UDim2.fromScale(0.35, 0.12)
+			Ui.coinIcon({
+				Size = UDim2.fromScale(0.6, 0.6),
+				AnchorPoint = Vector2.new(0, 0.5),
+				Position = UDim2.fromScale(0.07, 0.5),
+				SizeConstraint = Enum.SizeConstraint.RelativeYY,
+				ZIndex = 24,
+				Parent = b,
+			})
+		end
 		if onClick then
 			b.Activated:Connect(onClick)
 		end
@@ -462,7 +481,7 @@ function refresh()
 	if not f.Visible then
 		return
 	end
-	coinsLabel.Text = Config.FormatCoins(data and data.coins or 0)
+	coinsLabel.Text = Config.FormatCoinAmount(data and data.coins or 0)
 	for name, b in tabButtons do
 		local st = b:FindFirstChildOfClass("UIStroke")
 		st.Color = if name == tab then Color3.new(1, 1, 1) else Color3.new(0, 0, 0)

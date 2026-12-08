@@ -719,8 +719,14 @@ function Config.TrophyDelta(mine: number, theirs: number, score: number, ghost: 
 	return math.floor(delta + 0.5)
 end
 
+-- Coins as a bare number ("1.2K"), for labels drawn next to a coin icon (Ui.coinIcon).
+function Config.FormatCoinAmount(n: number): string
+	return string.sub(Config.FormatMoney(n), 2)
+end
+
+-- Coins in plain text ("250 Coins"). Roblox fonts have no coin emoji, so it is spelled out.
 function Config.FormatCoins(n: number): string
-	return "🪙 " .. string.sub(Config.FormatMoney(n), 2)
+	return Config.FormatCoinAmount(n) .. (if math.floor(n) == 1 then " Coin" else " Coins")
 end
 
 return Config

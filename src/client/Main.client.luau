@@ -108,8 +108,8 @@ local coinsPill = new("Frame", {
 	BackgroundTransparency = 0.2,
 	Parent = gui,
 }, { corner(14), stroke(3) })
-local coinsLabel = text({
-	Text = "🪙 0",
+local coinsLabel = Ui.coinAmount({
+	Text = "0",
 	Size = UDim2.new(1, -16, 1, -8),
 	Position = UDim2.fromOffset(8, 4),
 	TextColor3 = Color3.fromRGB(255, 220, 90),
@@ -220,7 +220,7 @@ end
 
 player:GetAttributeChangedSignal("Money"):Connect(updateMoney)
 local function updateCoins()
-	coinsLabel.Text = Config.FormatCoins(player:GetAttribute("Coins") or 0)
+	coinsLabel.Text = Config.FormatCoinAmount(player:GetAttribute("Coins") or 0)
 end
 player:GetAttributeChangedSignal("Coins"):Connect(updateCoins)
 updateCoins()
@@ -2840,10 +2840,10 @@ local function showDaily()
 			ZIndex = 49,
 			Parent = box,
 		})
-		text({
-			Text = Config.FormatCoins(amount),
-			Size = UDim2.new(1, -8, 0, 30),
-			Position = UDim2.fromOffset(4, 46),
+		Ui.coinAmount({
+			Text = Config.FormatCoinAmount(amount),
+			Size = UDim2.new(1, -12, 0, 30),
+			Position = UDim2.fromOffset(6, 46),
 			TextColor3 = Color3.fromRGB(255, 235, 140),
 			ZIndex = 49,
 			Parent = box,
