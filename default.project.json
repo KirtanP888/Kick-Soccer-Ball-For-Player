@@ -50,6 +50,15 @@
         },
         "MatchRequest": {
           "$className": "RemoteFunction"
+        },
+        "ShopAction": {
+          "$className": "RemoteFunction"
+        },
+        "GetLeaderboards": {
+          "$className": "RemoteFunction"
+        },
+        "Reward": {
+          "$className": "RemoteEvent"
         }
       }
     },

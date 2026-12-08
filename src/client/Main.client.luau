@@ -19,6 +19,9 @@ local MatchUi = require(script.Parent:WaitForChild("MatchUi"))
 local Mystery = require(script.Parent:WaitForChild("Mystery"))
 local RevealFx = require(script.Parent:WaitForChild("RevealFx"))
 local Badge = require(Shared:WaitForChild("Badge"))
+local Cosmetics = require(Shared:WaitForChild("Cosmetics"))
+local Shop = require(script.Parent:WaitForChild("Shop"))
+local CosmeticFx = require(script.Parent:WaitForChild("CosmeticFx"))
 local new, text, button, corner, stroke, sound, toast =
 	Ui.new, Ui.text, Ui.button, Ui.corner, Ui.stroke, Ui.sound, Ui.toast
 local S = Ui.Sounds
@@ -60,10 +63,41 @@ local incomeLabel = text({
 local moneyScale = new("UIScale", { Parent = moneyPanel })
 local infoLabel = text({
 	Text = "",
-	Size = UDim2.fromOffset(560, 24),
-	Position = UDim2.new(0.5, -280, 0, 152),
+	Size = UDim2.fromOffset(720, 24),
+	Position = UDim2.new(0.5, -360, 0, 152),
 	TextColor3 = Color3.fromRGB(230, 230, 255),
 	Parent = gui,
+})
+
+-- Coins and Luck Potion pills to the right of the cash panel
+local coinsPill = new("Frame", {
+	Size = UDim2.fromOffset(170, 44),
+	Position = UDim2.new(0.5, 170, 0, 52),
+	BackgroundColor3 = Color3.fromRGB(45, 38, 20),
+	BackgroundTransparency = 0.2,
+	Parent = gui,
+}, { corner(14), stroke(3) })
+local coinsLabel = text({
+	Text = "🪙 0",
+	Size = UDim2.new(1, -16, 1, -8),
+	Position = UDim2.fromOffset(8, 4),
+	TextColor3 = Color3.fromRGB(255, 220, 90),
+	Parent = coinsPill,
+})
+local potionPill = new("Frame", {
+	Size = UDim2.fromOffset(170, 44),
+	Position = UDim2.new(0.5, 170, 0, 102),
+	BackgroundColor3 = Color3.fromRGB(25, 60, 40),
+	BackgroundTransparency = 0.2,
+	Visible = false,
+	Parent = gui,
+}, { corner(14), stroke(3) })
+local potionLabel = text({
+	Text = "",
+	Size = UDim2.new(1, -16, 1, -8),
+	Position = UDim2.fromOffset(8, 4),
+	TextColor3 = Color3.fromRGB(140, 255, 170),
+	Parent = potionPill,
 })
 
 local kickButton = button(
@@ -73,20 +107,39 @@ local kickButton = button(
 )
 local kickScale = kickButton:FindFirstChildOfClass("UIScale")
 
+-- Side menu, scaled down to fit small screens
 local sideButtons = {
 	{ "Upgrades", Color3.fromRGB(255, 170, 40) },
 	{ "Squad", Color3.fromRGB(230, 80, 120) },
 	{ "Index", Color3.fromRGB(80, 150, 255) },
 	{ "Matches", Color3.fromRGB(40, 190, 100) },
+	{ "Shop", Color3.fromRGB(255, 120, 200) },
+	{ "Settings", Color3.fromRGB(120, 130, 150) },
 }
+local sideHolder = new("Frame", {
+	Size = UDim2.fromOffset(150, #sideButtons * 64),
+	AnchorPoint = Vector2.new(0, 0.5),
+	Position = UDim2.new(0, 18, 0.5, 0),
+	BackgroundTransparency = 1,
+	Parent = gui,
+}, { new("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }) })
+local sideScale = new("UIScale", { Parent = sideHolder })
 local sideButtonRefs = {}
 for i, b in sideButtons do
-	sideButtonRefs[b[1]] = button(
-		{ Size = UDim2.fromOffset(150, 56), Position = UDim2.new(0, 18, 0.5, -40 + (i - 1) * 64), Parent = gui },
-		b[1],
-		b[2]
-	)
+	sideButtonRefs[b[1]] =
+		button({ Size = UDim2.fromOffset(150, 56), LayoutOrder = i, Parent = sideHolder }, b[1], b[2])
 end
+
+-- Phones and small windows: shrink the side menu and the kick button
+local function fitHud()
+	local vp = camera.ViewportSize
+	local s = math.clamp(math.min(vp.Y / 760, vp.X / 1100), 0.6, 1)
+	sideScale.Scale = s
+	kickButton.Size = UDim2.fromOffset(240 * s, 90 * s)
+	kickButton.Position = UDim2.new(0.5, -120 * s, 1, -40 - 90 * s)
+end
+camera:GetPropertyChangedSignal("ViewportSize"):Connect(fitHud)
+fitHud()
 
 ------------------------------------------------------------------------
 -- Money display
@@ -121,6 +174,18 @@ local function updateMoney()
 end
 
 player:GetAttributeChangedSignal("Money"):Connect(updateMoney)
+local function updateCoins()
+	coinsLabel.Text = Config.FormatCoins(player:GetAttribute("Coins") or 0)
+end
+player:GetAttributeChangedSignal("Coins"):Connect(updateCoins)
+updateCoins()
+local function updatePotion()
+	local left = player:GetAttribute("Potion") or 0
+	potionPill.Visible = left > 0
+	potionLabel.Text = string.format("🧪 Luck %d:%02d", left // 60, left % 60)
+end
+player:GetAttributeChangedSignal("Potion"):Connect(updatePotion)
+updatePotion()
 player:GetAttributeChangedSignal("Income"):Connect(function()
 	incomeLabel.Text = "+" .. Config.FormatRate(player:GetAttribute("Income") or 0)
 end)
@@ -133,14 +198,18 @@ function refreshHud()
 	end
 	local maxD = Config.MaxDistance(data.power)
 	local zone = Config.ZoneForDistance(maxD - 4)
+	local league = Config.TrophyLeagues[data.league or 1]
 	infoLabel.Text = string.format(
-		"Squad %d/%d  |  Team OVR %d  |  Reach: Zone %d (%s)%s",
+		"Squad %d/%d  |  OVR %d  |  Zone %d (%s)  |  %s %d  |  Luck x%.2f%s",
 		data.squadCount,
 		data.slotCount,
 		data.teamOvr,
 		zone,
 		Config.Zones[zone].name,
-		if data.rebirths > 0 then string.format("  |  x%.1f income", Config.IncomeMultiplier(data.rebirths)) else ""
+		league.icon,
+		data.trophies,
+		data.luckMult or 1,
+		if (data.incomeMult or 1) > 1.001 then string.format("  |  x%.2f cash", data.incomeMult) else ""
 	)
 end
 
@@ -546,6 +615,7 @@ local function startKick()
 	freeze(char, true)
 
 	restBall = makeBall()
+	CosmeticFx.StyleBall(restBall, data and data.equipped and data.equipped.ball)
 	restBall.CFrame = CFrame.new(p + Vector3.new(0, 1, 0))
 
 	camMode = "scripted"
@@ -745,36 +815,25 @@ local function bouncePlan(height: number)
 end
 
 Remotes.BallKicked.OnClientEvent:Connect(
-	function(userId, start: Vector3, land: Vector3, flight: number, height: number, perfect: boolean, zone: number)
+	function(
+		userId,
+		start: Vector3,
+		land: Vector3,
+		flight: number,
+		height: number,
+		perfect: boolean,
+		zone: number,
+		style
+	)
 		local mine = userId == player.UserId
 		if mine and restBall then
 			restBall:Destroy()
 			restBall = nil
 		end
 		local ball = makeBall()
-		local a0 = new("Attachment", { Position = Vector3.new(0, 0.6, 0), Parent = ball })
-		local a1 = new("Attachment", { Position = Vector3.new(0, -0.6, 0), Parent = ball })
-		local trailColor = if perfect then Color3.fromRGB(255, 210, 60) else Color3.new(1, 1, 1)
-		new("Trail", {
-			Attachment0 = a0,
-			Attachment1 = a1,
-			Lifetime = 0.5,
-			Color = ColorSequence.new(trailColor),
-			Transparency = NumberSequence.new(0.2, 1),
-			LightEmission = if perfect then 1 else 0.3,
-			FaceCamera = true,
-			WidthScale = NumberSequence.new(1, 0),
-			Parent = ball,
-		})
-		if perfect then
-			new("Fire", {
-				Size = 3,
-				Heat = 0,
-				Color = Color3.fromRGB(255, 170, 40),
-				SecondaryColor = Color3.fromRGB(255, 240, 120),
-				Parent = ball,
-			})
-		end
+		style = if type(style) == "table" then style else {}
+		CosmeticFx.StyleBall(ball, style.ball)
+		CosmeticFx.Trail(ball, style.trail, perfect)
 
 		local landTop = land + Vector3.new(0, 1, 0)
 		local dir = Vector3.new(land.X - start.X, 0, land.Z - start.Z).Unit
@@ -1499,8 +1558,12 @@ function refreshUpgrades()
 				Config.LuckMultiplier(math.min(lv + 1, u.max))
 			)
 		else
-			row.effect.Text =
-				string.format("Pads: %d -> %d", Config.SlotCount(lv), Config.SlotCount(math.min(lv + 1, u.max)))
+			row.effect.Text = string.format(
+				"Pads: %d -> %d%s",
+				Config.SlotCount(lv, data.passes.VIP),
+				Config.SlotCount(math.min(lv + 1, u.max), data.passes.VIP),
+				if data.passes.VIP then " (VIP +2)" else ""
+			)
 		end
 		if lv >= u.max then
 			row.buy.Label.Text = "MAXED"
@@ -1526,13 +1589,18 @@ local squadInfo = text({
 	Position = UDim2.new(1, -310, 0, 17),
 	Parent = squadPanel.header,
 })
-local sellCommon = button(
+local sellCommons = button(
 	{ Size = UDim2.fromOffset(200, 44), Position = UDim2.fromOffset(20, 76), Parent = squadPanel.frame },
+	"Sell all Common",
+	Color3.fromRGB(150, 150, 160)
+)
+local sellCommon = button(
+	{ Size = UDim2.fromOffset(200, 44), Position = UDim2.fromOffset(230, 76), Parent = squadPanel.frame },
 	"Sell below Rare",
 	Color3.fromRGB(220, 120, 60)
 )
 local sellRare = button(
-	{ Size = UDim2.fromOffset(200, 44), Position = UDim2.fromOffset(230, 76), Parent = squadPanel.frame },
+	{ Size = UDim2.fromOffset(200, 44), Position = UDim2.fromOffset(440, 76), Parent = squadPanel.frame },
 	"Sell below Epic",
 	Color3.fromRGB(220, 90, 60)
 )
@@ -1557,6 +1625,9 @@ local function sellRequest(which)
 		toast(msg or "Can't sell", Color3.fromRGB(255, 120, 120))
 	end
 end
+sellCommons.Activated:Connect(function()
+	sellRequest("commons")
+end)
 sellCommon.Activated:Connect(function()
 	sellRequest("belowRare")
 end)
@@ -1853,6 +1924,339 @@ function refreshIndex()
 end
 
 ------------------------------------------------------------------------
+-- Settings
+------------------------------------------------------------------------
+
+local setPanel = Ui.panel("Settings", Color3.fromRGB(110, 120, 145), Vector2.new(480, 330))
+local setRows = {}
+local function settingRow(i, key, label)
+	local row = new("Frame", {
+		Size = UDim2.new(1, -40, 0, 68),
+		Position = UDim2.fromOffset(20, 76 + (i - 1) * 78),
+		BackgroundColor3 = Color3.fromRGB(45, 50, 75),
+		ZIndex = 21,
+		Parent = setPanel.frame,
+	}, { corner(14), stroke(2) })
+	text({
+		Text = label,
+		Size = UDim2.new(1, -190, 0, 40),
+		Position = UDim2.fromOffset(16, 14),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = 22,
+		Parent = row,
+	})
+	local b = button(
+		{ Size = UDim2.fromOffset(150, 52), Position = UDim2.new(1, -162, 0, 8), ZIndex = 22, Parent = row },
+		"",
+		Color3.fromRGB(60, 200, 80)
+	)
+	setRows[key] = b
+	return b
+end
+
+local autoKickOn = false
+local function applySettings()
+	if not data then
+		return
+	end
+	Ui.SetMusic(data.settings.music)
+	Ui.SetSfx(data.settings.sfx)
+	autoKickOn = data.settings.autoKick and data.passes.AutoKick == true
+end
+
+local function refreshSettings()
+	if not data then
+		return
+	end
+	for key, b in setRows do
+		local on = data.settings[key]
+		local label = if on then "ON" else "OFF"
+		if key == "autoKick" and not data.passes.AutoKick then
+			label = "GET PASS"
+			on = false
+		end
+		b.Label.Text = label
+		b.BackgroundColor3 = if on then Color3.fromRGB(60, 200, 80) else Color3.fromRGB(130, 130, 145)
+	end
+end
+
+local function changeSetting(key, value)
+	data.settings[key] = value
+	applySettings()
+	refreshSettings()
+	Remotes.ShopAction:InvokeServer("setting", key, value)
+end
+
+for i, sdef in { { "music", "Music & Crowd" }, { "sfx", "Sound Effects" }, { "autoKick", "Auto-Kick" } } do
+	local b = settingRow(i, sdef[1], sdef[2])
+	b.Activated:Connect(function()
+		if not data then
+			return
+		end
+		if sdef[1] == "autoKick" and not data.passes.AutoKick then
+			Shop.Toggle("Passes")
+			return
+		end
+		sound(S.Click, 0.6)
+		changeSetting(sdef[1], not data.settings[sdef[1]])
+	end)
+end
+
+Shop.OnAutoKick = function(on)
+	if data then
+		data.settings.autoKick = on
+		applySettings()
+	end
+end
+
+------------------------------------------------------------------------
+-- Auto-Kick (game pass): runs the kick flow and locks the shot near 85% power
+------------------------------------------------------------------------
+
+task.spawn(function()
+	while true do
+		task.wait(0.6)
+		if
+			autoKickOn
+			and data
+			and not kicking
+			and not Ui.anyOpen()
+			and not MatchUi.IsWatching()
+			and player:GetAttribute("Plot")
+		then
+			local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+			if hum and hum.Health > 0 then
+				startKick()
+				local target = 0.83 + math.random() * 0.05
+				local t0 = os.clock()
+				local last = 0
+				while barActive and os.clock() - t0 < 6 do
+					-- Lock on the way up, as the bar passes the target
+					if os.clock() - barStart > 0.15 and currentPower >= target and currentPower > last then
+						task.spawn(lockShot)
+						break
+					end
+					last = currentPower
+					RunService.RenderStepped:Wait()
+				end
+			end
+		end
+	end
+end)
+
+------------------------------------------------------------------------
+-- Rewards: daily login streak, collection milestones, promotions
+------------------------------------------------------------------------
+
+local function rewardBanner(title, sub, color)
+	local f = new("Frame", {
+		Size = UDim2.fromOffset(520, 110),
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0, -130),
+		BackgroundColor3 = Color3.fromRGB(30, 30, 50),
+		ZIndex = 45,
+		Parent = gui,
+	}, { corner(18), new("UIStroke", { Thickness = 4, Color = color }) })
+	text({
+		Text = title,
+		Size = UDim2.new(1, -24, 0, 52),
+		Position = UDim2.fromOffset(12, 8),
+		TextColor3 = color,
+		ZIndex = 46,
+		Parent = f,
+	})
+	text({
+		Text = sub,
+		Size = UDim2.new(1, -24, 0, 34),
+		Position = UDim2.fromOffset(12, 64),
+		TextColor3 = Color3.fromRGB(255, 225, 100),
+		ZIndex = 46,
+		Parent = f,
+	})
+	sound(S.Cash, 0.6)
+	sound(S.Chime, 0.5, 1.3)
+	TweenService:Create(f, TweenInfo.new(0.45, Enum.EasingStyle.Back), { Position = UDim2.new(0.5, 0, 0, 200) }):Play()
+	task.delay(3.6, function()
+		local tw = TweenService:Create(f, TweenInfo.new(0.3), { Position = UDim2.new(0.5, 0, 0, -130) })
+		tw:Play()
+		tw.Completed:Wait()
+		f:Destroy()
+	end)
+end
+
+Remotes.Reward.OnClientEvent:Connect(function(info)
+	if type(info) ~= "table" then
+		return
+	end
+	local coins = if (info.coins or 0) > 0 then "+" .. Config.FormatCoins(info.coins) else ""
+	if info.kind == "milestone" then
+		rewardBanner(info.count .. " PLAYERS FOUND!", coins, Color3.fromRGB(140, 200, 255))
+	elseif info.kind == "club" then
+		local club = Roster.Clubs[info.club]
+		rewardBanner("CLUB COMPLETE: " .. (if club then club.name else info.club), coins, Color3.fromRGB(140, 255, 160))
+	elseif info.kind == "league" then
+		local l = Roster.LeagueById[info.league]
+		rewardBanner(
+			"LEAGUE COMPLETE: " .. (if l then l.name else info.league) .. "!",
+			coins,
+			Color3.fromRGB(255, 210, 60)
+		)
+		confetti({ Color3.fromRGB(255, 210, 60), Color3.new(1, 1, 1) })
+	elseif info.kind == "promotion" then
+		local l = Config.TrophyLeagues[info.league]
+		local item = info.cosmetic and Cosmetics.ById[info.cosmetic]
+		rewardBanner(
+			l.icon .. " " .. string.upper(l.name) .. "!",
+			coins .. (if item then "  +  " .. item.name .. " unlocked!" else ""),
+			Config.TrophyLeagueColors[info.league]
+		)
+		confetti({ Config.TrophyLeagueColors[info.league], Color3.new(1, 1, 1) })
+	end
+end)
+
+-- Daily reward popup (7-day streak)
+local dailyShown = false
+local function showDaily()
+	if dailyShown or not data or not data.daily.claimable then
+		return
+	end
+	dailyShown = true
+	local pop = new("Frame", {
+		Size = UDim2.fromOffset(620, 260),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.45),
+		BackgroundColor3 = Color3.fromRGB(28, 32, 50),
+		ZIndex = 47,
+		Parent = gui,
+	}, { corner(20), new("UIStroke", { Thickness = 4, Color = Color3.fromRGB(255, 210, 60) }) })
+	local popScale = new("UIScale", { Scale = 0.3, Parent = pop })
+	TweenService
+		:Create(popScale, TweenInfo.new(0.35, Enum.EasingStyle.Back), { Scale = Ui.fitScale(Vector2.new(620, 260)) })
+		:Play()
+	text({
+		Text = "DAILY REWARD",
+		Size = UDim2.new(1, -20, 0, 44),
+		Position = UDim2.fromOffset(10, 10),
+		TextColor3 = Color3.fromRGB(255, 220, 90),
+		ZIndex = 48,
+		Parent = pop,
+	})
+	local streak = data.daily.streak
+	for d, amount in Config.DailyRewards do
+		local box = new("Frame", {
+			Size = UDim2.fromOffset(78, 96),
+			Position = UDim2.fromOffset(16 + (d - 1) * 85, 62),
+			BackgroundColor3 = if d < streak
+				then Color3.fromRGB(60, 120, 70)
+				elseif d == streak then Color3.fromRGB(255, 190, 40)
+				else Color3.fromRGB(50, 55, 80),
+			ZIndex = 48,
+			Parent = pop,
+		}, { corner(12), stroke(2) })
+		text({
+			Text = "Day " .. d,
+			Size = UDim2.new(1, -8, 0, 26),
+			Position = UDim2.fromOffset(4, 6),
+			ZIndex = 49,
+			Parent = box,
+		})
+		text({
+			Text = Config.FormatCoins(amount),
+			Size = UDim2.new(1, -8, 0, 30),
+			Position = UDim2.fromOffset(4, 46),
+			TextColor3 = Color3.fromRGB(255, 235, 140),
+			ZIndex = 49,
+			Parent = box,
+		})
+	end
+	local claim = button({
+		Size = UDim2.fromOffset(240, 64),
+		Position = UDim2.new(0.5, -120, 1, -84),
+		ZIndex = 48,
+		Parent = pop,
+	}, "CLAIM DAY " .. streak, Color3.fromRGB(60, 200, 80))
+	claim.Activated:Connect(function()
+		local ok, got, day = Remotes.ShopAction:InvokeServer("claimDaily")
+		if ok then
+			rewardBanner("DAY " .. day .. " REWARD", "+" .. Config.FormatCoins(got), Color3.fromRGB(255, 210, 60))
+		else
+			toast(got or "Already claimed", Color3.fromRGB(255, 150, 120))
+		end
+		pop:Destroy()
+	end)
+end
+
+------------------------------------------------------------------------
+-- First-time hints
+------------------------------------------------------------------------
+
+local hint = new("Frame", {
+	Size = UDim2.fromOffset(380, 110),
+	BackgroundTransparency = 1,
+	Visible = false,
+	ZIndex = 44,
+	Parent = gui,
+})
+local hintText = text({
+	Text = "",
+	Size = UDim2.new(1, 0, 0, 60),
+	TextColor3 = Color3.fromRGB(255, 240, 120),
+	ZIndex = 44,
+	Parent = hint,
+})
+local hintArrow = text({
+	Text = "⬇",
+	Size = UDim2.fromOffset(60, 50),
+	Position = UDim2.new(0.5, -30, 0, 60),
+	TextColor3 = Color3.fromRGB(255, 240, 120),
+	ZIndex = 44,
+	Parent = hint,
+})
+local sawMatches = false
+
+-- What to point at right now, if anything: (target GuiObject, message, arrow side)
+local function currentHint()
+	if not data or kicking or Ui.anyOpen() or MatchUi.IsWatching() then
+		return nil
+	end
+	if data.kicks == 0 then
+		return kickButton, "Press KICK, then tap again when the bar is in the GREEN!", "above"
+	end
+	local money = player:GetAttribute("Money") or 0
+	if data.power == 0 and money >= Config.UpgradeCost("Power", 0) then
+		return sideButtonRefs.Upgrades, "Buy Kick Power to reach rarer zones!", "right"
+	end
+	if data.kicks >= 10 and data.trophies == 0 and not sawMatches then
+		return sideButtonRefs.Matches, "Play Ranked to win trophies and Coins!", "right"
+	end
+	return nil
+end
+
+RunService.RenderStepped:Connect(function()
+	local target, msg, side = currentHint()
+	if not target then
+		hint.Visible = false
+		return
+	end
+	hint.Visible = true
+	hintText.Text = msg
+	local bob = math.abs(math.sin(os.clock() * 4)) * 10
+	-- Same ScreenGui (IgnoreGuiInset), so absolute positions line up directly
+	local pos, size = target.AbsolutePosition, target.AbsoluteSize
+	if side == "above" then
+		hintArrow.Text = "⬇"
+		hintArrow.Position = UDim2.new(0.5, -30, 0, 58 + bob)
+		hintText.Position = UDim2.fromOffset(0, 0)
+		hint.Position = UDim2.fromOffset(pos.X + size.X / 2 - 190, pos.Y - 120)
+	else
+		hintArrow.Text = "⬅"
+		hintArrow.Position = UDim2.fromOffset(-bob, 30)
+		hintText.Position = UDim2.fromOffset(60, 25)
+		hint.Position = UDim2.fromOffset(pos.X + size.X + 10, pos.Y + size.Y / 2 - 55)
+	end
+end)
+
+------------------------------------------------------------------------
 -- Buttons
 ------------------------------------------------------------------------
 
@@ -1866,7 +2270,14 @@ sideButtonRefs.Index.Activated:Connect(function()
 	Ui.toggle(idxPanel, refreshIndex)
 end)
 sideButtonRefs.Matches.Activated:Connect(function()
+	sawMatches = true
 	MatchUi.Toggle()
+end)
+sideButtonRefs.Shop.Activated:Connect(function()
+	Shop.Toggle()
+end)
+sideButtonRefs.Settings.Activated:Connect(function()
+	Ui.toggle(setPanel, refreshSettings)
 end)
 
 ------------------------------------------------------------------------
@@ -1882,10 +2293,38 @@ local function applyData(d)
 	refreshUpgrades()
 	refreshIndex()
 	refreshSquad()
+	applySettings()
+	refreshSettings()
 	MatchUi.SetData(d)
+	Shop.SetData(d)
+	showDaily()
 end
 
 Remotes.DataChanged.OnClientEvent:Connect(applyData)
+Shop.SetHandler(applyData)
+
+-- Cosmetics on other people's balls and reveals
+Mystery.OnReveal = function(model)
+	local fx = model:GetAttribute("CelebFx")
+	if fx then
+		CosmeticFx.Celebrate(model, fx, effects)
+	end
+end
+Pitch.SkinOf = CosmeticFx.SkinOf
+Pitch.StyleBall = CosmeticFx.StyleBall
+
+-- [VIP] chat tag for VIP pass owners (TextChatService)
+local TextChatService = game:GetService("TextChatService")
+TextChatService.OnIncomingMessage = function(message)
+	local props = Instance.new("TextChatMessageProperties")
+	local source = message.TextSource
+	local who = source and Players:GetPlayerByUserId(source.UserId)
+	if who and who:GetAttribute("Pass_VIP") then
+		props.PrefixText = '<font color="#FFD23C">[VIP]</font> ' .. message.PrefixText
+	end
+	return props
+end
+CosmeticFx.Start()
 task.spawn(function()
 	applyData(Remotes.GetData:InvokeServer())
 end)

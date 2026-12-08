@@ -1,15 +1,21 @@
--- Server: plots, kicking, catching, runners, income, upgrades, selling, rebirth, matches, saving.
+-- Server: plots, kicking, catching, runners, income, upgrades, selling, rebirth, saving,
+-- Coins (daily streak, milestones, collections), cosmetics, matches and ranked trophies.
+-- Robux purchases live in Shop.luau and the global leaderboards in Leaderboards.luau.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local DataStoreService = game:GetService("DataStoreService")
+local CollectionService = game:GetService("CollectionService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared.Config)
 local Roster = require(Shared.Roster)
 local Rig = require(Shared.Rig)
+local Cosmetics = require(Shared.Cosmetics)
 local MapBuilder = require(script.Parent.MapBuilder)
 local Match = require(script.Parent.Match)
+local Shop = require(script.Parent.Shop)
+local Leaderboards = require(script.Parent.Leaderboards)
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 
@@ -19,9 +25,10 @@ local footballersFolder = Instance.new("Folder")
 footballersFolder.Name = "Footballers"
 footballersFolder.Parent = workspace
 
+-- v3: saves were wiped for the harder odds, Coins and cosmetics.
 local store = nil
 pcall(function()
-	store = DataStoreService:GetDataStore("KickForPlayers_v2")
+	store = DataStoreService:GetDataStore("KickForPlayers_v3")
 end)
 
 local rng = Random.new()
@@ -33,22 +40,55 @@ local PITCH_SCALE = 0.72
 local BENCH_SCALE = 0.55
 local SQUAD_TAG_DISTANCE = 45
 
+-- Players per club, for club-completion Coins
+local byClub = {}
+for _, e in Roster.List do
+	byClub[e.club] = byClub[e.club] or {}
+	table.insert(byClub[e.club], e)
+end
+
 ------------------------------------------------------------------------
 -- Data. Saved by player name so adding players never breaks old saves.
 -- Runtime squad: data.squad["pad"] = { id = number, golden = bool }
 ------------------------------------------------------------------------
 
+local NUMBER_KEYS = {
+	"money",
+	"coins",
+	"power",
+	"luck",
+	"slots",
+	"rebirths",
+	"trophies",
+	"kicks",
+	"bestOvr",
+	"bestLeague",
+	"potion",
+	"milestones",
+}
+
 local function defaultData()
 	return {
 		money = 0,
+		coins = 0,
 		power = 0,
 		luck = 0,
 		slots = 0,
 		rebirths = 0,
 		trophies = 0,
 		kicks = 0,
+		bestOvr = 0,
+		bestLeague = 1,
+		potion = 0, -- seconds of Luck Potion left (counts down while playing)
+		milestones = 0, -- discovery milestones already paid
 		squad = {},
 		discovered = {}, -- [id] = true at runtime
+		daily = { day = 0, streak = 0 },
+		completed = {}, -- ["C:club"] / ["L:league"] = true
+		owned = {}, -- [cosmeticId] = true
+		equipped = table.clone(Cosmetics.Defaults),
+		receipts = {}, -- recent developer product PurchaseIds (idempotency log)
+		settings = { music = true, sfx = true, autoKick = false },
 	}
 end
 
@@ -57,21 +97,58 @@ local function fromSave(saved)
 	if type(saved) ~= "table" then
 		return data
 	end
-	for _, k in { "money", "power", "luck", "slots", "rebirths", "trophies", "kicks" } do
-		if type(saved[k]) == "number" then
+	for _, k in NUMBER_KEYS do
+		if type(saved[k]) == "number" and saved[k] == saved[k] then
 			data[k] = saved[k]
 		end
 	end
-	for pad, s in saved.squad or {} do
-		local e = Roster.ByName[s.n]
+	data.power = math.clamp(math.floor(data.power), 0, Config.Upgrades.Power.max)
+	data.luck = math.clamp(math.floor(data.luck), 0, Config.Upgrades.Luck.max)
+	data.slots = math.clamp(math.floor(data.slots), 0, Config.Upgrades.Slots.max)
+	data.bestLeague = math.clamp(math.floor(data.bestLeague), 1, #Config.TrophyLeagues)
+	data.potion = math.clamp(data.potion, 0, Config.PotionMaxSeconds)
+	for pad, s in (if type(saved.squad) == "table" then saved.squad else {}) do
+		local e = type(s) == "table" and Roster.ByName[s.n]
 		if e then
 			data.squad[pad] = { id = e.id, golden = s.g == true }
 		end
 	end
-	for name in saved.discovered or {} do
+	for name in (if type(saved.discovered) == "table" then saved.discovered else {}) do
 		local e = Roster.ByName[name]
 		if e then
 			data.discovered[e.id] = true
+		end
+	end
+	if type(saved.daily) == "table" then
+		data.daily.day = tonumber(saved.daily.day) or 0
+		data.daily.streak = tonumber(saved.daily.streak) or 0
+	end
+	for k, v in (if type(saved.completed) == "table" then saved.completed else {}) do
+		if type(k) == "string" and v == true then
+			data.completed[k] = true
+		end
+	end
+	for id, v in (if type(saved.owned) == "table" then saved.owned else {}) do
+		if Cosmetics.ById[id] and v == true then
+			data.owned[id] = true
+		end
+	end
+	for slot, id in (if type(saved.equipped) == "table" then saved.equipped else {}) do
+		local item = Cosmetics.ById[id]
+		if item and item.cat == slot and (item.default or data.owned[id]) then
+			data.equipped[slot] = id
+		end
+	end
+	for _, id in (if type(saved.receipts) == "table" then saved.receipts else {}) do
+		if type(id) == "string" then
+			table.insert(data.receipts, id)
+		end
+	end
+	if type(saved.settings) == "table" then
+		for k in data.settings do
+			if type(saved.settings[k]) == "boolean" then
+				data.settings[k] = saved.settings[k]
+			end
 		end
 	end
 	return data
@@ -79,10 +156,8 @@ end
 
 local function toSave(data)
 	local out = {}
-	for k, v in data do
-		if type(v) == "number" then
-			out[k] = v
-		end
+	for _, k in NUMBER_KEYS do
+		out[k] = data[k]
 	end
 	out.squad = {}
 	for pad, s in data.squad do
@@ -92,6 +167,12 @@ local function toSave(data)
 	for id in data.discovered do
 		out.discovered[Roster.ById[id].name] = true
 	end
+	out.daily = data.daily
+	out.completed = data.completed
+	out.owned = data.owned
+	out.equipped = data.equipped
+	out.receipts = data.receipts
+	out.settings = data.settings
 	return out
 end
 
@@ -110,7 +191,7 @@ local function loadData(player)
 		end
 	end)
 	local t0 = os.clock()
-	while not done and os.clock() - t0 < 6 do
+	while not done and os.clock() - t0 < 8 do
 		task.wait(0.1)
 	end
 	done = true
@@ -121,17 +202,44 @@ local function loadData(player)
 	return fromSave(result), true
 end
 
-local function saveData(player)
+-- Returns true once the data is safely stored.
+local function saveData(player): boolean
 	local st = states[player]
 	if not st or not st.canSave or not store then
-		return
+		return false
 	end
-	local ok, err = pcall(function()
-		store:SetAsync("u_" .. player.UserId, toSave(st.data))
-	end)
-	if not ok then
-		warn("[KickForPlayers] Save failed:", err)
+	local payload = toSave(st.data)
+	for attempt = 1, 3 do
+		local ok, err = pcall(function()
+			store:SetAsync("u_" .. player.UserId, payload)
+		end)
+		if ok then
+			return true
+		end
+		warn("[KickForPlayers] Save failed (attempt " .. attempt .. "):", err)
+		task.wait(1)
 	end
+	return false
+end
+
+------------------------------------------------------------------------
+-- Remote guards: every remote checks types and is rate limited per player
+------------------------------------------------------------------------
+
+local lastCall = {} -- [Player] = { [key] = os.clock() }
+
+local function allow(player, key: string, interval: number): boolean
+	local now = os.clock()
+	local t = lastCall[player]
+	if not t then
+		t = {}
+		lastCall[player] = t
+	end
+	if t[key] and now - t[key] < interval then
+		return false
+	end
+	t[key] = now
+	return true
 end
 
 ------------------------------------------------------------------------
@@ -146,15 +254,40 @@ local function squadList(st)
 	return list
 end
 
+local function hasPass(st, key: string): boolean
+	return st.passes[key] == true
+end
+
+local function luckMult(st): number
+	return Config.LuckMultiplier(st.data.luck, hasPass(st, "LuckyBoots"), st.data.potion > 0)
+end
+
+local function leagueIndex(st): number
+	return Config.TrophyLeagueFor(st.data.trophies)
+end
+
+local function incomeMultiplier(st): number
+	return Config.IncomeMultiplier(st.data.rebirths)
+		* (1 + Config.TrophyLeagues[leagueIndex(st)].income)
+		* (if hasPass(st, "DoubleCash") then Config.DoubleCashMultiplier else 1)
+end
+
+local function slotCount(st): number
+	return Config.SlotCount(st.data.slots, hasPass(st, "VIP"))
+end
+
 local function recomputeIncome(st)
 	local total = 0
 	for _, s in st.data.squad do
 		total += Roster.Income(s.id, s.golden)
 	end
-	total *= Config.IncomeMultiplier(st.data.rebirths)
+	total *= incomeMultiplier(st)
 	st.income = total
+	local ovr = Match.Rating(squadList(st))
+	st.data.bestOvr = math.max(st.data.bestOvr, ovr)
 	st.player:SetAttribute("Income", total)
-	st.player:SetAttribute("TeamOvr", Match.Rating(squadList(st)))
+	st.player:SetAttribute("IncomeMult", incomeMultiplier(st))
+	st.player:SetAttribute("TeamOvr", ovr)
 end
 
 local function updateStats(st)
@@ -162,14 +295,44 @@ local function updateStats(st)
 	if ls then
 		ls.Cash.Value = Config.FormatMoney(st.data.money)
 		ls.Trophies.Value = st.data.trophies
-		ls.Rebirths.Value = st.data.rebirths
+		ls.League.Value = Config.TrophyLeagues[leagueIndex(st)].icon
 	end
+	st.player:SetAttribute("Trophies", st.data.trophies)
+	st.player:SetAttribute("League", leagueIndex(st))
 end
 
 local function setMoney(st, value)
 	st.data.money = value
 	st.player:SetAttribute("Money", value)
 	updateStats(st)
+end
+
+local function addMoney(st, amount)
+	setMoney(st, st.data.money + amount)
+end
+
+local function notify(player, text, color)
+	Remotes.Notify:FireClient(player, text, color)
+end
+
+-- Coins earned in game get the VIP bonus; bought Coins don't.
+local function addCoins(st, amount: number, bought: boolean?)
+	if not bought and hasPass(st, "VIP") then
+		amount = math.floor(amount * (1 + Config.VipCoinBonus) + 0.5)
+	end
+	st.data.coins += amount
+	st.player:SetAttribute("Coins", st.data.coins)
+	return amount
+end
+
+local function dailyStatus(st)
+	local today = os.time() // 86400
+	local d = st.data.daily
+	if d.day >= today then
+		return false, d.streak
+	end
+	local streak = if d.day == today - 1 then (d.streak % #Config.DailyRewards) + 1 else 1
+	return true, streak
 end
 
 local function snapshot(st)
@@ -182,27 +345,42 @@ local function snapshot(st)
 	for pad, s in d.squad do
 		table.insert(squad, { pad = tonumber(pad), id = s.id, golden = s.golden })
 	end
+	local owned = {}
+	for id in d.owned do
+		table.insert(owned, id)
+	end
+	local claimable, streak = dailyStatus(st)
 	return {
 		power = d.power,
 		luck = d.luck,
 		slots = d.slots,
 		rebirths = d.rebirths,
 		trophies = d.trophies,
+		league = leagueIndex(st),
+		bestLeague = d.bestLeague,
+		coins = d.coins,
+		kicks = d.kicks,
 		discovered = discovered,
 		squad = squad,
 		squadCount = #squad,
-		slotCount = Config.SlotCount(d.slots),
+		slotCount = slotCount(st),
 		plot = st.plot and st.plot.index,
 		teamOvr = Match.Rating(squadList(st)),
+		bestOvr = d.bestOvr,
+		owned = owned,
+		equipped = table.clone(d.equipped),
+		passes = table.clone(st.passes),
+		potion = d.potion,
+		luckMult = luckMult(st),
+		incomeMult = incomeMultiplier(st),
+		settings = table.clone(d.settings),
+		daily = { claimable = claimable, streak = streak, reward = Config.DailyRewards[streak] },
+		milestones = d.milestones,
 	}
 end
 
 local function pushData(st)
 	Remotes.DataChanged:FireClient(st.player, snapshot(st))
-end
-
-local function notify(player, text, color)
-	Remotes.Notify:FireClient(player, text, color)
 end
 
 local function padRoot(rig, pad: BasePart)
@@ -223,7 +401,7 @@ local function refreshPads(st)
 	if not plot then
 		return
 	end
-	local unlocked = Config.SlotCount(st.data.slots)
+	local unlocked = slotCount(st)
 	for i, pad in plot.pads do
 		local open = i <= unlocked
 		local onPitch = pad:GetAttribute("OnPitch")
@@ -236,15 +414,148 @@ local function refreshPads(st)
 	end
 end
 
+------------------------------------------------------------------------
+-- Cosmetics the whole server sees: plot theme, name tag, squad balls
+------------------------------------------------------------------------
+
+local function applyTheme(plot, equipped)
+	local grass = Cosmetics.ById[equipped.grass] or Cosmetics.ById[Cosmetics.Defaults.grass]
+	local net = Cosmetics.ById[equipped.net] or Cosmetics.ById[Cosmetics.Defaults.net]
+	local dugout = Cosmetics.ById[equipped.dugout] or Cosmetics.ById[Cosmetics.Defaults.dugout]
+	local grassMat = grass.material or Enum.Material.Grass
+	for _, p in plot.model:GetChildren() do
+		if not p:IsA("BasePart") then
+			continue
+		end
+		local name = p.Name
+		if name == "MiniPitch" then
+			p.Color = grass.base
+			p.Material = grassMat
+		elseif name == "MiniStripe" or name == "MiniCheck" then
+			local want = if name == "MiniStripe" then "stripes" else "checks"
+			p.Transparency = if grass.pattern == want then 0 else 1
+			p.Color = grass.accent
+			p.Material = grass.accentMaterial or grassMat
+		elseif name == "MiniNet" then
+			p.Color = net.color
+			p.Material = net.material or Enum.Material.ForceField
+			p.Transparency = if net.material == Enum.Material.Neon then 0.35 else 0.6
+		elseif name == "DugoutBack" then
+			p.Color = if dugout.team then plot.color:Lerp(Color3.new(0, 0, 0), 0.35) else dugout.color
+			p.Material = dugout.material or Enum.Material.SmoothPlastic
+		elseif name == "DugoutBench" then
+			p.Color = if dugout.team then plot.color else dugout.color:Lerp(Color3.new(1, 1, 1), 0.15)
+			p.Material = dugout.material or Enum.Material.SmoothPlastic
+		end
+	end
+end
+
+local function tagColor(st)
+	local item = Cosmetics.ById[st.data.equipped.tag]
+	if item.default and hasPass(st, "VIP") then
+		return Cosmetics.ById.tag_gold.color, nil
+	end
+	return item.color, item.gradient
+end
+
+-- Name tag over the player's own avatar: league, VIP and name in their tag colour.
+local function buildNameTag(st)
+	local char = st.player.Character
+	local head = char and char:FindFirstChild("Head")
+	if not head then
+		return
+	end
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	if hum then
+		hum.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+	end
+	local old = head:FindFirstChild("KfpTag")
+	if old then
+		old:Destroy()
+	end
+	local league = Config.TrophyLeagues[leagueIndex(st)]
+	local bb = Instance.new("BillboardGui")
+	bb.Name = "KfpTag"
+	bb.Size = UDim2.fromOffset(240, 62)
+	bb.StudsOffsetWorldSpace = Vector3.new(0, 2.6, 0)
+	bb.MaxDistance = 120
+	bb.LightInfluence = 0
+	local function label(text, y, h, color)
+		local t = Instance.new("TextLabel")
+		t.BackgroundTransparency = 1
+		t.Size = UDim2.new(1, 0, 0, h)
+		t.Position = UDim2.fromOffset(0, y)
+		t.Font = Enum.Font.FredokaOne
+		t.TextScaled = true
+		t.Text = text
+		t.TextColor3 = color
+		local s = Instance.new("UIStroke")
+		s.Thickness = 2
+		s.Parent = t
+		t.Parent = bb
+		return t
+	end
+	local vip = hasPass(st, "VIP")
+	label(
+		(if vip then "VIP  " else "") .. league.icon .. " " .. league.name,
+		0,
+		22,
+		if vip then Color3.fromRGB(255, 210, 60) else Config.TrophyLeagueColors[leagueIndex(st)]
+	)
+	local color, gradient = tagColor(st)
+	local name = label(st.player.DisplayName, 22, 36, if gradient then Color3.new(1, 1, 1) else color)
+	if gradient then
+		local g = Instance.new("UIGradient")
+		g.Color = gradient
+		g.Parent = name
+		CollectionService:AddTag(g, "RainbowGradient")
+	end
+	bb.Parent = head
+end
+
+local function styleSquadBalls(st)
+	for _, rig in st.rigs do
+		Cosmetics.StyleBall(rig.ball, st.data.equipped.ball)
+	end
+end
+
+local function applyCosmetics(st)
+	if st.plot then
+		applyTheme(st.plot, st.data.equipped)
+	end
+	buildNameTag(st)
+	styleSquadBalls(st)
+	st.player:SetAttribute("BallSkin", st.data.equipped.ball)
+	st.player:SetAttribute("Trail", st.data.equipped.trail)
+end
+
+local function grantCosmetic(st, id: string, equip: boolean?)
+	local item = Cosmetics.ById[id]
+	if not item then
+		return
+	end
+	st.data.owned[id] = true
+	if equip then
+		st.data.equipped[item.cat] = id
+		applyCosmetics(st)
+	end
+	pushData(st)
+end
+
 local function resetPlot(plot)
 	for _, pad in plot.pads do
 		pad.Color = Color3.fromRGB(60, 60, 60)
 		pad.Transparency = 0.5
 		pad.Lock.Enabled = true
 	end
+	applyTheme(plot, Cosmetics.Defaults)
 	plot.signText.Text = "Empty Plot"
 	plot.owner = nil
 end
+
+------------------------------------------------------------------------
+-- Squad layout and selling
+------------------------------------------------------------------------
 
 local sellFootballer -- forward declaration
 
@@ -273,7 +584,7 @@ local function attachSellPrompt(st, padIndex, rig)
 	end)
 end
 
--- Puts every squad member in place: the best XI (by OVR) on the mini pitch in formation,
+-- Puts every squad member in place: the best XI (by OVR) on the mini pitch,
 -- everyone else on the dugout seats. Rigs are rebuilt only when they change size.
 -- Data keys in st.data.squad are just storage slots; where a player stands comes from rank.
 local function layoutSquad(st)
@@ -318,6 +629,7 @@ local function layoutSquad(st)
 			if tag then
 				tag.MaxDistance = SQUAD_TAG_DISTANCE
 			end
+			Cosmetics.StyleBall(rig.ball, st.data.equipped.ball)
 			st.rigs[idx] = rig
 			attachSellPrompt(st, idx, rig)
 		end
@@ -361,7 +673,7 @@ function sellFootballer(st, padIndex, quiet)
 		st.rigs[padIndex] = nil
 	end
 	st.arriving[padIndex] = nil
-	setMoney(st, st.data.money + value)
+	addMoney(st, value)
 	recomputeIncome(st)
 	if not quiet then
 		layoutSquad(st)
@@ -376,7 +688,7 @@ function sellFootballer(st, padIndex, quiet)
 end
 
 local function freePad(st)
-	local unlocked = Config.SlotCount(st.data.slots)
+	local unlocked = slotCount(st)
 	for i = 1, unlocked do
 		if not st.data.squad[tostring(i)] then
 			return i
@@ -394,6 +706,131 @@ local function weakestPad(st)
 		end
 	end
 	return worst, worstIncome
+end
+
+------------------------------------------------------------------------
+-- Passes, potions, trophies
+------------------------------------------------------------------------
+
+local function setPass(st, key: string, on: boolean)
+	st.passes[key] = on
+	st.player:SetAttribute("Pass_" .. key, on)
+	if key == "VIP" then
+		refreshPads(st)
+		buildNameTag(st)
+	end
+	recomputeIncome(st)
+end
+
+local function addPotion(st, seconds: number)
+	st.data.potion = math.min(Config.PotionMaxSeconds, st.data.potion + seconds)
+	st.player:SetAttribute("Potion", st.data.potion)
+	pushData(st)
+end
+
+local function announce(text, color)
+	for _, p in Players:GetPlayers() do
+		notify(p, text, color)
+	end
+end
+
+-- Sets trophies, handling promotion rewards, the promotion shield and demotions.
+local function setTrophies(st, value: number)
+	local before = leagueIndex(st)
+	if st.shieldUntil and os.clock() < st.shieldUntil then
+		value = math.max(value, Config.TrophyLeagues[st.shieldLeague].min)
+	end
+	st.data.trophies = math.max(0, math.floor(value))
+	local after = leagueIndex(st)
+	if after > before then
+		local l = Config.TrophyLeagues[after]
+		st.shieldUntil = os.clock() + Config.PromotionShield
+		st.shieldLeague = after
+		notify(st.player, "PROMOTED to " .. l.icon .. " " .. l.name .. "!", Config.TrophyLeagueColors[after])
+		-- First time in each league: one-time reward
+		for i = st.data.bestLeague + 1, after do
+			local li = Config.TrophyLeagues[i]
+			local coins = if li.promo > 0 then addCoins(st, li.promo) else 0
+			if li.cosmetic then
+				grantCosmetic(st, li.cosmetic)
+			end
+			Remotes.Reward:FireClient(
+				st.player,
+				{ kind = "promotion", league = i, coins = coins, cosmetic = li.cosmetic }
+			)
+			if i >= 6 then
+				announce(
+					st.player.DisplayName .. " reached " .. li.icon .. " " .. li.name .. "!",
+					Config.TrophyLeagueColors[i]
+				)
+			end
+		end
+		st.data.bestLeague = math.max(st.data.bestLeague, after)
+	elseif after < before then
+		local l = Config.TrophyLeagues[after]
+		notify(st.player, "Relegated to " .. l.icon .. " " .. l.name, Color3.fromRGB(255, 140, 120))
+	end
+	updateStats(st)
+	if after ~= before then
+		recomputeIncome(st)
+		buildNameTag(st)
+	end
+end
+
+------------------------------------------------------------------------
+-- Coins from collecting
+------------------------------------------------------------------------
+
+local function rewardPopup(st, info)
+	Remotes.Reward:FireClient(st.player, info)
+end
+
+local function checkCollection(st, entry)
+	local d = st.data
+	st.discoveredCount += 1
+	-- Every 25 new players
+	while d.milestones < st.discoveredCount // Config.MilestoneEvery do
+		d.milestones += 1
+		local got = addCoins(st, Config.MilestoneCoins)
+		rewardPopup(st, { kind = "milestone", count = d.milestones * Config.MilestoneEvery, coins = got })
+	end
+	-- Whole club
+	local clubKey = "C:" .. entry.club
+	local clubList = byClub[entry.club]
+	if not d.completed[clubKey] and #clubList >= Config.ClubCompleteMin then
+		local all = true
+		for _, e in clubList do
+			if not d.discovered[e.id] then
+				all = false
+				break
+			end
+		end
+		if all then
+			d.completed[clubKey] = true
+			local got = addCoins(st, Config.ClubCompleteCoins)
+			rewardPopup(st, { kind = "club", club = entry.club, coins = got })
+		end
+	end
+	-- Whole roster league
+	local leagueKey = "L:" .. entry.league
+	if not d.completed[leagueKey] then
+		local all = true
+		for _, e in Roster.ByLeague[entry.league] do
+			if not d.discovered[e.id] then
+				all = false
+				break
+			end
+		end
+		if all then
+			d.completed[leagueKey] = true
+			local got = addCoins(st, Config.LeagueCompleteCoins)
+			rewardPopup(st, { kind = "league", league = entry.league, coins = got })
+			announce(
+				st.player.DisplayName .. " completed the " .. Roster.LeagueById[entry.league].name .. "!",
+				Color3.fromRGB(255, 220, 90)
+			)
+		end
+	end
 end
 
 ------------------------------------------------------------------------
@@ -430,6 +867,9 @@ local function onPlayerAdded(player)
 			break
 		end
 	end
+	if plot then
+		plot.owner = player -- claim it now so a second joiner can't take it while we load
+	end
 
 	local ls = Instance.new("Folder")
 	ls.Name = "leaderstats"
@@ -439,19 +879,23 @@ local function onPlayerAdded(player)
 	local trophies = Instance.new("IntValue")
 	trophies.Name = "Trophies"
 	trophies.Parent = ls
-	local rebirths = Instance.new("IntValue")
-	rebirths.Name = "Rebirths"
-	rebirths.Parent = ls
+	local league = Instance.new("StringValue")
+	league.Name = "League"
+	league.Parent = ls
 	ls.Parent = player
 
 	local data, canSave = loadData(player)
 	if not player.Parent then
+		if plot then
+			plot.owner = nil
+		end
 		return
 	end
 	local st = {
 		player = player,
 		data = data,
 		canSave = canSave,
+		loaded = false,
 		plot = plot,
 		rigs = {},
 		arriving = {}, -- pads whose new player is still running home
@@ -460,28 +904,44 @@ local function onPlayerAdded(player)
 		lastKick = 0,
 		lastMatch = -math.huge,
 		inMatch = false,
+		passes = {},
+		receiptSet = {},
+		discoveredCount = 0,
 	}
+	for _ in data.discovered do
+		st.discoveredCount += 1
+	end
+	Shop.IndexReceipts(st)
 	states[player] = st
 
 	if plot then
-		plot.owner = player
 		plot.signText.Text = player.DisplayName .. "'s Squad"
 		player:SetAttribute("Plot", plot.index)
-		refreshPads(st)
-		spawnSquad(st)
 	else
 		notify(player, "Server is full of plots, sorry!", Color3.fromRGB(255, 80, 80))
 	end
 
+	player:SetAttribute("Coins", data.coins)
+	player:SetAttribute("Potion", data.potion)
 	setMoney(st, data.money)
+	Shop.CheckPasses(player, st)
+	if plot then
+		refreshPads(st)
+		spawnSquad(st)
+	end
 	recomputeIncome(st)
+	st.loaded = true
+	applyCosmetics(st)
 	pushData(st)
 
 	player.CharacterAdded:Connect(function(c)
 		teleportToPlot(st, c)
+		c:WaitForChild("Head", 5)
+		buildNameTag(st)
 	end)
 	if player.Character then
-		teleportToPlot(st, player.Character)
+		task.spawn(teleportToPlot, st, player.Character)
+		buildNameTag(st)
 	end
 end
 
@@ -502,9 +962,12 @@ local function clearSquadModels(st)
 end
 
 local pendingChallenges = {} -- [targetPlayer] = { from = Player, expires = number }
+local rankedQueue = {} -- [Player] = os.clock() when they started searching
 
 local function onPlayerRemoving(player)
 	pendingChallenges[player] = nil
+	rankedQueue[player] = nil
+	lastCall[player] = nil
 	local st = states[player]
 	if not st then
 		return
@@ -523,9 +986,19 @@ for _, p in Players:GetPlayers() do
 	task.spawn(onPlayerAdded, p)
 end
 
+-- Save everyone in parallel when the server shuts down (Roblox allows ~30 s)
 game:BindToClose(function()
+	local pending = 0
 	for _, p in Players:GetPlayers() do
-		saveData(p)
+		pending += 1
+		task.spawn(function()
+			saveData(p)
+			pending -= 1
+		end)
+	end
+	local t0 = os.clock()
+	while pending > 0 and os.clock() - t0 < 25 do
+		task.wait(0.1)
 	end
 end)
 
@@ -542,8 +1015,8 @@ end)
 -- Kicking
 ------------------------------------------------------------------------
 
-local function rollRarity(zone, luckMult)
-	local weights = Config.WeightsFor(zone, luckMult)
+local function rollRarity(zone, mult)
+	local weights = Config.WeightsFor(zone, mult)
 	local total = 0
 	for _, w in weights do
 		total += w
@@ -586,10 +1059,10 @@ local function onLand(st, landPos: Vector3, zone: number, distance: number, star
 	if not st.player.Parent or not st.plot then
 		return
 	end
-	local luckMult = Config.LuckMultiplier(st.data.luck)
-	local rarity = rollRarity(zone, luckMult)
+	local mult = luckMult(st)
+	local rarity = rollRarity(zone, mult)
 	local entry = pickFootballer(rarity)
-	local golden = rng:NextNumber() < Config.GoldenChanceFor(luckMult)
+	local golden = rng:NextNumber() < Config.GoldenChanceFor(mult)
 	local income = Roster.Income(entry.id, golden)
 
 	local isNew = not st.data.discovered[entry.id]
@@ -607,13 +1080,15 @@ local function onLand(st, landPos: Vector3, zone: number, distance: number, star
 			pad = weakest
 		else
 			local value = income * Config.SellMultiplier
-			setMoney(st, st.data.money + value)
+			addMoney(st, value)
 			result.autoSold = value
 		end
 	end
 
 	local rig = Rig.Build(entry.id, golden, footballersFolder)
 	rig.model:SetAttribute("Owner", st.player.UserId)
+	rig.model:SetAttribute("CelebFx", st.data.equipped.celebration)
+	Cosmetics.StyleBall(rig.ball, st.data.equipped.ball)
 	local h = Rig.RootHeight(rig)
 	-- The kicked ball bounces on and stops Config.BallRoll studs past the landing spot
 	-- (the client draws that). The player stands just behind it, facing home, ball at their feet.
@@ -667,6 +1142,15 @@ local function onLand(st, landPos: Vector3, zone: number, distance: number, star
 	result.hold = hold
 	result.odds = Roster.Odds(entry.id, golden)
 	Remotes.Caught:FireClient(st.player, result)
+	if isNew then
+		-- After the reveal, so the Coins pop doesn't spoil it
+		task.delay(hold + 0.5, function()
+			if states[st.player] == st then
+				checkCollection(st, entry)
+				pushData(st)
+			end
+		end)
+	end
 	pushData(st)
 
 	if entry.rarity >= Config.RarityIndex.Mythic then
@@ -693,7 +1177,7 @@ end
 
 Remotes.KickRequest.OnServerEvent:Connect(function(player, power)
 	local st = states[player]
-	if not st or not st.plot or st.kicking then
+	if not st or not st.loaded or not st.plot or st.kicking then
 		return
 	end
 	local now = os.clock()
@@ -719,8 +1203,9 @@ Remotes.KickRequest.OnServerEvent:Connect(function(player, power)
 	local zone = Config.ZoneForDistance(math.max(0, land.Z))
 	local flight = 1.4 + distance / 320
 	local height = 14 + distance * 0.18
+	local style = { ball = st.data.equipped.ball, trail = st.data.equipped.trail }
 
-	Remotes.BallKicked:FireAllClients(player.UserId, start, land, flight, height, perfect, zone)
+	Remotes.BallKicked:FireAllClients(player.UserId, start, land, flight, height, perfect, zone, style)
 	task.delay(flight, onLand, st, land, zone, distance, start)
 end)
 
@@ -872,7 +1357,7 @@ RunService.Heartbeat:Connect(function(dt)
 end)
 
 ------------------------------------------------------------------------
--- Income
+-- Income and potions
 ------------------------------------------------------------------------
 
 task.spawn(function()
@@ -880,7 +1365,15 @@ task.spawn(function()
 		task.wait(1)
 		for _, st in states do
 			if st.income > 0 then
-				setMoney(st, st.data.money + st.income)
+				addMoney(st, st.income)
+			end
+			if st.data.potion > 0 then
+				st.data.potion = math.max(0, st.data.potion - 1)
+				st.player:SetAttribute("Potion", st.data.potion)
+				if st.data.potion == 0 then
+					notify(st.player, "Your Luck Potion wore off", Color3.fromRGB(200, 200, 220))
+					pushData(st)
+				end
 			end
 		end
 	end
@@ -894,10 +1387,16 @@ local upgradeKeys = { Power = "power", Luck = "luck", Slots = "slots" }
 
 Remotes.BuyUpgrade.OnServerInvoke = function(player, name)
 	local st = states[player]
-	local key = upgradeKeys[name]
-	if not st or not key then
+	if type(name) ~= "string" or not upgradeKeys[name] then
 		return false, "Unknown upgrade"
 	end
+	if not st or not st.loaded then
+		return false, "Loading..."
+	end
+	if not allow(player, "upgrade", 0.15) then
+		return false, "Slow down!"
+	end
+	local key = upgradeKeys[name]
 	local level = st.data[key]
 	local u = Config.Upgrades[name]
 	if level >= u.max then
@@ -916,13 +1415,18 @@ Remotes.BuyUpgrade.OnServerInvoke = function(player, name)
 	return true, snapshot(st)
 end
 
+local SELL_LIMITS = { commons = 2, belowRare = 3, belowEpic = 4 } -- sell rarities below this index
+
 Remotes.SellPad.OnServerInvoke = function(player, which)
 	local st = states[player]
-	if not st then
+	if not st or not st.loaded then
 		return false
 	end
-	if which == "belowRare" or which == "belowEpic" then
-		local limit = if which == "belowRare" then Config.RarityIndex.Rare else Config.RarityIndex.Epic
+	if not allow(player, "sell", 0.25) then
+		return false, "Slow down!"
+	end
+	local limit = type(which) == "string" and SELL_LIMITS[which]
+	if limit then
 		local total, count = 0, 0
 		for key, s in st.data.squad do
 			if Roster.ById[s.id].rarity < limit and not s.golden then
@@ -934,8 +1438,8 @@ Remotes.SellPad.OnServerInvoke = function(player, which)
 		pushData(st)
 		return true, string.format("Sold %d players for %s", count, Config.FormatMoney(total))
 	end
-	local pad = tonumber(which)
-	if not pad or not st.data.squad[tostring(pad)] then
+	local pad = if type(which) == "number" then which else nil
+	if not pad or pad ~= pad or not st.data.squad[tostring(pad)] then
 		return false, "Nobody there"
 	end
 	sellFootballer(st, pad)
@@ -944,8 +1448,11 @@ end
 
 Remotes.Rebirth.OnServerInvoke = function(player)
 	local st = states[player]
-	if not st then
+	if not st or not st.loaded then
 		return false, "No data"
+	end
+	if not allow(player, "rebirth", 2) then
+		return false, "Slow down!"
 	end
 	local cost = Config.RebirthCost(st.data.rebirths)
 	if st.data.money < cost then
@@ -961,19 +1468,17 @@ Remotes.Rebirth.OnServerInvoke = function(player)
 	refreshPads(st)
 	recomputeIncome(st)
 	pushData(st)
-	for _, p in Players:GetPlayers() do
-		notify(
-			p,
-			string.format("%s rebirthed! (x%.1f income)", player.DisplayName, Config.IncomeMultiplier(st.data.rebirths)),
-			Color3.fromRGB(255, 220, 80)
-		)
-	end
+	announce(
+		string.format("%s rebirthed! (x%.1f income)", player.DisplayName, Config.IncomeMultiplier(st.data.rebirths)),
+		Color3.fromRGB(255, 220, 80)
+	)
 	return true, snapshot(st)
 end
 
 Remotes.GetData.OnServerInvoke = function(player)
 	local st = states[player]
-	while not st and player.Parent do
+	local t0 = os.clock()
+	while (not st or not st.loaded) and player.Parent and os.clock() - t0 < 30 do
 		task.wait(0.1)
 		st = states[player]
 	end
@@ -981,10 +1486,74 @@ Remotes.GetData.OnServerInvoke = function(player)
 end
 
 ------------------------------------------------------------------------
--- Matches: vs AI clubs or another player's best XI
+-- Shop: cosmetics for Coins, equipping, daily reward, settings
 ------------------------------------------------------------------------
 
-local function playMatch(homeSt, homeTeam, awayTeam, awaySt, onDone)
+local SETTINGS = { music = true, sfx = true, autoKick = true }
+
+Remotes.ShopAction.OnServerInvoke = function(player, action, arg, value)
+	local st = states[player]
+	if not st or not st.loaded then
+		return false, "Loading..."
+	end
+	if type(action) ~= "string" or not allow(player, "shop", 0.2) then
+		return false, "Slow down!"
+	end
+	if action == "buy" then
+		local item = type(arg) == "string" and Cosmetics.ById[arg]
+		if not item or Cosmetics.Kind(item) ~= "coins" then
+			return false, "Can't buy that with Coins"
+		end
+		if st.data.owned[item.id] then
+			return false, "You already own it"
+		end
+		if st.data.coins < item.price then
+			return false, "Not enough Coins"
+		end
+		st.data.coins -= item.price
+		player:SetAttribute("Coins", st.data.coins)
+		grantCosmetic(st, item.id, true)
+		return true, snapshot(st)
+	elseif action == "equip" then
+		local item = type(arg) == "string" and Cosmetics.ById[arg]
+		if not item then
+			return false, "Unknown item"
+		end
+		if not item.default and not st.data.owned[item.id] then
+			return false, "You don't own that yet"
+		end
+		st.data.equipped[item.cat] = item.id
+		applyCosmetics(st)
+		pushData(st)
+		return true, snapshot(st)
+	elseif action == "claimDaily" then
+		local claimable, streak = dailyStatus(st)
+		if not claimable then
+			return false, "Come back tomorrow!"
+		end
+		st.data.daily.day = os.time() // 86400
+		st.data.daily.streak = streak
+		local got = addCoins(st, Config.DailyRewards[streak])
+		pushData(st)
+		return true, got, streak
+	elseif action == "setting" then
+		if type(arg) ~= "string" or not SETTINGS[arg] or type(value) ~= "boolean" then
+			return false, "Bad setting"
+		end
+		if arg == "autoKick" and value and not hasPass(st, "AutoKick") then
+			return false, "Needs the Auto-Kick pass"
+		end
+		st.data.settings[arg] = value
+		return true
+	end
+	return false, "Bad request"
+end
+
+------------------------------------------------------------------------
+-- Matches: friendlies vs AI clubs, friendly challenges, and ranked
+------------------------------------------------------------------------
+
+local function playMatch(homeSt, homeTeam, awayTeam, awaySt, onDone, mode)
 	local sim = Match.Simulate(homeTeam, awayTeam)
 	local packet = {
 		home = Match.Pack(homeTeam),
@@ -992,6 +1561,7 @@ local function playMatch(homeSt, homeTeam, awayTeam, awaySt, onDone)
 		events = sim.events,
 		duration = Config.MatchDuration,
 		youAre = "home",
+		mode = mode,
 	}
 	homeSt.inMatch = true
 	Remotes.MatchStart:FireClient(homeSt.player, packet)
@@ -1012,52 +1582,127 @@ local function playMatch(homeSt, homeTeam, awayTeam, awaySt, onDone)
 	end)
 end
 
-local function reward(st, amount, trophies, text)
+-- Friendly results: cash (doubled by 2x Cash) and a couple of Coins for a win.
+local function reward(st, cash, coins, text)
 	if not st.player.Parent then
 		return
 	end
-	setMoney(st, st.data.money + amount)
-	st.data.trophies += trophies
-	updateStats(st)
-	Remotes.MatchResult:FireClient(st.player, text, amount, trophies)
+	if hasPass(st, "DoubleCash") then
+		cash *= Config.DoubleCashMultiplier
+	end
+	addMoney(st, cash)
+	local got = if coins > 0 then addCoins(st, coins) else 0
+	Remotes.MatchResult:FireClient(st.player, text, cash, 0, got)
 	pushData(st)
 end
 
 local function teamFor(st)
 	local color = if st.plot then st.plot.color else Color3.fromRGB(80, 160, 255)
-	return Match.TeamFromSquad(st.player.DisplayName .. " FC", squadList(st), color)
+	local team = Match.TeamFromSquad(st.player.DisplayName .. " FC", squadList(st), color)
+	team.league = leagueIndex(st)
+	return team
+end
+
+-- Ranked result for one side. oppTrophies is the opponent's count before the match.
+local function rankedResult(st, oppTrophies, mine, theirs, ghost, oppName)
+	if not st.player.Parent or states[st.player] ~= st then
+		return
+	end
+	local score = if mine > theirs then 1 elseif mine == theirs then 0.5 else 0
+	local before = st.data.trophies
+	local delta = Config.TrophyDelta(before, oppTrophies, score, ghost)
+	setTrophies(st, before + delta)
+	local change = st.data.trophies - before
+	local league = Config.TrophyLeagues[leagueIndex(st)]
+	local coins = if score == 1 then league.winCoins else 1
+	local got = addCoins(st, coins)
+	local cash = math.floor(math.max(250, st.income * (if score == 1 then 45 elseif score == 0.5 then 15 else 5)))
+	addMoney(st, cash)
+	local verdict = if score == 1 then "RANKED WIN" elseif score == 0.5 then "RANKED DRAW" else "RANKED LOSS"
+	Remotes.MatchResult:FireClient(st.player, verdict .. " vs " .. oppName, cash, change, got)
+	pushData(st)
+end
+
+local function startGhostMatch(st)
+	local myT = st.data.trophies
+	local ghostT = math.max(0, myT + rng:NextInteger(-40, 40))
+	local away = Match.GhostTeam(Config.GhostOvr(ghostT) + rng:NextNumber(-1.5, 1.5))
+	away.league = Config.TrophyLeagueFor(ghostT)
+	playMatch(st, teamFor(st), away, nil, function(hg, ag)
+		rankedResult(st, ghostT, hg, ag, true, away.name)
+	end, "ranked")
+end
+
+local function startHumanRanked(a, b)
+	local ta, tb = a.data.trophies, b.data.trophies
+	playMatch(a, teamFor(a), teamFor(b), b, function(hg, ag)
+		rankedResult(a, tb, hg, ag, false, b.player.DisplayName)
+		rankedResult(b, ta, ag, hg, false, a.player.DisplayName)
+	end, "ranked")
+end
+
+local function matchCooldown(st)
+	return Config.MatchCooldown - (os.clock() - st.lastMatch)
 end
 
 Remotes.MatchRequest.OnServerInvoke = function(player, kind, arg)
 	local st = states[player]
-	if not st then
+	if not st or not st.loaded then
 		return false, "No data"
+	end
+	if type(kind) ~= "string" or not allow(player, "match", 0.8) then
+		return false, "Slow down!"
+	end
+	if kind == "cancel" then
+		rankedQueue[player] = nil
+		return true, "Stopped searching"
 	end
 	if st.inMatch then
 		return false, "Already in a match"
 	end
-	local wait = Config.MatchCooldown - (os.clock() - st.lastMatch)
+	local wait = matchCooldown(st)
 	if wait > 0 then
 		return false, string.format("Rest your squad: %ds", math.ceil(wait))
 	end
 
 	if kind == "ai" then
-		local opp = Config.MatchOpponents[tonumber(arg) or 0]
+		local opp = Config.MatchOpponents[if type(arg) == "number" then arg else 0]
 		if not opp then
 			return false, "Unknown opponent"
 		end
 		playMatch(st, teamFor(st), Match.AiTeam(opp), nil, function(hg, ag)
 			if hg > ag then
-				reward(st, opp.reward, 1, "WIN vs " .. opp.name)
+				reward(st, opp.reward, Config.FriendlyWinCoins, "WIN vs " .. opp.name)
 			elseif hg == ag then
 				reward(st, math.floor(opp.reward * 0.25), 0, "DRAW vs " .. opp.name)
 			else
 				reward(st, math.floor(opp.reward * 0.05), 0, "LOSS vs " .. opp.name)
 			end
-		end)
+		end, "friendly")
 		return true
+	elseif kind == "ranked" then
+		if rankedQueue[player] then
+			return false, "Already searching..."
+		end
+		-- Someone else searching? Play them.
+		for other in rankedQueue do
+			local ost = states[other]
+			if other ~= player and ost and not ost.inMatch then
+				rankedQueue[other] = nil
+				startHumanRanked(ost, st)
+				return true, "Opponent found: " .. other.DisplayName
+			end
+		end
+		rankedQueue[player] = os.clock()
+		task.delay(Config.RankedWait, function()
+			if rankedQueue[player] and states[player] == st and not st.inMatch then
+				rankedQueue[player] = nil
+				startGhostMatch(st)
+			end
+		end)
+		return true, "Searching for an opponent..."
 	elseif kind == "challenge" then
-		local target = Players:GetPlayerByUserId(tonumber(arg) or 0)
+		local target = Players:GetPlayerByUserId(if type(arg) == "number" then arg else 0)
 		local tst = target and states[target]
 		if not tst or target == player then
 			return false, "Player not found"
@@ -1072,7 +1717,11 @@ Remotes.MatchRequest.OnServerInvoke = function(player, kind, arg)
 	return false, "Bad request"
 end
 
+-- Friendly challenge between two players: winner takes a cash pot, no trophies.
 Remotes.ChallengeRespond.OnServerEvent:Connect(function(player, fromUserId, accept)
+	if type(fromUserId) ~= "number" or type(accept) ~= "boolean" or not allow(player, "respond", 0.5) then
+		return
+	end
 	local pending = pendingChallenges[player]
 	if not pending or pending.from.UserId ~= fromUserId then
 		return
@@ -1099,8 +1748,41 @@ Remotes.ChallengeRespond.OnServerEvent:Connect(function(player, fromUserId, acce
 		else
 			local winner = if hg > ag then cst else tst
 			local loser = if hg > ag then tst else cst
-			reward(winner, pot, 2, "PVP WIN vs " .. loser.player.DisplayName)
-			reward(loser, math.floor(pot * 0.1), 0, "PVP LOSS vs " .. winner.player.DisplayName)
+			reward(winner, pot, 3, "FRIENDLY WIN vs " .. loser.player.DisplayName)
+			reward(loser, math.floor(pot * 0.1), 0, "FRIENDLY LOSS vs " .. winner.player.DisplayName)
 		end
-	end)
+	end, "friendly")
 end)
+
+------------------------------------------------------------------------
+-- Leaderboards and Robux
+------------------------------------------------------------------------
+
+Leaderboards.Start(function(player)
+	local st = states[player]
+	if not st or not st.loaded then
+		return nil
+	end
+	return { trophies = st.data.trophies, bestOvr = st.data.bestOvr, discovered = st.discoveredCount }
+end)
+
+Remotes.GetLeaderboards.OnServerInvoke = function(player)
+	if not allow(player, "boards", 1) then
+		return nil
+	end
+	return Leaderboards.Get()
+end
+
+Shop.Init({
+	getState = function(player)
+		return states[player]
+	end,
+	setPass = setPass,
+	addMoney = addMoney,
+	addCoins = addCoins,
+	addPotion = addPotion,
+	grantCosmetic = grantCosmetic,
+	pushData = pushData,
+	notify = notify,
+	saveNow = saveData,
+})

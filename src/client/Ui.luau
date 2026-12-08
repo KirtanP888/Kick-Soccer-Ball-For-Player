@@ -30,10 +30,25 @@ Ui.Sounds = {
 	Fanfare = id(1836473422), -- victory fanfare sting
 	Step = "rbxasset://sounds/action_footsteps_plastic.mp3",
 }
--- Old names still used in places
-Ui.Sounds.Big = Ui.Sounds.Boom
 Ui.Sounds.Oof = Ui.Sounds.Groan
-Ui.Sounds.Thud = Ui.Sounds.Bounce
+
+-- Sound groups so Settings can mute music and effects separately
+Ui.SfxGroup = Instance.new("SoundGroup")
+Ui.SfxGroup.Name = "KfpSfx"
+Ui.SfxGroup.Volume = 1
+Ui.SfxGroup.Parent = SoundService
+Ui.MusicGroup = Instance.new("SoundGroup")
+Ui.MusicGroup.Name = "KfpMusic"
+Ui.MusicGroup.Volume = 1
+Ui.MusicGroup.Parent = SoundService
+
+function Ui.SetMusic(on: boolean)
+	Ui.MusicGroup.Volume = if on then 1 else 0
+end
+
+function Ui.SetSfx(on: boolean)
+	Ui.SfxGroup.Volume = if on then 1 else 0
+end
 
 function Ui.new(class, props, children)
 	local inst = Instance.new(class)
@@ -115,6 +130,7 @@ function Ui.sound(soundId, volume, pitch, maxLength)
 		SoundId = soundId,
 		Volume = volume or 0.5,
 		PlaybackSpeed = pitch or 1,
+		SoundGroup = Ui.SfxGroup,
 		Parent = SoundService,
 	})
 	s:Play()
@@ -136,7 +152,10 @@ function Ui.sound(soundId, volume, pitch, maxLength)
 end
 
 -- Low stadium crowd in the background
-local ambience = new("Sound", { SoundId = Ui.Sounds.Ambience, Volume = 0.12, Looped = true, Parent = SoundService })
+local ambience = new(
+	"Sound",
+	{ SoundId = Ui.Sounds.Ambience, Volume = 0.12, Looped = true, SoundGroup = Ui.MusicGroup, Parent = SoundService }
+)
 ambience:Play()
 
 Ui.gui = new("ScreenGui", {
@@ -235,6 +254,15 @@ function Ui.toggle(p, onOpen)
 			onOpen()
 		end
 	end
+end
+
+function Ui.anyOpen(): boolean
+	for _, o in panels do
+		if o.frame.Visible then
+			return true
+		end
+	end
+	return false
 end
 
 function Ui.closeAll()

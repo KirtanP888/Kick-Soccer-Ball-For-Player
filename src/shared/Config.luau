@@ -194,4 +194,228 @@ function Config.FormatRate(n: number): string
 	return Config.FormatMoney(n) .. "/s"
 end
 
+------------------------------------------------------------------------
+-- Robux: game passes and developer products
+------------------------------------------------------------------------
+--[[
+	HOW TO TURN ON ROBUX PURCHASES
+	Every id below is 0 until you create the item on the Roblox website. While an id is 0 the
+	Shop shows that item as "Coming soon" and nothing can be bought.
+
+	1. Publish the place, then open https://create.roblox.com/dashboard/creations, pick the
+	   experience and go to Monetization.
+	2. Game Passes: create one pass per entry in Config.Monetization.Passes (name, description
+	   and an icon of your choice; the suggested price is next to each). Turn "Item for Sale" on.
+	   Copy each pass's ID (the number in its URL) into that entry's "id" below.
+	3. Developer Products: create one product per entry in Config.Monetization.Products and one
+	   per premium cosmetic in src/shared/Cosmetics.luau (they are listed at the bottom of
+	   Config.Monetization.Products too, with "cosmetic = ..."). Paste each product's ID into
+	   its "id".
+	4. Republish. Test purchases in Studio are free and go through the same code.
+	Prices shown in the Shop are read live from Roblox once an id is set, so change prices on
+	the website, not here.
+]]
+Config.Monetization = {
+	Passes = {
+		DoubleCash = {
+			id = 0, -- paste the "2x Cash" game pass ID here (suggested 199 R$)
+			name = "2x Cash",
+			desc = "Double the cash your squad earns, forever",
+		},
+		LuckyBoots = {
+			id = 0, -- paste the "Lucky Boots" game pass ID here (suggested 249 R$)
+			name = "Lucky Boots",
+			desc = "+25% chance of Epic and rarer on every kick",
+		},
+		VIP = {
+			id = 0, -- paste the "VIP" game pass ID here (suggested 399 R$)
+			name = "VIP",
+			desc = "+2 squad pads, gold name tag, [VIP] chat tag, +10% Coins",
+		},
+		AutoKick = {
+			id = 0, -- paste the "Auto-Kick" game pass ID here (suggested 149 R$)
+			name = "Auto-Kick",
+			desc = "Kicks for you at about 85% power while switched on",
+		},
+	},
+	-- kind = cash: seconds of the buyer's current income (at least min). coins: fixed amount.
+	-- potion: one Luck Potion (Config.PotionSeconds of boosted luck, stacks).
+	Products = {
+		Cash15m = {
+			id = 0, -- paste the developer product ID here (suggested 25 R$)
+			name = "Cash Stack",
+			kind = "cash",
+			seconds = 15 * 60,
+			min = 2000,
+		},
+		Cash1h = {
+			id = 0, -- suggested 79 R$
+			name = "Cash Briefcase",
+			kind = "cash",
+			seconds = 60 * 60,
+			min = 8000,
+		},
+		Cash4h = {
+			id = 0, -- suggested 249 R$
+			name = "Cash Vault",
+			kind = "cash",
+			seconds = 4 * 60 * 60,
+			min = 30000,
+		},
+		Coins250 = { id = 0, name = "Pouch of Coins", kind = "coins", amount = 250 }, -- suggested 49 R$
+		Coins1000 = { id = 0, name = "Bag of Coins", kind = "coins", amount = 1000 }, -- suggested 149 R$
+		Coins3000 = { id = 0, name = "Chest of Coins", kind = "coins", amount = 3000 }, -- suggested 399 R$
+		LuckPotion = { id = 0, name = "Luck Potion", kind = "potion" }, -- suggested 39 R$
+		-- Premium cosmetics (Robux only). One developer product each.
+		RainbowBall = { id = 0, name = "Rainbow Ball", kind = "cosmetic", cosmetic = "ball_rainbow" }, -- 79 R$
+		DiamondBall = { id = 0, name = "Diamond Ball", kind = "cosmetic", cosmetic = "ball_diamond" }, -- 99 R$
+		RainbowTrail = { id = 0, name = "Rainbow Trail", kind = "cosmetic", cosmetic = "trail_rainbow" }, -- 79 R$
+		GalaxyTrail = { id = 0, name = "Galaxy Trail", kind = "cosmetic", cosmetic = "trail_galaxy" }, -- 99 R$
+		GoldRain = { id = 0, name = "Gold Rain", kind = "cosmetic", cosmetic = "celeb_goldrain" }, -- 99 R$
+		RainbowTag = { id = 0, name = "Rainbow Name", kind = "cosmetic", cosmetic = "tag_rainbow" }, -- 49 R$
+		LavaPitch = { id = 0, name = "Lava Pitch", kind = "cosmetic", cosmetic = "grass_lava" }, -- 129 R$
+	},
+}
+
+-- Map a product or pass id back to its entry (ids of 0 are skipped).
+function Config.ProductById(id: number)
+	if id == 0 then
+		return nil
+	end
+	for key, p in Config.Monetization.Products do
+		if p.id == id then
+			return key, p
+		end
+	end
+	return nil
+end
+
+function Config.PassById(id: number)
+	if id == 0 then
+		return nil
+	end
+	for key, p in Config.Monetization.Passes do
+		if p.id == id then
+			return key, p
+		end
+	end
+	return nil
+end
+
+Config.DoubleCashMultiplier = 2
+Config.VipCoinBonus = 0.1
+
+------------------------------------------------------------------------
+-- Coins (buy cosmetics)
+------------------------------------------------------------------------
+
+Config.DailyRewards = { 20, 30, 40, 60, 80, 100, 200 } -- coins for day 1..7 of a login streak
+Config.MilestoneEvery = 25 -- new players discovered per milestone
+Config.MilestoneCoins = 40
+Config.ClubCompleteCoins = 50 -- every player of a club (3+ players) discovered
+Config.ClubCompleteMin = 3
+Config.LeagueCompleteCoins = 500 -- every player of a roster league discovered
+
+------------------------------------------------------------------------
+-- Ranked: trophy leagues
+------------------------------------------------------------------------
+
+-- min: trophies needed. income: passive income bonus. winCoins: Coins per ranked win.
+-- ghostOvr: team rating of AI ("ghost") opponents at the bottom of the league.
+-- promo: one-time Coins (and cosmetic) the first time you reach it.
+Config.TrophyLeagues = {
+	{ name = "Sunday League", icon = "🍊", min = 0, income = 0, winCoins = 3, ghostOvr = 50, promo = 0 },
+	{ name = "Lower Leagues", icon = "🥉", min = 50, income = 0.05, winCoins = 5, ghostOvr = 57, promo = 25 },
+	{ name = "Pro League", icon = "🥈", min = 150, income = 0.1, winCoins = 8, ghostOvr = 63, promo = 50 },
+	{ name = "Top Flight", icon = "🥇", min = 350, income = 0.15, winCoins = 12, ghostOvr = 69, promo = 100 },
+	{ name = "Europa", icon = "🟠", min = 700, income = 0.2, winCoins = 16, ghostOvr = 74, promo = 200 },
+	{
+		name = "Champions League",
+		icon = "⭐",
+		min = 1200,
+		income = 0.27,
+		winCoins = 22,
+		ghostOvr = 79,
+		promo = 350,
+		cosmetic = "ball_starball",
+	},
+	{
+		name = "Ballon d'Or",
+		icon = "🏅",
+		min = 2000,
+		income = 0.34,
+		winCoins = 30,
+		ghostOvr = 83,
+		promo = 600,
+		cosmetic = "trail_ballondor",
+	},
+	{
+		name = "GOAT",
+		icon = "🐐",
+		min = 3500,
+		income = 0.4,
+		winCoins = 40,
+		ghostOvr = 87,
+		promo = 1000,
+		cosmetic = "tag_goat",
+	},
+}
+Config.TrophyLeagueColors = {
+	Color3.fromRGB(240, 140, 30),
+	Color3.fromRGB(205, 127, 50),
+	Color3.fromRGB(192, 192, 205),
+	Color3.fromRGB(255, 205, 60),
+	Color3.fromRGB(255, 120, 30),
+	Color3.fromRGB(60, 110, 255),
+	Color3.fromRGB(255, 215, 100),
+	Color3.fromRGB(0, 255, 230),
+}
+Config.EloK = 40 -- trophies at stake against an equal human opponent
+Config.GhostTrophyShare = 0.6 -- AI ghosts win/lose you this share of that
+Config.PromotionShield = 300 -- seconds after a promotion you can't drop below the league floor
+Config.RankedWait = 5 -- seconds to look for a human before playing a ghost
+Config.RankedCooldown = 20
+
+function Config.TrophyLeagueFor(trophies: number): number
+	local idx = 1
+	for i, l in Config.TrophyLeagues do
+		if trophies >= l.min then
+			idx = i
+		end
+	end
+	return idx
+end
+
+-- Team rating of a ghost opponent at this trophy count: rises smoothly through each league,
+-- so your trophies settle where your squad's OVR belongs.
+function Config.GhostOvr(trophies: number): number
+	local i = Config.TrophyLeagueFor(trophies)
+	local l = Config.TrophyLeagues[i]
+	local nextL = Config.TrophyLeagues[i + 1]
+	if not nextL then
+		return math.min(95, l.ghostOvr + (trophies - l.min) / 400)
+	end
+	local a = (trophies - l.min) / (nextL.min - l.min)
+	return l.ghostOvr + (nextL.ghostOvr - l.ghostOvr) * a
+end
+
+-- Elo-style trophy change. score: 1 win, 0.5 draw, 0 loss.
+function Config.TrophyDelta(mine: number, theirs: number, score: number, ghost: boolean?): number
+	local expected = 1 / (1 + 10 ^ ((theirs - mine) / 400))
+	local delta = Config.EloK * (score - expected)
+	if ghost then
+		delta *= Config.GhostTrophyShare
+	end
+	if score == 1 then
+		delta = math.max(delta, if ghost then 2 else 4)
+	elseif score == 0 then
+		delta = math.min(delta, -2)
+	end
+	return math.floor(delta + 0.5)
+end
+
+function Config.FormatCoins(n: number): string
+	return "🪙 " .. string.sub(Config.FormatMoney(n), 2)
+end
+
 return Config

@@ -1,4 +1,5 @@
--- Match menu (AI clubs + challenge players), challenge popups and the 2D match viewer.
+-- Match menu (ranked, friendlies vs AI clubs, friendly challenges), global leaderboards,
+-- challenge popups and the 2D match viewer.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -20,8 +21,126 @@ local data = nil
 -- Menu
 ------------------------------------------------------------------------
 
-local panel = Ui.panel("Matches", Color3.fromRGB(40, 170, 90), Vector2.new(760, 540))
+local panel = Ui.panel("Matches", Color3.fromRGB(40, 170, 90), Vector2.new(780, 580))
 local f = panel.frame
+local view = "play" -- play | leaderboard
+local rebuild -- forward
+
+local function league(i)
+	return Config.TrophyLeagues[i or 1] or Config.TrophyLeagues[1]
+end
+
+-- Tabs in the header
+local tabButtons = {}
+for i, v in { { "play", "Play" }, { "leaderboard", "Leaderboard" } } do
+	local b = button({
+		Size = UDim2.fromOffset(150, 44),
+		Position = UDim2.new(1, -60 - (3 - i) * 160, 0, 10),
+		ZIndex = 22,
+		Parent = panel.header,
+	}, v[2], Color3.fromRGB(30, 120, 70))
+	b.Activated:Connect(function()
+		view = v[1]
+		Ui.sound(Ui.Sounds.Click, 0.5)
+		rebuild()
+	end)
+	tabButtons[v[1]] = b
+end
+
+-- Leaderboard view: three top-10 columns
+local boardView = new("Frame", {
+	Size = UDim2.new(1, -32, 1, -92),
+	Position = UDim2.fromOffset(16, 76),
+	BackgroundTransparency = 1,
+	Visible = false,
+	ZIndex = 21,
+	Parent = f,
+}, {
+	new("UIListLayout", {
+		FillDirection = Enum.FillDirection.Horizontal,
+		Padding = UDim.new(0, 10),
+		SortOrder = Enum.SortOrder.LayoutOrder,
+	}),
+})
+local BOARDS = {
+	{ id = "Trophies", title = "🏆 Trophies", color = Color3.fromRGB(255, 200, 60) },
+	{ id = "TeamOvr", title = "⭐ Best Team OVR", color = Color3.fromRGB(120, 200, 255) },
+	{ id = "Discovered", title = "📖 Players Found", color = Color3.fromRGB(140, 255, 140) },
+}
+local boardCols = {}
+for i, b in BOARDS do
+	local col = new("Frame", {
+		Size = UDim2.new(1 / 3, -7, 1, 0),
+		BackgroundColor3 = Color3.fromRGB(45, 50, 75),
+		LayoutOrder = i,
+		ZIndex = 22,
+		Parent = boardView,
+	}, { Ui.corner(14), Ui.stroke(2) })
+	text({
+		Text = b.title,
+		Size = UDim2.new(1, -16, 0, 34),
+		Position = UDim2.fromOffset(8, 8),
+		TextColor3 = b.color,
+		ZIndex = 23,
+		Parent = col,
+	})
+	local rows = {}
+	for r = 1, 10 do
+		local y = 50 + (r - 1) * 40
+		rows[r] = {
+			name = text({
+				Text = "-",
+				Size = UDim2.new(0.68, -10, 0, 30),
+				Position = UDim2.fromOffset(10, y),
+				TextXAlignment = Enum.TextXAlignment.Left,
+				ZIndex = 23,
+				Parent = col,
+			}),
+			value = text({
+				Text = "",
+				Size = UDim2.new(0.32, -10, 0, 30),
+				Position = UDim2.new(0.68, 0, 0, y),
+				TextXAlignment = Enum.TextXAlignment.Right,
+				TextColor3 = b.color,
+				ZIndex = 23,
+				Parent = col,
+			}),
+		}
+	end
+	boardCols[b.id] = rows
+end
+local lastBoards = 0
+local function refreshBoards()
+	if os.clock() - lastBoards < 3 then
+		return
+	end
+	lastBoards = os.clock()
+	task.spawn(function()
+		local ok, boards = pcall(function()
+			return Remotes.GetLeaderboards:InvokeServer()
+		end)
+		if not ok or type(boards) ~= "table" then
+			return
+		end
+		for id, rows in boardCols do
+			local entries = boards[id] or {}
+			for r, row in rows do
+				local e = entries[r]
+				if e then
+					row.name.Text = "#" .. r .. " " .. (if e.league then league(e.league).icon .. " " else "") .. e.name
+					row.name.TextColor3 = if e.userId == player.UserId
+						then Color3.fromRGB(140, 255, 160)
+						else Color3.new(1, 1, 1)
+					row.value.Text = tostring(e.value)
+				else
+					row.name.Text = if r == 1 and #entries == 0 then "Loading... (every ~2 min)" else "-"
+					row.name.TextColor3 = Color3.fromRGB(170, 170, 190)
+					row.value.Text = ""
+				end
+			end
+		end
+	end)
+end
 
 local teamCard = new("Frame", {
 	Size = UDim2.fromOffset(250, 452),
@@ -72,7 +191,7 @@ local function request(kind, arg)
 		if msg then
 			Ui.toast(msg, Color3.fromRGB(140, 255, 160))
 		end
-		if kind == "ai" then
+		if kind == "ai" or kind == "ranked" then
 			Ui.closeAll()
 		end
 	else
@@ -140,7 +259,98 @@ local function oppRow(order, name, ovr, color, rewardText, btnLabel, onClick)
 	return row
 end
 
-local function rebuild()
+local function rankedCard(order)
+	local t = (data and data.trophies) or 0
+	local li = Config.TrophyLeagueFor(t)
+	local l = league(li)
+	local nextL = Config.TrophyLeagues[li + 1]
+	local card = new("Frame", {
+		Size = UDim2.new(1, -12, 0, 150),
+		BackgroundColor3 = Color3.fromRGB(50, 45, 85),
+		LayoutOrder = order,
+		ZIndex = 22,
+		Parent = right,
+	}, { Ui.corner(14), new("UIStroke", { Thickness = 3, Color = Config.TrophyLeagueColors[li] }) })
+	text({
+		Text = l.icon .. " " .. l.name,
+		Size = UDim2.new(1, -170, 0, 36),
+		Position = UDim2.fromOffset(12, 6),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextColor3 = Config.TrophyLeagueColors[li],
+		ZIndex = 23,
+		Parent = card,
+	})
+	text({
+		Text = "🏆 " .. t .. (if nextL
+			then "  /  " .. nextL.min .. " for " .. nextL.icon .. " " .. nextL.name
+			else "  (top league!)"),
+		Size = UDim2.new(1, -170, 0, 24),
+		Position = UDim2.fromOffset(12, 44),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = 23,
+		Parent = card,
+	})
+	-- Progress to the next league
+	local bar = new("Frame", {
+		Size = UDim2.new(1, -182, 0, 12),
+		Position = UDim2.fromOffset(12, 74),
+		BackgroundColor3 = Color3.fromRGB(25, 25, 40),
+		ZIndex = 23,
+		Parent = card,
+	}, { Ui.corner(6) })
+	local frac = if nextL then math.clamp((t - l.min) / (nextL.min - l.min), 0, 1) else 1
+	new("Frame", {
+		Size = UDim2.fromScale(frac, 1),
+		BackgroundColor3 = Config.TrophyLeagueColors[li],
+		ZIndex = 24,
+		Parent = bar,
+	}, { Ui.corner(6) })
+	text({
+		Text = string.format(
+			"+%d%% income  |  %s per win  |  Opponents ~OVR %d",
+			math.floor(l.income * 100 + 0.5),
+			Config.FormatCoins(l.winCoins),
+			math.floor(Config.GhostOvr(t) + 0.5)
+		),
+		Size = UDim2.new(1, -170, 0, 22),
+		Position = UDim2.fromOffset(12, 94),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextColor3 = Color3.fromRGB(200, 220, 255),
+		ZIndex = 23,
+		Parent = card,
+	})
+	text({
+		Text = "Win trophies, climb leagues. Lose and you drop.",
+		Size = UDim2.new(1, -170, 0, 20),
+		Position = UDim2.fromOffset(12, 120),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextColor3 = Color3.fromRGB(170, 170, 200),
+		ZIndex = 23,
+		Parent = card,
+	})
+	local b = button(
+		{ Size = UDim2.fromOffset(150, 110), Position = UDim2.new(1, -160, 0, 20), ZIndex = 23, Parent = card },
+		"RANKED",
+		Color3.fromRGB(255, 150, 40)
+	)
+	b.Activated:Connect(function()
+		request("ranked")
+	end)
+end
+
+function rebuild()
+	for v, b in tabButtons do
+		local st = b:FindFirstChildOfClass("UIStroke")
+		st.Color = if v == view then Color3.new(1, 1, 1) else Color3.new(0, 0, 0)
+		st.Thickness = if v == view then 4 else 3
+	end
+	boardView.Visible = view == "leaderboard"
+	teamCard.Visible = view == "play"
+	right.Visible = view == "play"
+	if view == "leaderboard" then
+		refreshBoards()
+		return
+	end
 	for _, c in right:GetChildren() do
 		if not c:IsA("UIListLayout") then
 			c:Destroy()
@@ -192,7 +402,9 @@ local function rebuild()
 		end
 	end
 
-	sectionTitle("VS AI CLUBS", 0)
+	sectionTitle("RANKED", -2)
+	rankedCard(-1)
+	sectionTitle("FRIENDLIES VS AI CLUBS (cash)", 0)
 	for i, opp in Config.MatchOpponents do
 		local odds = if myOvr >= opp.ovr + 4 then "Easy" elseif myOvr >= opp.ovr - 3 then "Fair" else "Hard"
 		oppRow(
@@ -200,14 +412,19 @@ local function rebuild()
 			opp.name,
 			opp.ovr,
 			opp.color,
-			"Win: " .. Config.FormatMoney(opp.reward) .. "  |  " .. odds,
+			"Win: "
+				.. Config.FormatMoney(opp.reward)
+				.. " + "
+				.. Config.FormatCoins(Config.FriendlyWinCoins)
+				.. "  |  "
+				.. odds,
 			"PLAY",
 			function()
 				request("ai", i)
 			end
 		)
 	end
-	sectionTitle("CHALLENGE PLAYERS", 100)
+	sectionTitle("CHALLENGE PLAYERS (friendly)", 100)
 	local any = false
 	for _, p in Players:GetPlayers() do
 		if p ~= player then
@@ -217,7 +434,7 @@ local function rebuild()
 				p.DisplayName .. " FC",
 				p:GetAttribute("TeamOvr") or "?",
 				Color3.fromRGB(255, 120, 60),
-				"Winner takes the pot + 2 trophies",
+				"Friendly: winner takes a cash pot",
 				"CHALLENGE",
 				function()
 					request("challenge", p.UserId)
@@ -239,7 +456,7 @@ end
 
 function MatchUi.SetData(d)
 	data = d
-	if f.Visible then
+	if f.Visible and view == "play" then
 		rebuild()
 	end
 end
@@ -362,6 +579,28 @@ local awayName = text({
 	Size = UDim2.fromOffset(250, 40),
 	Position = UDim2.new(1, -264, 0, 15),
 	TextXAlignment = Enum.TextXAlignment.Left,
+	ZIndex = 62,
+	Parent = board,
+})
+local homeBadge = text({
+	Text = "",
+	Size = UDim2.fromOffset(40, 40),
+	Position = UDim2.fromOffset(-48, 15),
+	ZIndex = 62,
+	Parent = board,
+})
+local awayBadge = text({
+	Text = "",
+	Size = UDim2.fromOffset(40, 40),
+	Position = UDim2.new(1, 8, 0, 15),
+	ZIndex = 62,
+	Parent = board,
+})
+local modeLabel = text({
+	Text = "",
+	Size = UDim2.fromOffset(200, 22),
+	Position = UDim2.new(0.5, -100, 0, -26),
+	TextColor3 = Color3.fromRGB(255, 170, 60),
 	ZIndex = 62,
 	Parent = board,
 })
@@ -575,6 +814,13 @@ local function play(packet)
 	end
 	homeName.Text = home.name .. " (" .. home.rating .. ")"
 	awayName.Text = "(" .. away.rating .. ") " .. away.name
+	homeBadge.Text = if home.league then league(home.league).icon else ""
+	awayBadge.Text = if away.league then league(away.league).icon else ""
+	modeLabel.Text = if packet.mode == "ranked"
+		then "RANKED  " .. (if home.league then league(home.league).name else "") .. (if away.league
+			then "  vs  " .. league(away.league).name
+			else "")
+		else "FRIENDLY"
 	homeName.TextColor3 = if mine == "home" then Color3.fromRGB(140, 255, 160) else Color3.new(1, 1, 1)
 	awayName.TextColor3 = if mine == "away" then Color3.fromRGB(140, 255, 160) else Color3.new(1, 1, 1)
 	scoreText.Text = "0 - 0"
@@ -639,6 +885,8 @@ local function play(packet)
 				end)
 			elseif ev.kind == "ft" then
 				addFeed(ev.text, Color3.fromRGB(255, 220, 90))
+			elseif ev.kind == "chat" then
+				addFeed(ev.minute .. "' " .. ev.text, Color3.fromRGB(170, 175, 200))
 			else
 				local side = ev.side
 				local other = if side == "home" then "away" else "home"
@@ -754,11 +1002,23 @@ end
 
 Remotes.MatchStart.OnClientEvent:Connect(play)
 
-Remotes.MatchResult.OnClientEvent:Connect(function(str, amount, trophies)
+-- True while the match viewer covers the screen
+function MatchUi.IsWatching(): boolean
+	return overlay.Visible
+end
+
+Remotes.MatchResult.OnClientEvent:Connect(function(str, amount, trophies, coins)
+	trophies = trophies or 0
 	local msg = str
 		.. "  +"
 		.. Config.FormatMoney(amount)
-		.. (if trophies > 0 then "  +" .. trophies .. " 🏆" else "")
+		.. (if (coins or 0) > 0 then "  +" .. Config.FormatCoins(coins) else "")
+		.. (
+			if trophies > 0
+				then "  +" .. trophies .. " 🏆"
+				elseif trophies < 0 then "  " .. trophies .. " 🏆"
+				else ""
+		)
 	if overlay.Visible then
 		resultText.Text = msg
 		resultText.Visible = true

@@ -496,6 +496,29 @@ local function buildMiniPitch(model, x, color)
 			})
 		end
 	end
+	-- Checkerboard squares for the "checks" grass theme (hidden until a theme shows them)
+	local cols, rows = 4, 6
+	for cx = 0, cols - 1 do
+		for cr = 0, rows - 1 do
+			if (cx + cr) % 2 == 0 then
+				part({
+					Name = "MiniCheck",
+					Size = Vector3.new(MINI_W / cols, 0.05, MINI_L / rows),
+					Position = Vector3.new(
+						x - MINI_W / 2 + MINI_W / cols * (cx + 0.5),
+						0.81,
+						cz - MINI_L / 2 + MINI_L / rows * (cr + 0.5)
+					),
+					Color = Color3.fromRGB(84, 182, 72),
+					Material = Enum.Material.Grass,
+					Transparency = 1,
+					CanCollide = false,
+					CastShadow = false,
+					Parent = model,
+				})
+			end
+		end
+	end
 	local function line(sx, sz, px, pz)
 		part({
 			Name = "MiniLine",
@@ -731,6 +754,45 @@ local function buildPlots(map)
 	return plots
 end
 
+-- Three big leaderboards on the back wall, behind the plots. Leaderboards.luau fills them in.
+local function buildLeaderboards(map)
+	local folder = Instance.new("Folder")
+	folder.Name = "Leaderboards"
+	folder.Parent = map
+	local boards = {
+		{ "Trophies", -100, Color3.fromRGB(255, 200, 60) },
+		{ "TeamOvr", 0, Color3.fromRGB(120, 200, 255) },
+		{ "Discovered", 100, Color3.fromRGB(140, 255, 140) },
+	}
+	for _, b in boards do
+		local board = part({
+			Name = b[1],
+			Size = Vector3.new(60, 32, 1),
+			Position = Vector3.new(b[2], 31, BACK_Z + 1.6),
+			Color = Color3.fromRGB(18, 20, 30),
+			Parent = folder,
+		})
+		board:SetAttribute("Accent", b[3])
+		for _, sx in { -1, 1 } do
+			part({
+				Name = "BoardFrame",
+				Size = Vector3.new(1.2, 33, 1.4),
+				Position = Vector3.new(b[2] + sx * 30.4, 31, BACK_Z + 1.6),
+				Color = b[3],
+				Material = Enum.Material.Neon,
+				Parent = folder,
+			})
+		end
+		part({
+			Name = "BoardLeg",
+			Size = Vector3.new(2, 16, 2),
+			Position = Vector3.new(b[2], 8, BACK_Z + 2),
+			Color = Color3.fromRGB(60, 60, 70),
+			Parent = folder,
+		})
+	end
+end
+
 function MapBuilder.Build()
 	for _, name in { "Baseplate", "SpawnLocation" } do
 		local old = workspace:FindFirstChild(name)
@@ -749,6 +811,7 @@ function MapBuilder.Build()
 	buildPitch(map)
 	buildWalls(map)
 	local plots = buildPlots(map)
+	buildLeaderboards(map)
 	return plots
 end
 

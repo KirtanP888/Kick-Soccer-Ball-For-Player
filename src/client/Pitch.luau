@@ -456,6 +456,31 @@ local function wantsStep(m, g, t)
 	return s.kind ~= "pass" or (s.t0 + s.dur - t) < 0.5
 end
 
+-- Test hook for the Lune harness
+Pitch._groups = groups
+
+-- Set by Main: SkinOf(ownerUserId) -> ball skin id, StyleBall(ball, skinId) paints it
+Pitch.SkinOf = nil :: ((number) -> string?)?
+Pitch.StyleBall = nil :: ((BasePart, string?) -> ())?
+
+local function styleFor(holder, ball, owner)
+	if not Pitch.StyleBall or not Pitch.SkinOf then
+		return
+	end
+	-- Look the owner's skin up about once a second; repaint only when it changed
+	local now = os.clock()
+	if holder.styledAt and now - holder.styledAt < 1 then
+		return
+	end
+	holder.styledAt = now
+	local skin = Pitch.SkinOf(owner)
+	if holder.skin ~= skin or holder.styledBall ~= ball then
+		holder.skin = skin
+		holder.styledBall = ball
+		Pitch.StyleBall(ball, skin)
+	end
+end
+
 -- True when the line-up changed since the ring was laid out.
 local function needsLayout(g, list)
 	if g.size ~= #list then
@@ -477,6 +502,7 @@ local function stepCircle(g, list, t, dt, parts, cfs)
 	if not g.ball then
 		g.ball = makeBall()
 	end
+	styleFor(g, g.ball, g.owner)
 	if not g.seg or not members[g.seg.to.model] or (g.seg.by and not members[g.seg.by.model]) then
 		-- (Re)start: the first player pops it up to themselves
 		local m = list[1]
@@ -548,6 +574,7 @@ local function stepSolo(g, list, t, dt, parts, cfs)
 		if not m.ball then
 			m.ball = makeBall()
 		end
+		styleFor(m, m.ball, m.owner)
 		if not m.trick or t - m.trickStart > m.trickLen then
 			m.trick = TRICKS[math.random(1, #TRICKS)]
 			m.trickStart = t
@@ -582,9 +609,6 @@ local function stepGroup(g, list, t, dt, parts, cfs)
 		stepSolo(g, list, t, dt, parts, cfs)
 	end
 end
-
--- Test hook for the Lune harness
-Pitch._groups = groups
 
 function Pitch.Start()
 	local folder = workspace:WaitForChild("Footballers")

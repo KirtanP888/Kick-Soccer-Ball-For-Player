@@ -100,6 +100,48 @@ function Match.AiTeam(opp)
 	return finish(team)
 end
 
+-- Ranked "ghost" opponent: a real club from the roster (for the name, kit and player
+-- names), with ratings nudged so the team plays at targetOvr.
+local ghostClubs = nil
+function Match.GhostTeam(targetOvr: number)
+	if not ghostClubs then
+		ghostClubs = {}
+		local byClub = {}
+		for _, e in Roster.List do
+			byClub[e.club] = byClub[e.club] or {}
+			table.insert(byClub[e.club], e)
+		end
+		for key, list in byClub do
+			local club = Roster.Clubs[key]
+			if #list >= 6 and club and club.name ~= key then
+				table.insert(ghostClubs, { club = club, players = list })
+			end
+		end
+	end
+	local pickClub = ghostClubs[rng:NextInteger(1, #ghostClubs)]
+	local club = pickClub.club
+	local color = club.primary or Color3.fromRGB(200, 200, 200)
+	local team = { name = club.name, color = color, players = {} }
+	local pool = table.clone(pickClub.players)
+	for _ = 1, 11 do
+		if #pool == 0 then
+			break
+		end
+		local e = table.remove(pool, rng:NextInteger(1, #pool))
+		table.insert(team.players, { name = e.name, ovr = e.ovr, number = e.number, kit = color })
+	end
+	finish(team)
+	-- Youth fillers keep the kit too
+	for _, p in team.players do
+		p.kit = color
+	end
+	local diff = targetOvr - team.rating
+	for _, p in team.players do
+		p.ovr = math.clamp(math.floor(p.ovr + diff + 0.5), 20, 99)
+	end
+	return finish(team)
+end
+
 local function weightedPick(players, from, to, exclude)
 	local total = 0
 	for i = from, to do
@@ -143,6 +185,20 @@ local MISS_LINES = {
 local POST_LINES = {
 	"%s hits the POST!",
 	"Off the crossbar from %s!",
+}
+
+-- Colour for the feed between the chances
+local CHAT_LINES = {
+	"Crunching tackle from %s!",
+	"%s whips in a dangerous cross...",
+	"Yellow card for %s. The crowd boos.",
+	"%s nutmegs a defender. Olé!",
+	"%s goes down easy... play on, says the ref.",
+	"Lovely one-two involving %s.",
+	"%s takes the corner short.",
+	"The manager is screaming at %s from the touchline.",
+	"%s rattles off a stepover or six.",
+	"Free kick to %s's side, 30 yards out.",
 }
 
 local function line(list, ...)
@@ -200,6 +256,17 @@ function Match.Simulate(home, away)
 	if not addedHT then
 		table.insert(events, { minute = 45, kind = "ht", text = string.format("Half time: %d - %d", hg, ag) })
 	end
+	-- A few lines of colour commentary between the chances
+	for _ = 1, rng:NextInteger(3, 5) do
+		local side = if rng:NextNumber() < 0.5 then home else away
+		local who = side.players[rng:NextInteger(1, 10)]
+		table.insert(events, {
+			minute = rng:NextInteger(3, 88),
+			kind = "chat",
+			side = if side == home then "home" else "away",
+			text = line(CHAT_LINES, who.name),
+		})
+	end
 	table.sort(events, function(a, b)
 		return a.minute < b.minute
 	end)
@@ -213,7 +280,13 @@ function Match.Pack(team)
 	for i, p in team.players do
 		players[i] = { name = p.name, ovr = p.ovr, number = p.number, kit = p.kit, slot = Match.Slots[i] }
 	end
-	return { name = team.name, color = team.color, rating = team.rating, players = players }
+	return {
+		name = team.name,
+		color = team.color,
+		rating = team.rating,
+		players = players,
+		league = team.league, -- trophy league index, for the badge on the scoreboard
+	}
 end
 
 return Match

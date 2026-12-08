@@ -7,6 +7,9 @@ local Mystery = {}
 
 local active = {} -- [model] = { highlight, revealAt }
 
+-- Set by Main: called once per revealed model (celebration cosmetics)
+Mystery.OnReveal = nil :: ((Model) -> ())?
+
 local function hideTags(model, hidden)
 	for _, d in model:GetDescendants() do
 		if d:IsA("BillboardGui") and d.Name == "Tag" then
@@ -50,6 +53,9 @@ function Mystery.Reveal(model)
 	end
 	active[model] = nil
 	hideTags(model, false)
+	if Mystery.OnReveal then
+		task.spawn(Mystery.OnReveal, model)
+	end
 	local h = a.highlight
 	h.FillColor = Color3.new(1, 1, 1)
 	local tw = TweenService:Create(h, TweenInfo.new(0.45), { FillTransparency = 1, OutlineTransparency = 1 })
