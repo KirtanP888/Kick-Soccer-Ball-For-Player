@@ -1,5 +1,8 @@
--- Client-side mini pitch: each plot's starting XI trains on their mini pitch, cycling
--- through passing drills, a rondo (two in the middle) and freestyle juggling tricks.
+-- Client-side mini pitch: each plot's starting XI stands in one big circle and keeps the
+-- ball in the air between them, like a pro team's warm-up rondo. Volleys, headers,
+-- chest-and-volley, thigh juggles and the odd run of keepy-ups. Nobody leaves their spot:
+-- a small step in to meet the ball and a little sway is all. With fewer than three
+-- players everyone juggles their own ball in place instead.
 -- Everything here moves local copies only.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -11,7 +14,9 @@ local Ui = require(script.Parent:WaitForChild("Ui"))
 local Pitch = {}
 
 local CULL_DISTANCE = 230
-local GK_RANK = 11
+local BALL_R = 0.6
+local MISS_CHANCE = 0.06
+local STEP_IN = 1 -- studs a player may step toward the ball
 
 local members = {} -- [Model] = info
 local groups = {} -- [ownerUserId] = group
@@ -34,21 +39,20 @@ local function capture(model)
 			end
 		end
 	end
-	local owner = model:GetAttribute("Owner") or 0
 	local ground = Vector3.new(home.X, home.Y, home.Z)
 	members[model] = {
 		model = model,
-		owner = owner,
+		owner = model:GetAttribute("Owner") or 0,
 		parts = parts,
 		S = S,
 		home = ground,
+		center = model:GetAttribute("Center"),
 		rank = model:GetAttribute("Rank") or 1,
 		pos = ground,
+		spot = ground,
 		face = Vector3.new(0, 0, 1),
-		phase = math.random() * 10,
 		seed = math.random() * 100,
-		kickAt = nil,
-		touchAt = -10,
+		step = 0,
 	}
 end
 
@@ -95,7 +99,7 @@ local function makeBall()
 	local b = Instance.new("Part")
 	b.Name = "MiniPitchBall"
 	b.Shape = Enum.PartType.Ball
-	b.Size = Vector3.new(1.2, 1.2, 1.2)
+	b.Size = Vector3.new(BALL_R * 2, BALL_R * 2, BALL_R * 2)
 	b.Color = Color3.new(1, 1, 1)
 	b.Material = Enum.Material.SmoothPlastic
 	b.Anchored = true
@@ -110,54 +114,28 @@ local function makeBall()
 	snd.RollOffMode = Enum.RollOffMode.InverseTapered
 	snd.RollOffMinDistance = 8
 	snd.RollOffMaxDistance = 70
+	if Ui.SfxGroup then
+		snd.SoundGroup = Ui.SfxGroup
+	end
 	snd.Parent = b
 	b.Parent = workspace
 	return b
 end
 
-local MODES = { "pass", "juggle", "rondo" }
-local MODE_TIME = { pass = 24, juggle = 22, rondo = 24 }
-local TRICKS = { "keepy", "keepy", "thigh", "head", "around", "rainbow", "neck" }
-local SEPARATION = 6.5 -- studs players try to keep between each other
-
-local function pickTarget(list, from, avoid)
-	-- Prefer teammates 10-24 studs away, with a pull toward passing forward
-	local best, bestScore = nil, -math.huge
-	if not from then
-		for _, m in list do
-			if not m.chaser then
-				return m
-			end
-		end
-		return nil
-	end
-	for _, m in list do
-		if m ~= from and m ~= avoid and not m.chaser then
-			local d = (m.pos - from.pos).Magnitude
-			local score = math.random() * 14 - math.abs(d - 16) * 0.5 + (m.pos.Z - from.pos.Z) * 0.05
-			if score > bestScore then
-				best, bestScore = m, score
-			end
-		end
-	end
-	if not best and avoid then
-		return pickTarget(list, from, nil)
-	end
-	return best
-end
-
-local function ballRest(m)
-	return Vector3.new(m.pos.X, m.home.Y + 0.6, m.pos.Z) + m.face * 1.35 * m.S
-end
-
-local function playKick(ball, volume)
+local function playKick(ball, volume, pitch)
 	local snd = ball:FindFirstChild("Kick")
 	if snd then
 		snd.Volume = volume or 0.35
-		snd.PlaybackSpeed = 0.9 + math.random() * 0.25
+		snd.PlaybackSpeed = (pitch or 1) * (0.9 + math.random() * 0.25)
 		snd:Play()
 	end
 end
+
+------------------------------------------------------------------------
+-- Solo freestyle (fewer than 3 players)
+------------------------------------------------------------------------
+
+local TRICKS = { "keepy", "keepy", "thigh", "head", "around", "rainbow", "neck" }
 
 -- Freestyle trick at time t for one player with their own ball.
 -- Returns the ball position and adds limb movement to pose.
@@ -170,7 +148,6 @@ local function trickFrame(m, t, pose)
 	local k = t - m.trickStart
 	local trick = m.trick
 	if trick == "keepy" then
-		-- Alternating feet, ball popping between knee and waist height
 		local beat = k * 2.4
 		local ph = beat % 1
 		local left = math.floor(beat) % 2 == 0
@@ -242,259 +219,346 @@ local function trickFrame(m, t, pose)
 	end
 end
 
-local function nextMode(g, t)
-	g.modeIndex = ((g.modeIndex or 0) % #MODES) + 1
-	g.mode = MODES[g.modeIndex]
-	g.modeUntil = t + MODE_TIME[g.mode]
-	g.pass = nil
-	g.target = nil
-	g.holdUntil = t + 0.8
+------------------------------------------------------------------------
+-- The circle
+------------------------------------------------------------------------
+
+-- Where the ball meets each body part. Players step in to play the ball, so this is
+-- measured from one step in from their spot, facing the middle.
+local function contactPoint(m, kind)
+	local S = m.S
+	local base = m.spot + m.inward * STEP_IN
+	local ground = Vector3.new(base.X, m.home.Y, base.Z)
+	local f = m.inward
+	if kind == "head" then
+		return ground + f * (0.45 * S + BALL_R) + Vector3.new(0, 5.0 * S, 0)
+	elseif kind == "chest" then
+		return ground + f * (0.5 * S + BALL_R) + Vector3.new(0, 3.5 * S, 0)
+	elseif kind == "thigh" then
+		return ground + f * (1.1 * S) + Vector3.new(0, 2.2 * S, 0)
+	elseif kind == "ground" then
+		return ground + f * (1.3 * S) + Vector3.new(0, BALL_R, 0)
+	end
+	-- foot: a volley at shin height, out in front
+	return ground + f * (1.35 * S) + Vector3.new(0, 0.9 * S, 0)
 end
 
-local function stepGroup(g, list, t, dt, parts, cfs)
+local RECEIVE = { "foot", "foot", "foot", "head", "head", "chest", "chest", "thigh", "thigh" }
+
+-- Lay the players out evenly on a ring around the pitch centre, facing in.
+local function layoutRing(g, list)
+	local center = list[1].center
+	if not center then
+		center = Vector3.zero
+		for _, m in list do
+			center += m.home
+		end
+		center /= #list
+	end
+	local n = #list
+	local radius = if n >= 3 then math.clamp(5 + n * 0.8, 8, 13.5) else 4
+	g.center = center
+	g.radius = radius
+	g.size = n
+	for i, m in list do
+		m.index = i
+		m.ring = g
+		if n == 1 then
+			m.spot = center
+			m.inward = Vector3.new(0, 0, 1)
+		else
+			local a = (i - 1) / n * math.pi * 2
+			-- Rank 1 stands at the front, nearest the kick line
+			m.spot = Vector3.new(center.X + math.sin(a) * radius, m.home.Y, center.Z + math.cos(a) * radius)
+			m.inward = Vector3.new(center.X - m.spot.X, 0, center.Z - m.spot.Z).Unit
+		end
+		m.pos = m.spot
+		m.face = m.inward
+	end
+end
+
+local function pickReceiver(g, list, from)
+	local n = #list
+	local i = from.index
+	local roll = math.random()
+	local offset
+	if roll < 0.55 then
+		offset = if math.random() < 0.5 then 1 else -1
+	elseif roll < 0.75 then
+		offset = if math.random() < 0.5 then 2 else -2
+	else
+		-- Across the circle
+		offset = math.floor(n / 2) + math.random(-1, 1)
+	end
+	local j = ((i - 1 + offset) % n) + 1
+	local to = list[j]
+	if to == from or (to == g.lastFrom and n > 3 and math.random() < 0.8) then
+		to = list[(i % n) + 1]
+	end
+	return to
+end
+
+-- Starts a new segment of ball flight.
+local function segment(g, t, kind, p0, p1, dur, h, extra)
+	local s = extra or {}
+	s.kind, s.p0, s.p1, s.t0, s.dur, s.h = kind, p0, p1, t, dur, h
+	g.seg = s
+	return s
+end
+
+local function act(m, kind, t)
+	m.act = kind
+	m.actAt = t
+end
+
+-- Strike the ball to someone else in the ring.
+local function startPass(g, list, t, from, header)
+	local to = pickReceiver(g, list, from)
+	local contact = RECEIVE[math.random(1, #RECEIVE)]
+	local p0 = g.ballPos
+	local p1 = contactPoint(to, contact)
+	local dist = (p1 - p0).Magnitude
+	segment(g, t, "pass", p0, p1, math.clamp(0.55 + dist / 26, 0.6, 1.6), 2.2 + dist * 0.2, {
+		by = from,
+		to = to,
+		contact = contact,
+		miss = math.random() < MISS_CHANCE,
+	})
+	g.holder = to
+	g.lastFrom = from
+	act(from, if header then "head" else "kick", t)
+	playKick(g.ball, if header then 0.22 else 0.35, if header then 1.25 else 1)
+end
+
+-- A touch to yourself: keepy-up or settle from a chest/thigh/head/ground touch.
+local function startSelf(g, t, m, from, h)
+	local p1 = contactPoint(m, "foot")
+	segment(g, t, "self", from, p1, 0.32 + h * 0.06, h, { to = m })
+end
+
+-- Called when the current segment finishes.
+local function segmentDone(g, list, t)
+	local s = g.seg
+	local m = s.to
+	if s.kind == "pass" then
+		if s.miss then
+			-- Off the body and down: drops in front of them and bounces once
+			local ground = contactPoint(m, "ground") + m.inward * 1.6 * m.S
+			segment(g, t, "drop", g.ballPos, ground, 0.4, 0.3, { to = m })
+			act(m, s.contact, t)
+			return
+		end
+		act(m, s.contact, t)
+		if s.contact == "foot" then
+			playKick(g.ball, 0.3)
+			if math.random() < 0.55 then
+				startPass(g, list, t, m, false)
+			else
+				g.keepies = math.random(1, 3)
+				startSelf(g, t, m, g.ballPos, 1.6 * m.S + math.random() * 0.8)
+			end
+		elseif s.contact == "head" then
+			playKick(g.ball, 0.2, 1.3)
+			if math.random() < 0.45 then
+				startPass(g, list, t, m, true)
+			else
+				g.keepies = math.random(0, 1)
+				startSelf(g, t, m, g.ballPos, 1.2)
+			end
+		else
+			-- Chest or thigh: cushion it down onto the foot, then volley it on
+			playKick(g.ball, 0.15, 0.8)
+			g.keepies = if math.random() < 0.3 then 1 else 0
+			startSelf(g, t, m, g.ballPos, 0.8)
+		end
+	elseif s.kind == "self" then
+		if g.keepies > 0 then
+			g.keepies -= 1
+			act(m, "keepy", t)
+			playKick(g.ball, 0.2, 1.15)
+			startSelf(g, t, m, g.ballPos, 1.5 * m.S + math.random() * 0.9)
+		else
+			startPass(g, list, t, m, false)
+		end
+	elseif s.kind == "drop" then
+		-- One bounce, then they scoop it back up
+		playKick(g.ball, 0.12, 0.6)
+		local scoop = contactPoint(m, "ground")
+		segment(g, t, "bounce", g.ballPos, scoop, 0.5, 1.5, { to = m })
+	elseif s.kind == "bounce" then
+		act(m, "scoop", t)
+		playKick(g.ball, 0.2, 1.1)
+		g.keepies = math.random(0, 1)
+		startSelf(g, t, m, g.ballPos, 1.8 * m.S)
+	end
+end
+
+-- Limb movement for a touch that happened k seconds ago (and anticipation for the next one).
+local function touchPose(m, g, t, pose)
+	local k = if m.actAt then t - m.actAt else 99
+	local kind = m.act
+	if kind == "kick" and k < 0.4 then
+		-- Strike and follow through
+		pose.legR = if k < 0.1 then 0.3 + 9.5 * k else 1.25 * (1 - (k - 0.1) / 0.3)
+		pose.armL = 0.4 * (1 - k / 0.4)
+		pose.lean = -0.08
+	elseif kind == "head" and k < 0.35 then
+		local a = 1 - k / 0.35
+		pose.nod = -0.4 * a
+		pose.bob = 0.12 * a
+		pose.side = 0.3 * a
+	elseif kind == "chest" and k < 0.45 then
+		local a = 1 - k / 0.45
+		pose.lean = -0.3 * a
+		pose.side = 0.55 * a
+	elseif kind == "thigh" and k < 0.4 then
+		pose.legL = 1.35 * (1 - k / 0.4)
+	elseif kind == "keepy" and k < 0.28 then
+		local a = 1 - k / 0.28
+		if math.floor(m.seed) % 2 == 0 then
+			pose.legL = 0.85 * a
+		else
+			pose.legR = 0.85 * a
+		end
+	elseif kind == "scoop" and k < 0.35 then
+		pose.legR = if k < 0.1 then -0.5 + 13 * k else 0.8 * (1 - (k - 0.1) / 0.25)
+		pose.lean = 0.2
+	elseif kind == "foot" and k < 0.3 then
+		pose.legR = 0.6 * (1 - k / 0.3)
+	end
+
+	-- Getting ready for an incoming ball
+	local s = g.seg
+	if s and s.to == m and s.kind == "pass" and not s.miss then
+		local left = s.t0 + s.dur - t
+		if left < 0.25 and left > 0 then
+			local a = 1 - left / 0.25
+			if s.contact == "foot" then
+				pose.legR = -0.7 * a
+			elseif s.contact == "thigh" then
+				pose.legL = 0.9 * a
+			elseif s.contact == "chest" then
+				pose.lean = -0.25 * a
+				pose.side = 0.45 * a
+			elseif s.contact == "head" then
+				pose.bob = -0.1 * a
+			end
+		end
+	end
+end
+
+local function wantsStep(m, g, t)
+	local s = g.seg
+	if not s or s.to ~= m then
+		return false
+	end
+	-- Step in for the last half second of an incoming pass, and while they play it
+	return s.kind ~= "pass" or (s.t0 + s.dur - t) < 0.5
+end
+
+-- True when the line-up changed since the ring was laid out.
+local function needsLayout(g, list)
+	if g.size ~= #list then
+		return true
+	end
+	for i, m in list do
+		if m.ring ~= g or m.index ~= i then
+			return true
+		end
+	end
+	return false
+end
+
+local function stepCircle(g, list, t, dt, parts, cfs)
+	if needsLayout(g, list) then
+		layoutRing(g, list)
+		g.seg = nil
+	end
 	if not g.ball then
 		g.ball = makeBall()
-		g.ballPos = ballRest(list[1])
 	end
-	if not g.mode or t > g.modeUntil then
-		nextMode(g, t)
-	end
-	local mode = if #list < 3 and g.mode == "rondo" then "pass" else g.mode
-	if #list == 1 then
-		mode = "juggle"
-	end
-
-	-- Shape of the drill: where everyone wants to stand
-	local center = Vector3.zero
-	for _, m in list do
-		center += m.home
-	end
-	center /= #list
-	center += Vector3.new(0, 0, 3)
-	local chasers = {}
-	if mode == "rondo" then
-		-- Two in the middle (the lowest-ranked outfielders), the rest in a ring
-		local outer = {}
-		for _, m in list do
-			m.chaser = false
-		end
-		local picked = 0
-		for i = #list, 1, -1 do
-			local m = list[i]
-			if m.rank ~= GK_RANK and picked < 2 and #list >= 5 then
-				m.chaser = true
-				picked += 1
-				table.insert(chasers, m)
-			end
-		end
-		for _, m in list do
-			if not m.chaser then
-				table.insert(outer, m)
-			end
-		end
-		local radius = math.clamp(#outer * 1.7, 8, 13)
-		for i, m in outer do
-			local a = i / #outer * math.pi * 2 + t * 0.03
-			m.spot = center + Vector3.new(math.cos(a) * radius, 0, math.sin(a) * radius)
-		end
-	else
-		for _, m in list do
-			m.chaser = false
-			m.spot = m.home
-		end
+	if not g.seg or not members[g.seg.to.model] or (g.seg.by and not members[g.seg.by.model]) then
+		-- (Re)start: the first player pops it up to themselves
+		local m = list[1]
+		g.holder = m
+		g.keepies = 1
+		g.ballPos = contactPoint(m, "foot")
+		startSelf(g, t, m, g.ballPos, 1.6 * m.S)
 	end
 
-	-- Shared ball (passing and rondo)
-	local sharedVisible = mode ~= "juggle"
-	if sharedVisible then
-		if not g.holder or not members[g.holder.model] or g.holder.owner ~= g.owner or g.holder.chaser then
-			g.holder = pickTarget(list, nil) or list[1]
-			g.pass = nil
-			g.holdUntil = t + 0.6
-		end
-		local holder = g.holder
-		local pass = g.pass
-		if pass then
-			local a = math.clamp((t - pass.t0) / pass.dur, 0, 1)
-			local hop = 4 * pass.h * a * (1 - a)
-			-- Lofted balls take a little bounce before they're controlled
-			if a >= 1 and pass.h > 1 and not pass.bounced then
-				pass.bounced = true
-				pass.p0, pass.p1 = pass.p1, pass.p1 + (pass.p1 - pass.p0).Unit * 1.5
-				pass.t0, pass.dur, pass.h = t, 0.3, 1.1
-				a, hop = 0, 0
-			end
-			g.ballPos = pass.p0:Lerp(pass.p1, a) + Vector3.new(0, hop, 0)
-			g.spin += dt * 18
-			if a >= 1 then
-				g.holder = pass.to
-				g.holder.touchAt = t
-				g.pass = nil
-				g.holdUntil = t + (if mode == "rondo" then 0.15 + math.random() * 0.25 else 0.5 + math.random() * 1.0)
-			end
-		else
-			g.ballPos = ballRest(holder)
-			g.spin += dt * 4
-			if t > g.holdUntil and not holder.kickAt then
-				holder.kickAt = t
-				g.target = pickTarget(list, holder, g.lastFrom)
-			end
-			local windUp = if mode == "rondo" then 0.14 else 0.24
-			if holder.kickAt and t - holder.kickAt > windUp and g.target then
-				local to = g.target
-				g.target = nil
-				g.lastFrom = holder
-				local p0 = g.ballPos
-				local p1 = Vector3.new(to.pos.X, to.home.Y + 0.6, to.pos.Z) + to.face * 1.1 * to.S
-				local dist = (p1 - p0).Magnitude
-				local lofted = mode == "pass" and math.random() < 0.25
-				g.pass = {
-					to = to,
-					p0 = p0,
-					p1 = p1,
-					t0 = t,
-					dur = math.clamp(dist / (if lofted then 22 elseif mode == "rondo" then 38 else 30), 0.25, 1.8),
-					h = if lofted then dist * 0.22 else 0.2,
-				}
-				playKick(g.ball)
-			end
-		end
-		g.ball.LocalTransparencyModifier = 0
-		table.insert(parts, g.ball)
-		table.insert(cfs, CFrame.new(g.ballPos) * CFrame.Angles(g.spin, g.spin * 0.3, 0))
-	else
-		g.ball.LocalTransparencyModifier = 1
+	-- Ball
+	local s = g.seg
+	local a = math.clamp((t - s.t0) / s.dur, 0, 1)
+	g.ballPos = s.p0:Lerp(s.p1, a) + Vector3.new(0, 4 * s.h * a * (1 - a), 0)
+	g.spin += dt * (if s.kind == "pass" then 14 else 6)
+	if a >= 1 then
+		segmentDone(g, list, t)
 	end
+	g.ball.LocalTransparencyModifier = 0
+	table.insert(parts, g.ball)
+	table.insert(cfs, CFrame.new(g.ballPos) * CFrame.Angles(g.spin, g.spin * 0.3, 0))
 
-	-- Players
-	local receiver = g.pass and g.pass.to
+	-- Players: rooted to their spot, a small step in toward the ball, a little sway
 	for _, m in list do
 		local S = m.S
-		local desired
-		if mode == "juggle" then
-			desired = m.spot
-		elseif m == receiver then
-			desired = Vector3.new(g.pass.p1.X, m.home.Y, g.pass.p1.Z) - m.face * 1.1 * S
-		elseif m == g.holder and not g.pass then
-			desired = m.pos
-		elseif m.chaser then
-			-- Pressing in the middle of the rondo
-			-- Press from the inside, a few studs off the ball, the pair spread apart
-			local ball = Vector3.new(g.ballPos.X, m.home.Y, g.ballPos.Z)
-			local inward = Vector3.new(center.X - ball.X, 0, center.Z - ball.Z)
-			inward = if inward.Magnitude > 0.1 then inward.Unit else Vector3.new(0, 0, 1)
-			local side = inward:Cross(Vector3.yAxis) * (if m == chasers[1] then 3 else -3)
-			desired = ball + inward * 4.5 + side
-		else
-			local wander = if m.rank == GK_RANK or mode == "rondo" then 0.8 else 2.2
-			desired = m.spot
-				+ Vector3.new(math.sin(t * 0.37 + m.seed) * wander, 0, math.cos(t * 0.29 + m.seed * 1.7) * wander)
-			if mode == "pass" then
-				local toBall = Vector3.new(g.ballPos.X - m.spot.X, 0, g.ballPos.Z - m.spot.Z)
-				desired += toBall * (if m.rank == GK_RANK then 0.02 else 0.05)
-			end
-		end
-		-- Keep some space: push away from teammates who are too close
-		local push = Vector3.zero
-		for _, o in list do
-			if o ~= m then
-				local d = Vector3.new(m.pos.X - o.pos.X, 0, m.pos.Z - o.pos.Z)
-				local mag = d.Magnitude
-				local gap = SEPARATION * math.max(1, (S + o.S) * 0.5)
-				if mag < gap and mag > 0.01 then
-					push += d.Unit * (gap - mag)
-				end
-			end
-		end
-		desired += push * (if m == receiver then 0.7 else 1.0)
-		local delta = Vector3.new(desired.X - m.pos.X, 0, desired.Z - m.pos.Z)
-		local maxSpeed = (if m == receiver or m.chaser then 12 else 7) * S
-		local speed = 0
-		if delta.Magnitude > 0.2 then
-			speed = math.min(maxSpeed, delta.Magnitude * 3)
-			m.pos += delta.Unit * math.min(delta.Magnitude, speed * dt)
-		end
+		local target = if wantsStep(m, g, t) then STEP_IN else 0
+		m.step += (target - m.step) * math.clamp(dt * 6, 0, 1)
+		local sway = math.sin(t * 0.9 + m.seed) * 0.2
+		m.pos = m.spot + m.inward * (m.step + sway)
 
-		-- Facing: the ball, the pass target, or (juggling) slowly turning on the spot
-		local look
-		if mode == "juggle" then
-			look = Vector3.new(math.sin(t * 0.25 + m.seed), 0, math.cos(t * 0.25 + m.seed) + 1.2)
-		else
-			look = Vector3.new(g.ballPos.X - m.pos.X, 0, g.ballPos.Z - m.pos.Z)
-			if m == g.holder and not g.pass and g.target then
-				look = Vector3.new(g.target.pos.X - m.pos.X, 0, g.target.pos.Z - m.pos.Z)
-			end
+		-- Face the ball, never turning fully away from the middle
+		local look = Vector3.new(g.ballPos.X - m.pos.X, 0, g.ballPos.Z - m.pos.Z)
+		local want = m.inward
+		if look.Magnitude > 1.5 then
+			want = (look.Unit + m.inward * 0.6).Unit
 		end
-		if look.Magnitude > 0.3 then
-			local want = look.Unit
-			m.face = m.face:Lerp(want, math.clamp(dt * 8, 0, 1))
-			m.face = if m.face.Magnitude < 0.01 then want else m.face.Unit
-		end
+		m.face = m.face:Lerp(want, math.clamp(dt * 6, 0, 1))
+		m.face = if m.face.Magnitude < 0.01 then want else m.face.Unit
 
-		-- Pose
-		local run = math.clamp(speed / (7 * S), 0, 1.4)
-		m.phase += dt * (4 + speed * 0.9 / S)
-		local swing = math.sin(m.phase) * 0.85 * run
 		local pose = {
-			leg = swing,
-			arm = swing * 0.8,
-			bob = math.abs(math.cos(m.phase)) * 0.18 * run + math.sin(t * 2 + m.seed) * 0.03,
-			lean = 0.12 * math.min(run, 1),
+			bob = math.sin(t * 2 + m.seed) * 0.03,
+			arm = math.sin(t * 1.3 + m.seed) * 0.05,
+			side = 0.12,
 		}
-		if m.rank == GK_RANK and run < 0.3 and mode == "pass" then
-			pose.side = 0.35
-			pose.bob = -0.15
-			pose.lean = 0.15
+		touchPose(m, g, t, pose)
+		local root = Vector3.new(m.pos.X, m.home.Y + Rig.RootHeight({ S = S }), m.pos.Z)
+		local frames = Rig.Frames(CFrame.lookAt(root, root + m.face), S, pose)
+		for _, p in m.parts do
+			table.insert(parts, p.part)
+			table.insert(cfs, frames[p.frame] * p.offset)
 		end
+	end
+end
 
-		-- Personal ball for freestyle
-		if mode == "juggle" then
-			if not m.ball then
-				m.ball = makeBall()
-				m.ball.Size = Vector3.new(1, 1, 1)
-			end
-			if not m.trick or t - m.trickStart > m.trickLen then
-				m.trick = TRICKS[math.random(1, #TRICKS)]
-				m.trickStart = t
-				m.trickLen = 2.5 + math.random() * 2.5
-			end
-			if run < 0.4 then
-				pose.leg = 0
-				pose.arm = 0
-			end
-			local bp = trickFrame(m, t, pose)
-			m.ballSpin = (m.ballSpin or 0) + dt * 10
-			m.ball.LocalTransparencyModifier = 0
-			table.insert(parts, m.ball)
-			table.insert(cfs, CFrame.new(bp) * CFrame.Angles(m.ballSpin, 0, m.ballSpin * 0.5))
-		elseif m.ball then
-			m.ball.LocalTransparencyModifier = 1
+local function stepSolo(g, list, t, dt, parts, cfs)
+	if needsLayout(g, list) then
+		layoutRing(g, list)
+	end
+	if g.ball then
+		g.ball.LocalTransparencyModifier = 1
+	end
+	for _, m in list do
+		local S = m.S
+		m.pos = m.spot
+		-- Slowly turn on the spot while juggling
+		local want = (m.inward + Vector3.new(math.sin(t * 0.25 + m.seed), 0, math.cos(t * 0.31 + m.seed)) * 0.6)
+		if want.Magnitude > 0.1 then
+			m.face = m.face:Lerp(want.Unit, math.clamp(dt * 2, 0, 1)).Unit
 		end
-
-		if m.kickAt then
-			local k = t - m.kickAt
-			if k < 0.24 then
-				pose.legR = -1.0 * (k / 0.24)
-				pose.armL = 0.6 * (k / 0.24)
-				pose.leg = 0
-			elseif k < 0.46 then
-				local a = (k - 0.24) / 0.22
-				pose.legR = -1.0 + 2.3 * a
-				pose.armL = 0.6 - 0.9 * a
-				pose.lean = -0.08
-				pose.leg = 0
-			elseif k < 0.7 then
-				local a = (k - 0.46) / 0.24
-				pose.legR = 1.3 * (1 - a)
-				pose.leg = 0
-			else
-				m.kickAt = nil
-			end
-		elseif t - m.touchAt < 0.3 then
-			-- First touch: cushion the ball
-			pose.legL = 0.5 * (1 - (t - m.touchAt) / 0.3)
-			pose.leg = 0
+		if not m.ball then
+			m.ball = makeBall()
 		end
+		if not m.trick or t - m.trickStart > m.trickLen then
+			m.trick = TRICKS[math.random(1, #TRICKS)]
+			m.trickStart = t
+			m.trickLen = 2.5 + math.random() * 2.5
+		end
+		local pose = { bob = math.sin(t * 2 + m.seed) * 0.03 }
+		local bp = trickFrame(m, t, pose)
+		m.ballSpin = (m.ballSpin or 0) + dt * 10
+		m.ball.LocalTransparencyModifier = 0
+		table.insert(parts, m.ball)
+		table.insert(cfs, CFrame.new(bp) * CFrame.Angles(m.ballSpin, 0, m.ballSpin * 0.5))
 
 		local root = Vector3.new(m.pos.X, m.home.Y + Rig.RootHeight({ S = S }), m.pos.Z)
 		local frames = Rig.Frames(CFrame.lookAt(root, root + m.face), S, pose)
@@ -504,6 +568,23 @@ local function stepGroup(g, list, t, dt, parts, cfs)
 		end
 	end
 end
+
+local function stepGroup(g, list, t, dt, parts, cfs)
+	if #list >= 3 then
+		for _, m in list do
+			if m.ball then
+				m.ball:Destroy()
+				m.ball = nil
+			end
+		end
+		stepCircle(g, list, t, dt, parts, cfs)
+	else
+		stepSolo(g, list, t, dt, parts, cfs)
+	end
+end
+
+-- Test hook for the Lune harness
+Pitch._groups = groups
 
 function Pitch.Start()
 	local folder = workspace:WaitForChild("Footballers")
@@ -540,7 +621,7 @@ function Pitch.Start()
 		for owner, list in byOwner do
 			local g = groups[owner]
 			if not g then
-				g = { owner = owner, spin = 0, holdUntil = 0 }
+				g = { owner = owner, spin = 0 }
 				groups[owner] = g
 			end
 			table.sort(list, function(a, b)

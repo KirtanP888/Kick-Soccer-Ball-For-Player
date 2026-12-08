@@ -326,6 +326,7 @@ local function layoutSquad(st)
 		rig.model:SetAttribute("OnPitch", false)
 		poseOnPad(rig, spot, parts, cfs)
 		rig.model:SetAttribute("Rank", rank)
+		rig.model:SetAttribute("Center", st.plot.model:GetAttribute("PitchCenter"))
 		rig.model:SetAttribute("Home", Vector3.new(spot.Position.X, spot.Position.Y + spot.Size.X / 2, spot.Position.Z))
 		rig.pendingFlag = if onPitch then "OnPitch" else "OnPad"
 	end
