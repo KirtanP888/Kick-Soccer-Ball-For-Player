@@ -1,4 +1,4 @@
--- Server: plots, kicking, catching, runners, income, upgrades, selling, saving.
+-- Server: plots, kicking, catching, runners, income, upgrades, selling, rebirth, matches, saving.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -9,18 +9,19 @@ local Config = require(Shared.Config)
 local Roster = require(Shared.Roster)
 local Rig = require(Shared.Rig)
 local MapBuilder = require(script.Parent.MapBuilder)
+local Match = require(script.Parent.Match)
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 
 local plots = MapBuilder.Build()
 
-local runnersFolder = Instance.new("Folder")
-runnersFolder.Name = "Footballers"
-runnersFolder.Parent = workspace
+local footballersFolder = Instance.new("Folder")
+footballersFolder.Name = "Footballers"
+footballersFolder.Parent = workspace
 
 local store = nil
 pcall(function()
-	store = DataStoreService:GetDataStore("KickForPlayers_v1")
+	store = DataStoreService:GetDataStore("KickForPlayers_v2")
 end)
 
 local rng = Random.new()
@@ -30,7 +31,8 @@ local runners = {} -- active running footballers
 local PAD_TOP_Y = 1.6
 
 ------------------------------------------------------------------------
--- Data
+-- Data. Saved by player name so adding players never breaks old saves.
+-- Runtime squad: data.squad["pad"] = { id = number, golden = bool }
 ------------------------------------------------------------------------
 
 local function defaultData()
@@ -39,30 +41,81 @@ local function defaultData()
 		power = 0,
 		luck = 0,
 		slots = 0,
-		squad = {}, -- ["padIndex"] = { id = number, golden = bool }
-		discovered = {}, -- ["id"] = true
+		rebirths = 0,
+		trophies = 0,
 		kicks = 0,
+		squad = {},
+		discovered = {}, -- [id] = true at runtime
 	}
+end
+
+local function fromSave(saved)
+	local data = defaultData()
+	if type(saved) ~= "table" then
+		return data
+	end
+	for _, k in { "money", "power", "luck", "slots", "rebirths", "trophies", "kicks" } do
+		if type(saved[k]) == "number" then
+			data[k] = saved[k]
+		end
+	end
+	for pad, s in saved.squad or {} do
+		local e = Roster.ByName[s.n]
+		if e then
+			data.squad[pad] = { id = e.id, golden = s.g == true }
+		end
+	end
+	for name in saved.discovered or {} do
+		local e = Roster.ByName[name]
+		if e then
+			data.discovered[e.id] = true
+		end
+	end
+	return data
+end
+
+local function toSave(data)
+	local out = {}
+	for k, v in data do
+		if type(v) == "number" then
+			out[k] = v
+		end
+	end
+	out.squad = {}
+	for pad, s in data.squad do
+		out.squad[pad] = { n = Roster.ById[s.id].name, g = s.golden }
+	end
+	out.discovered = {}
+	for id in data.discovered do
+		out.discovered[Roster.ById[id].name] = true
+	end
+	return out
 end
 
 local function loadData(player)
 	if not store then
 		return defaultData(), false
 	end
-	local ok, result = pcall(function()
-		return store:GetAsync("u_" .. player.UserId)
+	-- GetAsync can hang (e.g. in Studio without API access), so give up after a few seconds
+	local done, ok, result = false, false, "timed out"
+	task.spawn(function()
+		local o, r = pcall(function()
+			return store:GetAsync("u_" .. player.UserId)
+		end)
+		if not done then
+			done, ok, result = true, o, r
+		end
 	end)
+	local t0 = os.clock()
+	while not done and os.clock() - t0 < 6 do
+		task.wait(0.1)
+	end
+	done = true
 	if not ok then
 		warn("[KickForPlayers] Could not load data (saving disabled this session):", result)
 		return defaultData(), false
 	end
-	local data = defaultData()
-	if type(result) == "table" then
-		for k, v in result do
-			data[k] = v
-		end
-	end
-	return data, true
+	return fromSave(result), true
 end
 
 local function saveData(player)
@@ -71,7 +124,7 @@ local function saveData(player)
 		return
 	end
 	local ok, err = pcall(function()
-		store:SetAsync("u_" .. player.UserId, st.data)
+		store:SetAsync("u_" .. player.UserId, toSave(st.data))
 	end)
 	if not ok then
 		warn("[KickForPlayers] Save failed:", err)
@@ -82,42 +135,62 @@ end
 -- Helpers
 ------------------------------------------------------------------------
 
+local function squadList(st)
+	local list = {}
+	for _, s in st.data.squad do
+		table.insert(list, s)
+	end
+	return list
+end
+
 local function recomputeIncome(st)
 	local total = 0
 	for _, s in st.data.squad do
 		total += Roster.Income(s.id, s.golden)
 	end
+	total *= Config.IncomeMultiplier(st.data.rebirths)
 	st.income = total
 	st.player:SetAttribute("Income", total)
+	st.player:SetAttribute("TeamOvr", Match.Rating(squadList(st)))
+end
+
+local function updateStats(st)
+	local ls = st.player:FindFirstChild("leaderstats")
+	if ls then
+		ls.Cash.Value = Config.FormatMoney(st.data.money)
+		ls.Trophies.Value = st.data.trophies
+		ls.Rebirths.Value = st.data.rebirths
+	end
 end
 
 local function setMoney(st, value)
 	st.data.money = value
 	st.player:SetAttribute("Money", value)
-	local ls = st.player:FindFirstChild("leaderstats")
-	if ls then
-		ls.Cash.Value = Config.FormatMoney(value)
-	end
+	updateStats(st)
 end
 
 local function snapshot(st)
 	local d = st.data
 	local discovered = {}
-	for k in d.discovered do
-		table.insert(discovered, tonumber(k))
+	for id in d.discovered do
+		table.insert(discovered, id)
 	end
-	local count = 0
-	for _ in d.squad do
-		count += 1
+	local squad = {}
+	for pad, s in d.squad do
+		table.insert(squad, { pad = tonumber(pad), id = s.id, golden = s.golden })
 	end
 	return {
 		power = d.power,
 		luck = d.luck,
 		slots = d.slots,
+		rebirths = d.rebirths,
+		trophies = d.trophies,
 		discovered = discovered,
-		squadCount = count,
+		squad = squad,
+		squadCount = #squad,
 		slotCount = Config.SlotCount(d.slots),
 		plot = st.plot and st.plot.index,
+		teamOvr = Match.Rating(squadList(st)),
 	}
 end
 
@@ -132,6 +205,12 @@ end
 local function padRoot(rig, pad: BasePart)
 	local pos = Vector3.new(pad.Position.X, PAD_TOP_Y + Rig.RootHeight(rig), pad.Position.Z)
 	return CFrame.lookAt(pos, pos + Vector3.new(0, 0, 1))
+end
+
+local function poseOnPad(rig, pad, parts, cfs)
+	Rig.Pose(rig, padRoot(rig, pad), nil, parts, cfs)
+	table.insert(parts, rig.ball)
+	table.insert(cfs, CFrame.new(pad.Position.X + 0.6 * rig.S, PAD_TOP_Y + 0.9, pad.Position.Z + 1.5 * rig.S))
 end
 
 local function refreshPads(st)
@@ -169,7 +248,11 @@ local function attachSellPrompt(st, padIndex, rig)
 	local value = Roster.Income(s.id, s.golden) * Config.SellMultiplier
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.ActionText = "Sell for " .. Config.FormatMoney(value)
-	prompt.ObjectText = (if s.golden then "Golden " else "") .. rig.entry.name
+	prompt.ObjectText = (if s.golden then "Golden " else "")
+		.. rig.entry.name
+		.. " ("
+		.. Roster.Ovr(s.id, s.golden)
+		.. ")"
 	prompt.HoldDuration = 0.6
 	prompt.MaxActivationDistance = 9
 	prompt.RequiresLineOfSight = false
@@ -185,23 +268,24 @@ end
 local function placeOnPad(st, padIndex, rig)
 	local pad = st.plot.pads[padIndex]
 	rig.model:SetAttribute("Owner", st.player.UserId)
+	local parts, cfs = {}, {}
+	poseOnPad(rig, pad, parts, cfs)
+	workspace:BulkMoveTo(parts, cfs, Enum.BulkMoveMode.FireCFrameChanged)
 	rig.model:SetAttribute("OnPad", true)
-	Rig.PoseNow(rig, padRoot(rig, pad))
 	st.rigs[padIndex] = rig
 	attachSellPrompt(st, padIndex, rig)
 end
 
-function sellFootballer(st, padIndex)
+function sellFootballer(st, padIndex, quiet)
 	local key = tostring(padIndex)
 	local s = st.data.squad[key]
 	if not s then
-		return
+		return 0
 	end
 	local value = Roster.Income(s.id, s.golden) * Config.SellMultiplier
 	st.data.squad[key] = nil
 	local rig = st.rigs[padIndex]
 	if rig then
-		-- If it is still running home, stop it.
 		for i = #runners, 1, -1 do
 			if runners[i].rig == rig then
 				table.remove(runners, i)
@@ -212,12 +296,15 @@ function sellFootballer(st, padIndex)
 	end
 	setMoney(st, st.data.money + value)
 	recomputeIncome(st)
-	pushData(st)
-	notify(
-		st.player,
-		"Sold " .. Roster.ById[s.id].name .. " for " .. Config.FormatMoney(value),
-		Color3.fromRGB(120, 255, 120)
-	)
+	if not quiet then
+		pushData(st)
+		notify(
+			st.player,
+			"Sold " .. Roster.ById[s.id].name .. " for " .. Config.FormatMoney(value),
+			Color3.fromRGB(120, 255, 120)
+		)
+	end
+	return value
 end
 
 local function freePad(st)
@@ -256,6 +343,18 @@ local function teleportToPlot(st, character)
 	end
 end
 
+local function spawnSquad(st)
+	for key, s in st.data.squad do
+		local idx = tonumber(key)
+		if idx and Roster.ById[s.id] and st.plot.pads[idx] then
+			local rig = Rig.Build(s.id, s.golden, footballersFolder)
+			placeOnPad(st, idx, rig)
+		else
+			st.data.squad[key] = nil
+		end
+	end
+end
+
 local function onPlayerAdded(player)
 	local plot = nil
 	for _, p in plots do
@@ -270,6 +369,12 @@ local function onPlayerAdded(player)
 	local cash = Instance.new("StringValue")
 	cash.Name = "Cash"
 	cash.Parent = ls
+	local trophies = Instance.new("IntValue")
+	trophies.Name = "Trophies"
+	trophies.Parent = ls
+	local rebirths = Instance.new("IntValue")
+	rebirths.Name = "Rebirths"
+	rebirths.Parent = ls
 	ls.Parent = player
 
 	local data, canSave = loadData(player)
@@ -285,6 +390,8 @@ local function onPlayerAdded(player)
 		income = 0,
 		kicking = false,
 		lastKick = 0,
+		lastMatch = -math.huge,
+		inMatch = false,
 	}
 	states[player] = st
 
@@ -293,15 +400,7 @@ local function onPlayerAdded(player)
 		plot.signText.Text = player.DisplayName .. "'s Squad"
 		player:SetAttribute("Plot", plot.index)
 		refreshPads(st)
-		for key, s in data.squad do
-			local idx = tonumber(key)
-			if idx and Roster.ById[s.id] and plot.pads[idx] then
-				local rig = Rig.Build(s.id, s.golden, runnersFolder)
-				placeOnPad(st, idx, rig)
-			else
-				data.squad[key] = nil
-			end
-		end
+		spawnSquad(st)
 	else
 		notify(player, "Server is full of plots, sorry!", Color3.fromRGB(255, 80, 80))
 	end
@@ -318,15 +417,11 @@ local function onPlayerAdded(player)
 	end
 end
 
-local function onPlayerRemoving(player)
-	local st = states[player]
-	if not st then
-		return
-	end
-	saveData(player)
+local function clearSquadModels(st)
 	for _, rig in st.rigs do
 		rig.model:Destroy()
 	end
+	st.rigs = {}
 	for i = #runners, 1, -1 do
 		if runners[i].st == st then
 			if runners[i].rig.model.Parent then
@@ -335,6 +430,18 @@ local function onPlayerRemoving(player)
 			table.remove(runners, i)
 		end
 	end
+end
+
+local pendingChallenges = {} -- [targetPlayer] = { from = Player, expires = number }
+
+local function onPlayerRemoving(player)
+	pendingChallenges[player] = nil
+	local st = states[player]
+	if not st then
+		return
+	end
+	saveData(player)
+	clearSquadModels(st)
 	if st.plot then
 		resetPlot(st.plot)
 	end
@@ -401,6 +508,10 @@ local function groundY(z)
 	return if z < -11 then 0.6 else 0
 end
 
+local CELEBRATIONS = { "siuu", "kneeslide", "backflip", "airplane", "juggle", "skypoint" }
+local SIGNATURE =
+	{ Pendaldo = "siuu", Pessi = "skypoint", Mbappy = "airplane", Ronaldinhoo = "juggle", Pelay = "backflip" }
+
 local function onLand(st, landPos: Vector3, zone: number, distance: number)
 	st.kicking = false
 	if not st.player.Parent or not st.plot then
@@ -411,9 +522,8 @@ local function onLand(st, landPos: Vector3, zone: number, distance: number)
 	local golden = rng:NextNumber() < Config.GoldenChance * (1 + 0.1 * st.data.luck)
 	local income = Roster.Income(entry.id, golden)
 
-	local key = tostring(entry.id)
-	local isNew = not st.data.discovered[key]
-	st.data.discovered[key] = true
+	local isNew = not st.data.discovered[entry.id]
+	st.data.discovered[entry.id] = true
 	st.data.kicks += 1
 
 	local pad = freePad(st)
@@ -432,13 +542,10 @@ local function onLand(st, landPos: Vector3, zone: number, distance: number)
 		end
 	end
 
-	local rig = Rig.Build(entry.id, golden, runnersFolder)
+	local rig = Rig.Build(entry.id, golden, footballersFolder)
 	rig.model:SetAttribute("Owner", st.player.UserId)
-	local startRoot = CFrame.lookAt(
-		Vector3.new(landPos.X, Rig.RootHeight(rig), landPos.Z),
-		Vector3.new(st.plot.x, Rig.RootHeight(rig), -4)
-	)
-	Rig.PoseNow(rig, startRoot, 0, 0, 1, 0)
+	local h = Rig.RootHeight(rig)
+	Rig.PoseNow(rig, CFrame.lookAt(Vector3.new(landPos.X, h, landPos.Z), Vector3.new(st.plot.x, h, -4)), { raise = 1 })
 
 	local waypoints = { Vector3.new(st.plot.x + rng:NextNumber(-6, 6), 0, 6) }
 	if pad then
@@ -452,19 +559,35 @@ local function onLand(st, landPos: Vector3, zone: number, distance: number)
 		table.insert(waypoints, Vector3.new(st.plot.x, 0, -4))
 	end
 
+	local celeb = SIGNATURE[entry.name] or CELEBRATIONS[rng:NextInteger(1, #CELEBRATIONS)]
+	local home = waypoints[1]
 	table.insert(runners, {
 		st = st,
 		rig = rig,
 		pos = Vector3.new(landPos.X, 0, landPos.Z),
+		face = Vector3.new(home.X - landPos.X, 0, home.Z - landPos.Z).Unit,
 		waypoints = waypoints,
 		pad = pad,
-		celebrate = 1.0,
+		celeb = celeb,
+		celebTime = 0,
+		celebDur = if entry.rarity >= 5 then 2.2 else 1.6,
 		phase = 0,
 		speed = Config.RunnerSpeed + entry.rarity * 4,
 	})
 
+	result.model = rig.model
+	result.celebration = celeb
 	Remotes.Caught:FireClient(st.player, result)
 	pushData(st)
+
+	if entry.rarity >= Config.RarityIndex.Mythic then
+		local r = Config.Rarities[entry.rarity]
+		for _, p in Players:GetPlayers() do
+			if p ~= st.player then
+				notify(p, string.format("%s just caught %s %s!", st.player.DisplayName, r.name, entry.name), r.color)
+			end
+		end
+	end
 end
 
 Remotes.KickRequest.OnServerEvent:Connect(function(player, power)
@@ -504,6 +627,73 @@ end)
 -- Runner animation (server-side, anchored parts moved in bulk)
 ------------------------------------------------------------------------
 
+local function easeOut(t)
+	return 1 - (1 - t) ^ 3
+end
+
+-- Returns root CFrame, pose table and ball CFrame for a celebration at time t (0..1).
+local function celebrationFrame(r, t)
+	local rig = r.rig
+	local S = rig.S
+	local h = Rig.RootHeight(rig)
+	local base = Vector3.new(r.pos.X, h, r.pos.Z)
+	local face = r.face
+	local look = CFrame.lookAt(base, base + face)
+	local ballRest = CFrame.new(r.pos + face * 1.3 * S + Vector3.new(0, 0.9, 0))
+	local c = r.celeb
+
+	if c == "siuu" then
+		-- Jump, spin 180, land arms out: SIUUU
+		local jt = math.clamp((t - 0.15) / 0.5, 0, 1)
+		local hop = math.sin(jt * math.pi) * 3.2
+		local yaw = easeOut(jt) * math.pi
+		local landed = t > 0.65
+		return look * CFrame.Angles(0, yaw, 0),
+			{
+				bob = hop - (if landed then 0.25 else 0),
+				side = if landed then 0.55 else 0.2,
+				raise = if jt > 0 and not landed then 0.6 else 0,
+				legL = if landed then -0.35 else 0.3,
+				legR = if landed then 0.35 else 0.3,
+			},
+			ballRest
+	elseif c == "kneeslide" then
+		local slide = easeOut(math.clamp(t / 0.6, 0, 1)) * 10
+		local kneel = math.clamp(t / 0.2, 0, 1)
+		local root = CFrame.lookAt(base + face * slide, base + face * (slide + 1))
+		return root,
+			{ bob = -0.9 * kneel, lean = -0.45 * kneel, raise = 0.9, legL = -1.4 * kneel, legR = -1.4 * kneel },
+			ballRest
+	elseif c == "backflip" then
+		local ft = math.clamp((t - 0.1) / 0.6, 0, 1)
+		local hop = math.sin(ft * math.pi) * 4.5
+		local spin = easeOut(ft) * math.pi * 2
+		local tuck = math.sin(ft * math.pi)
+		local root = look * CFrame.new(0, hop * S, 0) * CFrame.Angles(spin, 0, 0)
+		return root, { raise = if ft >= 1 then 1 else 0.4 * tuck, legL = 1.3 * tuck, legR = 1.3 * tuck }, ballRest
+	elseif c == "airplane" then
+		local a = t * math.pi * 1.8
+		local radius = 5
+		local center = base - Vector3.new(radius, 0, 0)
+		local pos = center + Vector3.new(math.cos(a) * radius, 0, math.sin(a) * radius)
+		local tangent = Vector3.new(-math.sin(a), 0, math.cos(a))
+		local swing = math.sin(t * 30)
+		return CFrame.lookAt(pos, pos + tangent) * CFrame.Angles(0, 0, -0.35),
+			{ side = 1, leg = swing * 0.8, bob = math.abs(math.cos(t * 30)) * 0.2 },
+			ballRest
+	elseif c == "juggle" then
+		local bounce = (t * 5) % 1
+		local kickLeg = math.floor(t * 5) % 2 == 0
+		local ballY = 1 + math.sin(bounce * math.pi) * 4
+		local kick = if bounce < 0.2 then (0.2 - bounce) * 4 else 0
+		local ball = CFrame.new(base + face * 1.1 * S + Vector3.new(0, ballY - h, 0))
+		return look, { legR = if kickLeg then kick else 0, legL = if kickLeg then 0 else kick, side = 0.35 }, ball
+	else -- skypoint
+		local hop = math.sin(math.clamp(t / 0.3, 0, 1) * math.pi) * 1.5
+		return look, { bob = hop, raise = 1 }, ballRest
+	end
+end
+
 RunService.Heartbeat:Connect(function(dt)
 	if #runners == 0 then
 		return
@@ -516,15 +706,18 @@ RunService.Heartbeat:Connect(function(dt)
 			table.remove(runners, i)
 			continue
 		end
+		local S = rig.S
 		local h = Rig.RootHeight(rig)
-		if r.celebrate > 0 then
-			-- Arms-up jump at the landing spot
-			r.celebrate -= dt
-			local t = 1 - r.celebrate
-			local hop = math.abs(math.sin(t * math.pi * 3)) * 0.8
-			local look = Vector3.new(r.waypoints[1].X, 0, r.waypoints[1].Z)
-			local pos = Vector3.new(r.pos.X, h, r.pos.Z)
-			Rig.Pose(rig, CFrame.lookAt(pos, Vector3.new(look.X, h, look.Z)), 0, 0, 1, hop, parts, cfs)
+
+		if r.celebTime < r.celebDur then
+			r.celebTime += dt
+			local root, pose, ballCf = celebrationFrame(r, math.clamp(r.celebTime / r.celebDur, 0, 1))
+			Rig.Pose(rig, root, pose, parts, cfs)
+			table.insert(parts, rig.ball)
+			table.insert(cfs, ballCf)
+			if r.celebTime >= r.celebDur and r.celeb == "kneeslide" then
+				r.pos += r.face * 10
+			end
 			continue
 		end
 
@@ -538,8 +731,7 @@ RunService.Heartbeat:Connect(function(dt)
 			if #r.waypoints == 0 then
 				table.remove(runners, i)
 				if r.pad and r.st.rigs[r.pad] == rig then
-					local pad = r.st.plot.pads[r.pad]
-					Rig.Pose(rig, padRoot(rig, pad), 0, 0, 0, 0, parts, cfs)
+					poseOnPad(rig, r.st.plot.pads[r.pad], parts, cfs)
 					rig.model:SetAttribute("OnPad", true)
 					attachSellPrompt(r.st, r.pad, rig)
 				else
@@ -551,12 +743,23 @@ RunService.Heartbeat:Connect(function(dt)
 			r.pos += flat.Unit * step
 		end
 		r.phase += dt * r.speed * 0.22
-		local dir = if dist > 0.01 then flat.Unit else Vector3.new(0, 0, -1)
+		local dir = if dist > 0.01 then flat.Unit else r.face
 		local y = groundY(r.pos.Z) + h
 		local pos = Vector3.new(r.pos.X, y, r.pos.Z)
 		local swing = math.sin(r.phase) * 0.9
 		local bob = math.abs(math.cos(r.phase)) * 0.25
-		Rig.Pose(rig, CFrame.lookAt(pos, pos + dir), swing, swing * 0.9, 0, bob, parts, cfs)
+		Rig.Pose(
+			rig,
+			CFrame.lookAt(pos, pos + dir),
+			{ leg = swing, arm = swing * 0.9, bob = bob, lean = 0.12 },
+			parts,
+			cfs
+		)
+		-- Dribble: the ball rolls just ahead, tapped every other stride
+		local tap = math.abs(math.sin(r.phase * 0.5))
+		local ballPos = Vector3.new(r.pos.X, groundY(r.pos.Z) + 0.9, r.pos.Z) + dir * (1.2 + tap * 1.4) * S
+		table.insert(parts, rig.ball)
+		table.insert(cfs, CFrame.new(ballPos) * CFrame.Angles(r.phase * 2, 0, 0))
 	end
 	if #parts > 0 then
 		workspace:BulkMoveTo(parts, cfs, Enum.BulkMoveMode.FireCFrameChanged)
@@ -579,7 +782,7 @@ task.spawn(function()
 end)
 
 ------------------------------------------------------------------------
--- Upgrades
+-- Upgrades, selling, rebirth
 ------------------------------------------------------------------------
 
 local upgradeKeys = { Power = "power", Luck = "luck", Slots = "slots" }
@@ -608,6 +811,60 @@ Remotes.BuyUpgrade.OnServerInvoke = function(player, name)
 	return true, snapshot(st)
 end
 
+Remotes.SellPad.OnServerInvoke = function(player, which)
+	local st = states[player]
+	if not st then
+		return false
+	end
+	if which == "belowRare" or which == "belowEpic" then
+		local limit = if which == "belowRare" then Config.RarityIndex.Rare else Config.RarityIndex.Epic
+		local total, count = 0, 0
+		for key, s in st.data.squad do
+			if Roster.ById[s.id].rarity < limit and not s.golden then
+				total += sellFootballer(st, tonumber(key), true)
+				count += 1
+			end
+		end
+		pushData(st)
+		return true, string.format("Sold %d players for %s", count, Config.FormatMoney(total))
+	end
+	local pad = tonumber(which)
+	if not pad or not st.data.squad[tostring(pad)] then
+		return false, "Nobody there"
+	end
+	sellFootballer(st, pad)
+	return true
+end
+
+Remotes.Rebirth.OnServerInvoke = function(player)
+	local st = states[player]
+	if not st then
+		return false, "No data"
+	end
+	local cost = Config.RebirthCost(st.data.rebirths)
+	if st.data.money < cost then
+		return false, "Need " .. Config.FormatMoney(cost)
+	end
+	clearSquadModels(st)
+	st.data.squad = {}
+	st.data.power = 0
+	st.data.luck = 0
+	st.data.slots = 0
+	st.data.rebirths += 1
+	setMoney(st, 0)
+	refreshPads(st)
+	recomputeIncome(st)
+	pushData(st)
+	for _, p in Players:GetPlayers() do
+		notify(
+			p,
+			string.format("%s rebirthed! (x%.1f income)", player.DisplayName, Config.IncomeMultiplier(st.data.rebirths)),
+			Color3.fromRGB(255, 220, 80)
+		)
+	end
+	return true, snapshot(st)
+end
+
 Remotes.GetData.OnServerInvoke = function(player)
 	local st = states[player]
 	while not st and player.Parent do
@@ -616,3 +873,128 @@ Remotes.GetData.OnServerInvoke = function(player)
 	end
 	return st and snapshot(st)
 end
+
+------------------------------------------------------------------------
+-- Matches: vs AI clubs or another player's best XI
+------------------------------------------------------------------------
+
+local function playMatch(homeSt, homeTeam, awayTeam, awaySt, onDone)
+	local sim = Match.Simulate(homeTeam, awayTeam)
+	local packet = {
+		home = Match.Pack(homeTeam),
+		away = Match.Pack(awayTeam),
+		events = sim.events,
+		duration = Config.MatchDuration,
+		youAre = "home",
+	}
+	homeSt.inMatch = true
+	Remotes.MatchStart:FireClient(homeSt.player, packet)
+	if awaySt then
+		awaySt.inMatch = true
+		local copy = table.clone(packet)
+		copy.youAre = "away"
+		Remotes.MatchStart:FireClient(awaySt.player, copy)
+	end
+	task.delay(Config.MatchDuration + 1, function()
+		homeSt.inMatch = false
+		homeSt.lastMatch = os.clock()
+		if awaySt then
+			awaySt.inMatch = false
+			awaySt.lastMatch = os.clock()
+		end
+		onDone(sim.homeGoals, sim.awayGoals)
+	end)
+end
+
+local function reward(st, amount, trophies, text)
+	if not st.player.Parent then
+		return
+	end
+	setMoney(st, st.data.money + amount)
+	st.data.trophies += trophies
+	updateStats(st)
+	Remotes.MatchResult:FireClient(st.player, text, amount, trophies)
+	pushData(st)
+end
+
+local function teamFor(st)
+	local color = if st.plot then st.plot.color else Color3.fromRGB(80, 160, 255)
+	return Match.TeamFromSquad(st.player.DisplayName .. " FC", squadList(st), color)
+end
+
+Remotes.MatchRequest.OnServerInvoke = function(player, kind, arg)
+	local st = states[player]
+	if not st then
+		return false, "No data"
+	end
+	if st.inMatch then
+		return false, "Already in a match"
+	end
+	local wait = Config.MatchCooldown - (os.clock() - st.lastMatch)
+	if wait > 0 then
+		return false, string.format("Rest your squad: %ds", math.ceil(wait))
+	end
+
+	if kind == "ai" then
+		local opp = Config.MatchOpponents[tonumber(arg) or 0]
+		if not opp then
+			return false, "Unknown opponent"
+		end
+		playMatch(st, teamFor(st), Match.AiTeam(opp), nil, function(hg, ag)
+			if hg > ag then
+				reward(st, opp.reward, 1, "WIN vs " .. opp.name)
+			elseif hg == ag then
+				reward(st, math.floor(opp.reward * 0.25), 0, "DRAW vs " .. opp.name)
+			else
+				reward(st, math.floor(opp.reward * 0.05), 0, "LOSS vs " .. opp.name)
+			end
+		end)
+		return true
+	elseif kind == "challenge" then
+		local target = Players:GetPlayerByUserId(tonumber(arg) or 0)
+		local tst = target and states[target]
+		if not tst or target == player then
+			return false, "Player not found"
+		end
+		if tst.inMatch then
+			return false, target.DisplayName .. " is in a match"
+		end
+		pendingChallenges[target] = { from = player, expires = os.clock() + 15 }
+		Remotes.ChallengeIncoming:FireClient(target, player.DisplayName, player.UserId, Match.Rating(squadList(st)))
+		return true, "Challenge sent to " .. target.DisplayName
+	end
+	return false, "Bad request"
+end
+
+Remotes.ChallengeRespond.OnServerEvent:Connect(function(player, fromUserId, accept)
+	local pending = pendingChallenges[player]
+	if not pending or pending.from.UserId ~= fromUserId then
+		return
+	end
+	pendingChallenges[player] = nil
+	local challenger = pending.from
+	local cst, tst = states[challenger], states[player]
+	if not cst or not tst then
+		return
+	end
+	if not accept or os.clock() > pending.expires then
+		notify(challenger, player.DisplayName .. " declined your challenge", Color3.fromRGB(255, 150, 120))
+		return
+	end
+	if cst.inMatch or tst.inMatch then
+		notify(player, "Someone is already in a match", Color3.fromRGB(255, 150, 120))
+		return
+	end
+	local pot = math.max(500, math.max(cst.income, tst.income) * Config.PvpRewardSeconds)
+	playMatch(cst, teamFor(cst), teamFor(tst), tst, function(hg, ag)
+		if hg == ag then
+			reward(cst, math.floor(pot * 0.4), 0, "DRAW vs " .. player.DisplayName)
+			reward(tst, math.floor(pot * 0.4), 0, "DRAW vs " .. challenger.DisplayName)
+		else
+			local winner = if hg > ag then cst else tst
+			local loser = if hg > ag then tst else cst
+			reward(winner, pot, 2, "PVP WIN vs " .. loser.player.DisplayName)
+			reward(loser, math.floor(pot * 0.1), 0, "PVP LOSS vs " .. winner.player.DisplayName)
+		end
+	end)
+end)

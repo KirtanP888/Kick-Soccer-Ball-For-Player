@@ -1,140 +1,37 @@
--- Client: HUD, shot bar, kick animation, ball flight, camera, reveals, upgrades, index.
+-- Client: HUD, shot bar, run-up and kick, ball flight, camera, reveals, upgrades, squad, index.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local CollectionService = game:GetService("CollectionService")
-local SoundService = game:GetService("SoundService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Roster = require(Shared:WaitForChild("Roster"))
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 
+local Ui = require(script.Parent:WaitForChild("Ui"))
+local KickAnim = require(script.Parent:WaitForChild("KickAnim"))
+local Idle = require(script.Parent:WaitForChild("Idle"))
+local MatchUi = require(script.Parent:WaitForChild("MatchUi"))
+local new, text, button, corner, stroke, sound, toast =
+	Ui.new, Ui.text, Ui.button, Ui.corner, Ui.stroke, Ui.sound, Ui.toast
+local S = Ui.Sounds
+local gui = Ui.gui
+
 local player = Players.LocalPlayer
 local camera = workspace.CurrentCamera
 
 local data = nil -- snapshot from server
-local refreshUpgrades, refreshIndex, refreshHud -- forward declarations
+local refreshUpgrades, refreshIndex, refreshHud, refreshSquad -- forward declarations
+
+Remotes.Notify.OnClientEvent:Connect(toast)
 
 ------------------------------------------------------------------------
--- UI helpers
+-- HUD
 ------------------------------------------------------------------------
 
-local function new(class, props, children)
-	local inst = Instance.new(class)
-	for k, v in props or {} do
-		if k ~= "Parent" then
-			inst[k] = v
-		end
-	end
-	for _, c in children or {} do
-		c.Parent = inst
-	end
-	if props and props.Parent then
-		inst.Parent = props.Parent
-	end
-	return inst
-end
-
-local function corner(r)
-	return new("UICorner", { CornerRadius = UDim.new(0, r or 12) })
-end
-
-local function stroke(t, c)
-	return new(
-		"UIStroke",
-		{ Thickness = t or 3, Color = c or Color3.new(0, 0, 0), ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual }
-	)
-end
-
-local function text(props)
-	local t = new("TextLabel", {
-		BackgroundTransparency = 1,
-		Font = Enum.Font.FredokaOne,
-		TextScaled = true,
-		TextColor3 = Color3.new(1, 1, 1),
-	})
-	for k, v in props do
-		if k ~= "Parent" then
-			t[k] = v
-		end
-	end
-	stroke(2).Parent = t
-	t.Parent = props.Parent
-	return t
-end
-
-local function button(props, label, color)
-	local b = new("TextButton", {
-		AutoButtonColor = true,
-		BackgroundColor3 = color,
-		Text = "",
-	})
-	for k, v in props do
-		if k ~= "Parent" then
-			b[k] = v
-		end
-	end
-	corner(14).Parent = b
-	new("UIStroke", { Thickness = 3, Color = Color3.new(0, 0, 0), ApplyStrokeMode = Enum.ApplyStrokeMode.Border }).Parent =
-		b
-	new("UIGradient", {
-		Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(190, 190, 190)),
-		Rotation = 90,
-	}).Parent =
-		b
-	local t =
-		text({ Text = label, Size = UDim2.fromScale(0.9, 0.75), Position = UDim2.fromScale(0.05, 0.12), Parent = b })
-	t.Name = "Label"
-	b.Parent = props.Parent
-	-- Squish on press
-	local scale = new("UIScale", { Parent = b })
-	b.MouseButton1Down:Connect(function()
-		TweenService:Create(scale, TweenInfo.new(0.06), { Scale = 0.92 }):Play()
-	end)
-	b.MouseButton1Up:Connect(function()
-		TweenService:Create(scale, TweenInfo.new(0.15, Enum.EasingStyle.Back), { Scale = 1 }):Play()
-	end)
-	b.MouseLeave:Connect(function()
-		TweenService:Create(scale, TweenInfo.new(0.15), { Scale = 1 }):Play()
-	end)
-	return b
-end
-
-local function sound(id, volume, pitch)
-	local s = new("Sound", { SoundId = id, Volume = volume or 0.5, PlaybackSpeed = pitch or 1, Parent = SoundService })
-	s:Play()
-	s.Ended:Connect(function()
-		s:Destroy()
-	end)
-	task.delay(5, function()
-		if s.Parent then
-			s:Destroy()
-		end
-	end)
-end
-
-local SND_KICK = "rbxasset://sounds/action_jump_land.mp3"
-local SND_CLICK = "rbxasset://sounds/volume_slider.ogg"
-local SND_BIG = "rbxasset://sounds/impact_explosion_03.mp3"
-local SND_OOF = "rbxasset://sounds/oof.ogg"
-local SND_THUD = "rbxasset://sounds/action_get_up.mp3"
-
-------------------------------------------------------------------------
--- Screen
-------------------------------------------------------------------------
-
-local gui = new("ScreenGui", {
-	Name = "KickGui",
-	ResetOnSpawn = false,
-	IgnoreGuiInset = true,
-	ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
-	Parent = player:WaitForChild("PlayerGui"),
-})
-
--- Money panel
 local moneyPanel = new("Frame", {
 	Size = UDim2.fromOffset(320, 96),
 	Position = UDim2.new(0.5, -160, 0, 52),
@@ -157,65 +54,35 @@ local incomeLabel = text({
 	Parent = moneyPanel,
 })
 local moneyScale = new("UIScale", { Parent = moneyPanel })
-
 local infoLabel = text({
 	Text = "",
-	Size = UDim2.fromOffset(420, 24),
-	Position = UDim2.new(0.5, -210, 0, 152),
+	Size = UDim2.fromOffset(560, 24),
+	Position = UDim2.new(0.5, -280, 0, 152),
 	TextColor3 = Color3.fromRGB(230, 230, 255),
 	Parent = gui,
 })
 
--- Kick button
-local kickButton = button({
-	Size = UDim2.fromOffset(240, 90),
-	Position = UDim2.new(0.5, -120, 1, -130),
-	Parent = gui,
-}, "KICK! (E)", Color3.fromRGB(60, 200, 80))
+local kickButton = button(
+	{ Size = UDim2.fromOffset(240, 90), Position = UDim2.new(0.5, -120, 1, -130), Parent = gui },
+	"KICK! (E)",
+	Color3.fromRGB(60, 200, 80)
+)
 local kickScale = kickButton:FindFirstChildOfClass("UIScale")
 
--- Side buttons
-local upgradesButton = button(
-	{ Size = UDim2.fromOffset(150, 60), Position = UDim2.new(0, 18, 0.5, 10), Parent = gui },
-	"Upgrades",
-	Color3.fromRGB(255, 170, 40)
-)
-local indexButton = button(
-	{ Size = UDim2.fromOffset(150, 60), Position = UDim2.new(0, 18, 0.5, 84), Parent = gui },
-	"Index",
-	Color3.fromRGB(80, 150, 255)
-)
-
-------------------------------------------------------------------------
--- Toasts
-------------------------------------------------------------------------
-
-local toastHolder = new("Frame", {
-	Size = UDim2.fromOffset(500, 200),
-	Position = UDim2.new(0.5, -250, 0, 182),
-	BackgroundTransparency = 1,
-	Parent = gui,
-}, { new("UIListLayout", { HorizontalAlignment = Enum.HorizontalAlignment.Center, Padding = UDim.new(0, 6) }) })
-
-local function toast(msg, color)
-	local t = text({
-		Text = msg,
-		Size = UDim2.fromOffset(500, 30),
-		TextColor3 = color or Color3.new(1, 1, 1),
-		Parent = toastHolder,
-	})
-	t.TextTransparency = 1
-	TweenService:Create(t, TweenInfo.new(0.2), { TextTransparency = 0 }):Play()
-	task.delay(2.6, function()
-		local tw = TweenService:Create(t, TweenInfo.new(0.4), { TextTransparency = 1 })
-		tw:Play()
-		t:FindFirstChildOfClass("UIStroke").Transparency = 1
-		tw.Completed:Wait()
-		t:Destroy()
-	end)
+local sideButtons = {
+	{ "Upgrades", Color3.fromRGB(255, 170, 40) },
+	{ "Squad", Color3.fromRGB(230, 80, 120) },
+	{ "Index", Color3.fromRGB(80, 150, 255) },
+	{ "Matches", Color3.fromRGB(40, 190, 100) },
+}
+local sideButtonRefs = {}
+for i, b in sideButtons do
+	sideButtonRefs[b[1]] = button(
+		{ Size = UDim2.fromOffset(150, 56), Position = UDim2.new(0, 18, 0.5, -40 + (i - 1) * 64), Parent = gui },
+		b[1],
+		b[2]
+	)
 end
-
-Remotes.Notify.OnClientEvent:Connect(toast)
 
 ------------------------------------------------------------------------
 -- Money display
@@ -263,11 +130,13 @@ function refreshHud()
 	local maxD = Config.MaxDistance(data.power)
 	local zone = Config.ZoneForDistance(maxD - 4)
 	infoLabel.Text = string.format(
-		"Squad %d/%d   |   Max reach: Zone %d (%s)",
+		"Squad %d/%d  |  Team OVR %d  |  Reach: Zone %d (%s)%s",
 		data.squadCount,
 		data.slotCount,
+		data.teamOvr,
 		zone,
-		Config.Zones[zone].name
+		Config.Zones[zone].name,
+		if data.rebirths > 0 then string.format("  |  x%.1f income", Config.IncomeMultiplier(data.rebirths)) else ""
 	)
 end
 
@@ -283,6 +152,7 @@ local barFrame = new("Frame", {
 	Visible = false,
 	Parent = gui,
 }, { corner(16), stroke(4) })
+local barScale = new("UIScale", { Parent = barFrame })
 local barFill = new("Frame", {
 	Size = UDim2.new(1, -12, 1, -12),
 	Position = UDim2.fromOffset(6, 6),
@@ -300,9 +170,8 @@ local barFill = new("Frame", {
 		}),
 	}),
 })
-local perfectZone = new("Frame", {
-	Size = UDim2.new(1, 0, 0.08, 0),
-	Position = UDim2.fromScale(0, 0),
+new("Frame", {
+	Size = UDim2.fromScale(1, 0.08),
 	BackgroundColor3 = Color3.fromRGB(120, 255, 140),
 	BackgroundTransparency = 0.2,
 	Parent = barFill,
@@ -310,7 +179,7 @@ local perfectZone = new("Frame", {
 text({
 	Text = "PERFECT",
 	Size = UDim2.fromOffset(110, 26),
-	Position = UDim2.new(0, -120, 0, 6),
+	Position = UDim2.fromOffset(-120, 6),
 	TextColor3 = Color3.fromRGB(140, 255, 150),
 	Parent = barFrame,
 })
@@ -331,21 +200,17 @@ local function rebuildTicks()
 	end
 	local maxD = Config.MaxDistance(data.power)
 	for zi = 2, #Config.Zones do
-		local needed = (zi - 1) * Config.ZoneLength + 4
-		local frac = needed / maxD
+		local frac = ((zi - 1) * Config.ZoneLength + 4) / maxD
 		if frac <= 1 then
 			local color = Config.Rarities[math.min(zi, #Config.Rarities)].color
 			local y = 6 + (BAR_H - 12) * (1 - frac)
-			new(
-				"Frame",
-				{
-					Size = UDim2.new(1, 0, 0, 3),
-					Position = UDim2.fromOffset(0, y - 1),
-					BackgroundColor3 = color,
-					BorderSizePixel = 0,
-					Parent = tickHolder,
-				}
-			)
+			new("Frame", {
+				Size = UDim2.new(1, 0, 0, 3),
+				Position = UDim2.fromOffset(0, y - 1),
+				BackgroundColor3 = color,
+				BorderSizePixel = 0,
+				Parent = tickHolder,
+			})
 			text({
 				Text = "Z" .. zi,
 				Size = UDim2.fromOffset(40, 22),
@@ -358,7 +223,7 @@ local function rebuildTicks()
 end
 
 ------------------------------------------------------------------------
--- Ball visuals
+-- Effects
 ------------------------------------------------------------------------
 
 local effects = new("Folder", { Name = "ClientEffects", Parent = workspace })
@@ -376,7 +241,6 @@ local function makeBall()
 		CanTouch = false,
 		CFrame = CFrame.new(),
 	})
-	-- Black "panels" so the spin is visible
 	for _, offset in
 		{
 			Vector3.new(0, 0.8, 0),
@@ -403,11 +267,6 @@ local function makeBall()
 	end
 	ball.Parent = effects
 	return ball
-end
-
-local function moveBall(ball, cf)
-	-- Panels are welded to the anchored ball, so moving the ball moves them too.
-	ball.CFrame = cf
 end
 
 local function burst(pos: Vector3, color: Color3, big: boolean?)
@@ -445,7 +304,6 @@ local function burst(pos: Vector3, color: Color3, big: boolean?)
 		Parent = holder,
 	})
 	sp:Emit(if big then 60 else 20)
-	-- Shockwave ring
 	local ring = new("Part", {
 		Shape = Enum.PartType.Cylinder,
 		Size = Vector3.new(0.3, 2, 2),
@@ -470,14 +328,85 @@ local function burst(pos: Vector3, color: Color3, big: boolean?)
 	end)
 end
 
+-- Column of light where a rare player lands
+local function lightBeam(pos: Vector3, color: Color3)
+	local beam = new("Part", {
+		Shape = Enum.PartType.Cylinder,
+		Size = Vector3.new(160, 1, 1),
+		CFrame = CFrame.new(pos + Vector3.new(0, 80, 0)) * CFrame.Angles(0, 0, math.pi / 2),
+		Color = color,
+		Material = Enum.Material.Neon,
+		Transparency = 0.3,
+		Anchored = true,
+		CanCollide = false,
+		CanQuery = false,
+		CastShadow = false,
+		Parent = effects,
+	})
+	TweenService:Create(beam, TweenInfo.new(0.3, Enum.EasingStyle.Back), { Size = Vector3.new(160, 9, 9) }):Play()
+	task.delay(1.6, function()
+		local tw =
+			TweenService:Create(beam, TweenInfo.new(0.8), { Size = Vector3.new(160, 0.2, 0.2), Transparency = 1 })
+		tw:Play()
+		tw.Completed:Wait()
+		beam:Destroy()
+	end)
+end
+
+local flash = new("Frame", {
+	Size = UDim2.fromScale(1, 1),
+	BackgroundColor3 = Color3.new(1, 1, 1),
+	BackgroundTransparency = 1,
+	ZIndex = 50,
+	Parent = gui,
+})
+local function flashScreen(color, strength, duration)
+	flash.BackgroundColor3 = color
+	flash.BackgroundTransparency = 1 - strength
+	TweenService:Create(flash, TweenInfo.new(duration), { BackgroundTransparency = 1 }):Play()
+end
+
+-- Speed lines streaking past the screen edges while the ball flies
+local speedHolder = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 5, Parent = gui })
+local speedUntil = 0
+task.spawn(function()
+	while true do
+		task.wait(0.04)
+		if os.clock() < speedUntil then
+			local leftSide = math.random() < 0.5
+			local y = math.random()
+			local line = new("Frame", {
+				Size = UDim2.fromOffset(math.random(120, 260), 3),
+				Position = UDim2.fromScale(if leftSide then 0.02 else 0.98, y),
+				AnchorPoint = Vector2.new(if leftSide then 0 else 1, 0.5),
+				BackgroundColor3 = Color3.new(1, 1, 1),
+				BackgroundTransparency = 0.4,
+				BorderSizePixel = 0,
+				ZIndex = 5,
+				Parent = speedHolder,
+			})
+			TweenService:Create(line, TweenInfo.new(0.25), {
+				Position = UDim2.fromScale(if leftSide then 0.25 else 0.75, y),
+				BackgroundTransparency = 1,
+			}):Play()
+			task.delay(0.25, function()
+				line:Destroy()
+			end)
+		end
+	end
+end)
+
 ------------------------------------------------------------------------
 -- Camera
 ------------------------------------------------------------------------
 
-local camMode = "default" -- default | aim | follow | hold
+local camMode = "default" -- default | scripted
 local camTarget: CFrame? = nil
+local camSpeed = 8
 local shakeUntil = 0
 local shakePower = 0
+local baseFov = 70
+local fovTarget = 70
 
 local function shake(power, duration)
 	shakePower = power
@@ -489,11 +418,11 @@ RunService:BindToRenderStep("KickCamera", Enum.RenderPriority.Camera.Value + 1, 
 	if os.clock() < shakeUntil then
 		offset = Vector3.new(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * shakePower
 	end
+	camera.FieldOfView += (fovTarget - camera.FieldOfView) * math.min(1, dt * 10)
 	if camMode ~= "default" and camTarget then
 		camera.CameraType = Enum.CameraType.Scriptable
-		local alpha = 1 - math.exp(-dt * (if camMode == "follow" then 6 else 8))
-		local base = camera.CFrame:Lerp(camTarget, alpha)
-		camera.CFrame = base + offset
+		local alpha = 1 - math.exp(-dt * camSpeed)
+		camera.CFrame = camera.CFrame:Lerp(camTarget, alpha) + offset
 	else
 		local char = player.Character
 		local hum = char and char:FindFirstChildOfClass("Humanoid")
@@ -506,58 +435,12 @@ end)
 local function restoreCamera()
 	camMode = "default"
 	camTarget = nil
+	fovTarget = baseFov
 	camera.CameraType = Enum.CameraType.Custom
 end
 
 ------------------------------------------------------------------------
--- Kick animation on the player's own character
-------------------------------------------------------------------------
-
-local function playKickAnim(char)
-	local motor, axis
-	local leg = char:FindFirstChild("RightUpperLeg")
-	if leg then
-		motor = leg:FindFirstChild("RightHip")
-		axis = function(a)
-			return CFrame.Angles(a, 0, 0)
-		end
-	else
-		local torso = char:FindFirstChild("Torso")
-		motor = torso and torso:FindFirstChild("Right Hip")
-		axis = function(a)
-			return CFrame.Angles(0, 0, a)
-		end
-	end
-	-- Little lunge into the ball so every avatar type shows a kick
-	local hrp = char:FindFirstChild("HumanoidRootPart")
-	if hrp then
-		local base = hrp.CFrame
-		task.delay(0.14, function()
-			if hrp.Parent then
-				hrp.CFrame = base * CFrame.new(0, 0, -1.2)
-				task.wait(0.25)
-				if hrp.Parent then
-					hrp.CFrame = base
-				end
-			end
-		end)
-	end
-	if not motor or not motor:IsA("Motor6D") then
-		return
-	end
-	local c0 = motor.C0
-	local back = TweenService:Create(motor, TweenInfo.new(0.14, Enum.EasingStyle.Quad), { C0 = c0 * axis(-0.9) })
-	back:Play()
-	back.Completed:Wait()
-	local fwd = TweenService:Create(motor, TweenInfo.new(0.08, Enum.EasingStyle.Quad), { C0 = c0 * axis(1.4) })
-	fwd:Play()
-	fwd.Completed:Wait()
-	task.wait(0.15)
-	TweenService:Create(motor, TweenInfo.new(0.25), { C0 = c0 }):Play()
-end
-
-------------------------------------------------------------------------
--- Kick flow
+-- Kick flow: aim -> lock power -> run-up -> full-body kick -> ball flight
 ------------------------------------------------------------------------
 
 local kicking = false
@@ -568,6 +451,8 @@ local currentPower = 0
 local restBall = nil
 local savedMove = nil
 local followBall = nil
+local holdModel = nil
+local kickSpotPos = nil
 local distanceLabel = text({
 	Text = "",
 	Size = UDim2.fromOffset(400, 70),
@@ -582,7 +467,7 @@ local function freeze(char, on)
 		return
 	end
 	if on then
-		savedMove = { ws = hum.WalkSpeed, jp = hum.JumpPower, jh = hum.JumpHeight }
+		savedMove = savedMove or { ws = hum.WalkSpeed, jp = hum.JumpPower, jh = hum.JumpHeight }
 		hum.WalkSpeed = 0
 		hum.JumpPower = 0
 		hum.JumpHeight = 0
@@ -605,6 +490,8 @@ local function endKick()
 	restoreCamera()
 	distanceLabel.Visible = false
 	kickButton.Label.Text = "KICK! (E)"
+	holdModel = nil
+	speedUntil = 0
 	kicking = false
 end
 
@@ -613,6 +500,10 @@ local function getKickSpot()
 	local plots = workspace:FindFirstChild("Plots")
 	local plot = idx and plots and plots:FindFirstChild("Plot" .. idx)
 	return plot and plot:FindFirstChild("KickSpot")
+end
+
+local function standHeight(hum, hrp)
+	return (if hum.RigType == Enum.HumanoidRigType.R15 then hum.HipHeight + hrp.Size.Y / 2 else 3) + 0.1
 end
 
 local function startKick()
@@ -627,23 +518,29 @@ local function startKick()
 		toast("No plot yet - hang on!", Color3.fromRGB(255, 120, 120))
 		return
 	end
+	Ui.closeAll()
 	kicking = true
-	sound(SND_CLICK, 0.6)
+	sound(S.Click, 0.6)
 	local p = spot.Position
-	local h = (if hum.RigType == Enum.HumanoidRigType.R15 then hum.HipHeight + hrp.Size.Y / 2 else 3) + 0.1
-	local standAt = Vector3.new(p.X + 0.9, h, p.Z - 2.8)
+	kickSpotPos = p
+	-- Step back for a run-up, angled like a real free kick
+	local h = standHeight(hum, hrp)
+	local backAt = Vector3.new(p.X + 3.2, h, p.Z - 7)
 	hrp.AssemblyLinearVelocity = Vector3.zero
-	char:PivotTo(CFrame.lookAt(standAt, standAt + Vector3.new(0, 0, 10)))
+	char:PivotTo(CFrame.lookAt(backAt, Vector3.new(p.X, h, p.Z + 4)))
 	freeze(char, true)
 
 	restBall = makeBall()
-	moveBall(restBall, CFrame.new(p + Vector3.new(0, 1, 0)))
+	restBall.CFrame = CFrame.new(p + Vector3.new(0, 1, 0))
 
-	camMode = "aim"
-	camTarget = CFrame.lookAt(Vector3.new(p.X - 4, 10, p.Z - 22), Vector3.new(p.X, 4, p.Z + 60))
+	camMode = "scripted"
+	camSpeed = 6
+	camTarget = CFrame.lookAt(Vector3.new(p.X + 7, 8, p.Z - 18), Vector3.new(p.X - 2, 3, p.Z + 40))
 
 	rebuildTicks()
 	barFrame.Visible = true
+	barScale.Scale = 0.3
+	TweenService:Create(barScale, TweenInfo.new(0.3, Enum.EasingStyle.Back), { Scale = 1 }):Play()
 	barActive = true
 	barStart = os.clock()
 	kickButton.Label.Text = "SHOOT!"
@@ -658,16 +555,41 @@ local function lockShot()
 	if power >= 0.92 then
 		toast("PERFECT KICK!", Color3.fromRGB(120, 255, 140))
 	end
-	task.delay(0.4, function()
+	task.delay(0.35, function()
 		barFrame.Visible = false
 	end)
+
 	local char = player.Character
-	task.spawn(playKickAnim, char)
-	task.delay(0.2, function()
-		sound(SND_KICK, 1, 0.9 + power * 0.3)
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	local hrp = char and char:FindFirstChild("HumanoidRootPart")
+	if not hum or not hrp or not kickSpotPos then
+		endKick()
+		return
+	end
+	-- Run-up
+	local p = kickSpotPos
+	local h = standHeight(hum, hrp)
+	local plant = Vector3.new(p.X + 0.9, h, p.Z - 2.4)
+	hum.WalkSpeed = 20
+	hum:MoveTo(plant)
+	camSpeed = 5
+	camTarget = CFrame.lookAt(Vector3.new(p.X + 9, 5, p.Z - 9), Vector3.new(p.X, 2, p.Z))
+	fovTarget = 62
+	local t0 = os.clock()
+	while (hrp.Position - plant).Magnitude > 1.2 and os.clock() - t0 < 0.7 do
+		task.wait()
+	end
+	hum.WalkSpeed = 0
+	hrp.AssemblyLinearVelocity = Vector3.zero
+	char:PivotTo(CFrame.lookAt(plant, plant + Vector3.new(0, 0, 10)))
+
+	KickAnim.Play(char, function()
+		sound(S.Kick, 1, 0.9 + power * 0.3)
+		flashScreen(Color3.new(1, 1, 1), 0.35 + power * 0.3, 0.15)
+		shake(0.4 + power * 0.8, 0.15)
+		fovTarget = 85
 		Remotes.KickRequest:FireServer(power)
 	end)
-	-- Safety net if the server ignores the kick
 	task.delay(4, function()
 		if kicking and not followBall and restBall then
 			endKick()
@@ -677,7 +599,7 @@ end
 
 kickButton.Activated:Connect(function()
 	if barActive then
-		lockShot()
+		task.spawn(lockShot)
 	else
 		startKick()
 	end
@@ -686,7 +608,7 @@ end)
 UserInputService.InputBegan:Connect(function(input, processed)
 	if input.KeyCode == Enum.KeyCode.E and not processed then
 		if barActive then
-			lockShot()
+			task.spawn(lockShot)
 		else
 			startKick()
 		end
@@ -698,7 +620,7 @@ UserInputService.InputBegan:Connect(function(input, processed)
 			or input.KeyCode == Enum.KeyCode.Space
 		)
 	then
-		lockShot()
+		task.spawn(lockShot)
 	end
 end)
 
@@ -713,15 +635,19 @@ RunService.RenderStepped:Connect(function()
 	if barActive then
 		local x = ((t - barStart) * barRate) % 2
 		currentPower = 1 - math.abs(x - 1)
-		indicator.Position = UDim2.new(0, -17, 0, 6 + (BAR_H - 12) * (1 - currentPower) - 4)
+		indicator.Position = UDim2.fromOffset(-17, 6 + (BAR_H - 12) * (1 - currentPower) - 4)
 	end
-	-- Idle bounce on the kick button
 	if not kicking then
 		kickScale.Scale = 1 + math.sin(t * 4) * 0.03
 	end
-	-- Rainbow GOAT labels
 	for _, g in CollectionService:GetTagged("RainbowGradient") do
 		g.Offset = Vector2.new(((t * 0.6) % 2) - 1, 0)
+	end
+	-- Orbit the freshly caught footballer while they celebrate
+	if holdModel and holdModel.PrimaryPart then
+		local pos = holdModel.PrimaryPart.Position
+		local ang = (t % 100) * 0.6
+		camTarget = CFrame.lookAt(pos + Vector3.new(math.cos(ang) * 16, 6, math.sin(ang) * 16 - 4), pos)
 	end
 end)
 
@@ -739,7 +665,7 @@ Remotes.BallKicked.OnClientEvent:Connect(
 		new("Trail", {
 			Attachment0 = a0,
 			Attachment1 = a1,
-			Lifetime = 0.45,
+			Lifetime = 0.5,
 			Color = ColorSequence.new(trailColor),
 			Transparency = NumberSequence.new(0.2, 1),
 			LightEmission = if perfect then 1 else 0.3,
@@ -748,16 +674,13 @@ Remotes.BallKicked.OnClientEvent:Connect(
 			Parent = ball,
 		})
 		if perfect then
-			new(
-				"Fire",
-				{
-					Size = 3,
-					Heat = 0,
-					Color = Color3.fromRGB(255, 170, 40),
-					SecondaryColor = Color3.fromRGB(255, 240, 120),
-					Parent = ball,
-				}
-			)
+			new("Fire", {
+				Size = 3,
+				Heat = 0,
+				Color = Color3.fromRGB(255, 170, 40),
+				SecondaryColor = Color3.fromRGB(255, 240, 120),
+				Parent = ball,
+			})
 		end
 
 		local landTop = land + Vector3.new(0, 1, 0)
@@ -767,8 +690,10 @@ Remotes.BallKicked.OnClientEvent:Connect(
 		local landed = false
 		if mine then
 			followBall = ball
-			camMode = "follow"
+			camSpeed = 7
 			distanceLabel.Visible = true
+			speedUntil = os.clock() + flight
+			sound(S.Whoosh, 0.4, 1.4)
 		end
 
 		local conn
@@ -785,21 +710,15 @@ Remotes.BallKicked.OnClientEvent:Connect(
 					burst(land, color, zone >= 5)
 					if mine then
 						shake(if zone >= 5 then 1.6 else 0.8, 0.35)
-						sound(SND_THUD, 0.8)
+						sound(S.Thud, 0.8)
+						fovTarget = baseFov
 					end
 				end
-				-- Two little bounces after landing
 				local bt = t - flight
-				local hop = 0
-				if bt < 0.35 then
-					hop = 4 * 3 * (bt / 0.35) * (1 - bt / 0.35)
-				elseif bt < 0.6 then
-					local b = (bt - 0.35) / 0.25
-					hop = 4 * 1 * b * (1 - b)
-				end
-				local roll = math.min(bt, 0.8) * 10
-				pos = landTop + dir * roll + Vector3.new(0, hop, 0)
-				if bt > 1.2 then
+				local hop = if bt < 0.35 then 4 * 2.5 * (bt / 0.35) * (1 - bt / 0.35) else 0
+				pos = landTop + dir * math.min(bt, 0.4) * 8 + Vector3.new(0, hop, 0)
+				if bt > 0.4 then
+					-- The footballer has it now (server ball at their feet)
 					conn:Disconnect()
 					ball:Destroy()
 					if mine then
@@ -808,22 +727,20 @@ Remotes.BallKicked.OnClientEvent:Connect(
 					return
 				end
 			end
-			local spin = CFrame.fromAxisAngle(spinAxis, t * 14)
-			moveBall(ball, CFrame.new(pos) * spin)
+			ball.CFrame = CFrame.new(pos) * CFrame.fromAxisAngle(spinAxis, t * 14)
 
 			if mine then
-				local travelled = math.max(0, pos.Z - start.Z)
-				local z = Config.ZoneForDistance(math.max(0, pos.Z))
-				distanceLabel.Text = string.format("%d studs", travelled)
-				distanceLabel.TextColor3 = Config.Rarities[math.min(z, #Config.Rarities)].color
-				if t < flight + 0.2 then
-					camTarget = CFrame.lookAt(pos + Vector3.new(0, 9 + height * 0.12, -30), pos)
+				distanceLabel.Text = string.format("%d studs", math.max(0, pos.Z - start.Z))
+				distanceLabel.TextColor3 =
+					Config.Rarities[math.min(Config.ZoneForDistance(math.max(0, pos.Z)), #Config.Rarities)].color
+				if t < flight then
+					camTarget = CFrame.lookAt(pos + Vector3.new(4, 9 + height * 0.12, -30), pos)
 				end
 			end
 		end)
 
 		if mine then
-			task.delay(flight + 2.6, function()
+			task.delay(flight + 3.4, function()
 				if kicking then
 					endKick()
 				end
@@ -836,19 +753,11 @@ Remotes.BallKicked.OnClientEvent:Connect(
 -- Reveal popup
 ------------------------------------------------------------------------
 
-local flash = new("Frame", {
-	Size = UDim2.fromScale(1, 1),
-	BackgroundColor3 = Color3.new(1, 1, 1),
-	BackgroundTransparency = 1,
-	ZIndex = 50,
-	Parent = gui,
-})
-
 local function confetti(colors)
-	for i = 1, 50 do
+	for _ = 1, 50 do
 		local c = new("Frame", {
 			Size = UDim2.fromOffset(math.random(8, 16), math.random(12, 22)),
-			Position = UDim2.new(math.random(), 0, -0.05, 0),
+			Position = UDim2.fromScale(math.random(), -0.05),
 			BackgroundColor3 = colors[math.random(1, #colors)],
 			BorderSizePixel = 0,
 			Rotation = math.random(0, 360),
@@ -857,7 +766,7 @@ local function confetti(colors)
 		})
 		local dur = 1.6 + math.random() * 1.4
 		TweenService:Create(c, TweenInfo.new(dur, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
-			Position = UDim2.new(c.Position.X.Scale + (math.random() - 0.5) * 0.2, 0, 1.05, 0),
+			Position = UDim2.fromScale(c.Position.X.Scale + (math.random() - 0.5) * 0.2, 1.05),
 			Rotation = c.Rotation + math.random(-540, 540),
 		}):Play()
 		task.delay(dur, function()
@@ -866,58 +775,83 @@ local function confetti(colors)
 	end
 end
 
+local CELEB_NAMES = {
+	siuu = "SIUUU!",
+	kneeslide = "Knee slide!",
+	backflip = "Backflip!",
+	airplane = "Airplane!",
+	juggle = "Keepy-uppies!",
+	skypoint = "Points to the sky!",
+}
+local RAINBOW = ColorSequence.new({
+	ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 80, 80)),
+	ColorSequenceKeypoint.new(0.25, Color3.fromRGB(255, 220, 60)),
+	ColorSequenceKeypoint.new(0.5, Color3.fromRGB(80, 255, 120)),
+	ColorSequenceKeypoint.new(0.75, Color3.fromRGB(80, 160, 255)),
+	ColorSequenceKeypoint.new(1, Color3.fromRGB(220, 80, 255)),
+})
+
 local revealQueue = {}
 local revealing = false
 
 local function showReveal(result)
 	local e = Roster.ById[result.id]
 	local rarity = Config.Rarities[e.rarity]
+	local league = Roster.LeagueById[e.league]
 	local income = Roster.Income(result.id, result.golden)
 
 	local card = new("Frame", {
-		Size = UDim2.fromOffset(460, 210),
-		Position = UDim2.new(0.5, -230, 0.22, 0),
+		Size = UDim2.fromOffset(480, 230),
+		Position = UDim2.new(0.5, -240, 0.2, 0),
 		BackgroundColor3 = Color3.fromRGB(20, 22, 35),
 		BackgroundTransparency = 0.1,
 		ZIndex = 30,
 		Parent = gui,
 	}, { corner(20), new("UIStroke", { Thickness = 5, Color = rarity.color }) })
 	local scale = new("UIScale", { Scale = 0, Parent = card })
-	local rarityText = text({
-		Text = (if result.golden then "GOLDEN " else "") .. string.upper(rarity.name) .. "!",
-		Size = UDim2.new(1, -20, 0, 66),
-		Position = UDim2.fromOffset(10, 8),
-		TextColor3 = if result.golden then Color3.fromRGB(255, 210, 60) else rarity.color,
-		ZIndex = 31,
+
+	local ovrCard = Ui.ovrCard(Roster.Ovr(result.id, result.golden), rarity, UDim2.fromOffset(78, 64), card)
+	ovrCard.Position = UDim2.fromOffset(14, 14)
+	local badge = Ui.leagueBadge(league, UDim2.fromOffset(46, 42), card)
+	badge.Position = UDim2.fromOffset(30, 84)
+	text({
+		Text = league.name,
+		Size = UDim2.fromOffset(100, 18),
+		Position = UDim2.fromOffset(4, 130),
+		TextColor3 = Color3.fromRGB(200, 200, 220),
 		Parent = card,
 	})
-	if rarity.name == "GOAT" then
+
+	local rarityText = text({
+		Text = (if result.golden then "GOLDEN " else "") .. string.upper(rarity.name) .. "!",
+		Size = UDim2.new(1, -124, 0, 62),
+		Position = UDim2.fromOffset(110, 8),
+		TextColor3 = if result.golden then Color3.fromRGB(255, 210, 60) else rarity.color,
+		Parent = card,
+	})
+	if rarity.name == "GOAT" or rarity.name == "Icon" then
 		rarityText.TextColor3 = Color3.new(1, 1, 1)
 		local g = new("UIGradient", {
-			Color = ColorSequence.new({
-				ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 80, 80)),
-				ColorSequenceKeypoint.new(0.25, Color3.fromRGB(255, 220, 60)),
-				ColorSequenceKeypoint.new(0.5, Color3.fromRGB(80, 255, 120)),
-				ColorSequenceKeypoint.new(0.75, Color3.fromRGB(80, 160, 255)),
-				ColorSequenceKeypoint.new(1, Color3.fromRGB(220, 80, 255)),
-			}),
+			Color = if rarity.name == "GOAT"
+				then RAINBOW
+				else ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(255, 200, 60)),
 			Parent = rarityText,
 		})
 		CollectionService:AddTag(g, "RainbowGradient")
 	end
+	text({ Text = e.name, Size = UDim2.new(1, -124, 0, 48), Position = UDim2.fromOffset(110, 72), Parent = card })
 	text({
-		Text = e.name,
-		Size = UDim2.new(1, -20, 0, 50),
-		Position = UDim2.fromOffset(10, 76),
-		ZIndex = 31,
+		Text = Config.FormatRate(income) .. "  |  Zone " .. result.zone .. " (" .. result.distance .. " studs)",
+		Size = UDim2.new(1, -124, 0, 26),
+		Position = UDim2.fromOffset(110, 124),
+		TextColor3 = Color3.fromRGB(140, 255, 140),
 		Parent = card,
 	})
 	text({
-		Text = Config.FormatRate(income) .. "   |   Zone " .. result.zone .. "  (" .. result.distance .. " studs)",
-		Size = UDim2.new(1, -20, 0, 30),
-		Position = UDim2.fromOffset(10, 130),
-		TextColor3 = Color3.fromRGB(140, 255, 140),
-		ZIndex = 31,
+		Text = CELEB_NAMES[result.celebration] or "",
+		Size = UDim2.new(1, -124, 0, 22),
+		Position = UDim2.fromOffset(110, 154),
+		TextColor3 = Color3.fromRGB(255, 230, 150),
 		Parent = card,
 	})
 	local foot = ""
@@ -930,47 +864,36 @@ local function showReveal(result)
 		text({
 			Text = foot,
 			Size = UDim2.new(1, -20, 0, 24),
-			Position = UDim2.fromOffset(10, 170),
+			Position = UDim2.fromOffset(10, 196),
 			TextColor3 = Color3.fromRGB(255, 200, 120),
-			ZIndex = 31,
 			Parent = card,
 		})
 	end
 	if result.isNew then
-		local badge = new("Frame", {
+		local nb = new("Frame", {
 			Size = UDim2.fromOffset(90, 40),
 			Position = UDim2.new(1, -60, 0, -20),
 			Rotation = 12,
 			BackgroundColor3 = Color3.fromRGB(255, 60, 60),
-			ZIndex = 32,
 			Parent = card,
 		}, { corner(10), stroke(3) })
-		text({
-			Text = "NEW!",
-			Size = UDim2.fromScale(0.9, 0.8),
-			Position = UDim2.fromScale(0.05, 0.1),
-			ZIndex = 33,
-			Parent = badge,
-		})
+		text({ Text = "NEW!", Size = UDim2.fromScale(0.9, 0.8), Position = UDim2.fromScale(0.05, 0.1), Parent = nb })
 	end
 
 	TweenService:Create(scale, TweenInfo.new(0.45, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 })
 		:Play()
 
 	if e.rarity >= 4 or result.golden then
-		local colors = { rarity.color, Color3.new(1, 1, 1), Color3.fromRGB(255, 220, 60) }
-		confetti(colors)
+		confetti({ rarity.color, Color3.new(1, 1, 1), Color3.fromRGB(255, 220, 60) })
 	end
 	if e.rarity >= 5 then
-		flash.BackgroundColor3 = rarity.color
-		flash.BackgroundTransparency = 0.2
-		TweenService:Create(flash, TweenInfo.new(0.8), { BackgroundTransparency = 1 }):Play()
-		sound(SND_BIG, 0.5)
+		flashScreen(rarity.color, 0.8, 0.8)
+		sound(S.Big, 0.5)
 		shake(if e.rarity >= 6 then 2 else 1, 0.6)
 	elseif e.rarity == 1 then
-		sound(SND_OOF, 0.4)
+		sound(S.Oof, 0.4)
 	else
-		sound(SND_CLICK, 0.8, 1.3)
+		sound(S.Click, 0.8, 1.3)
 	end
 
 	local hold = if e.rarity >= 6 then 3.2 elseif e.rarity >= 4 then 2.6 else 1.8
@@ -983,6 +906,15 @@ local function showReveal(result)
 end
 
 Remotes.Caught.OnClientEvent:Connect(function(result)
+	local e = Roster.ById[result.id]
+	-- Camera swings round to watch the celebration
+	if kicking and result.model then
+		holdModel = result.model
+		camSpeed = 3
+	end
+	if e.rarity >= 5 and result.model and result.model.PrimaryPart then
+		lightBeam(result.model.PrimaryPart.Position * Vector3.new(1, 0, 1), Config.Rarities[e.rarity].color)
+	end
 	table.insert(revealQueue, result)
 	if revealing then
 		return
@@ -1002,10 +934,11 @@ task.spawn(function()
 	while true do
 		task.wait(2)
 		local folder = workspace:FindFirstChild("Footballers")
+		local mult = Config.IncomeMultiplier(data and data.rebirths)
 		if folder then
 			for _, m in folder:GetChildren() do
 				if m:GetAttribute("Owner") == player.UserId and m:GetAttribute("OnPad") and m.PrimaryPart then
-					local income = Roster.Income(m:GetAttribute("FootballerId"), m:GetAttribute("Golden")) * 2
+					local income = Roster.Income(m:GetAttribute("FootballerId"), m:GetAttribute("Golden")) * 2 * mult
 					local bb = new("BillboardGui", {
 						Size = UDim2.fromOffset(120, 34),
 						StudsOffsetWorldSpace = Vector3.new(0, 2, 0),
@@ -1036,111 +969,73 @@ task.spawn(function()
 end)
 
 ------------------------------------------------------------------------
--- Panels (upgrades, index)
+-- Upgrades panel (with rebirth)
 ------------------------------------------------------------------------
 
-local function panel(title, color)
-	local f = new("Frame", {
-		Size = UDim2.fromOffset(620, 470),
-		Position = UDim2.new(0.5, -310, 0.5, -225),
-		BackgroundColor3 = Color3.fromRGB(28, 32, 50),
-		Visible = false,
-		ZIndex = 20,
-		Parent = gui,
-	}, { corner(20), stroke(4) })
-	local header = new(
-		"Frame",
-		{ Size = UDim2.new(1, 0, 0, 64), BackgroundColor3 = color, ZIndex = 21, Parent = f },
-		{ corner(20) }
-	)
-	text({
-		Text = title,
-		Size = UDim2.new(1, -120, 0, 48),
-		Position = UDim2.fromOffset(20, 8),
-		TextXAlignment = Enum.TextXAlignment.Left,
-		ZIndex = 22,
-		Parent = header,
-	})
-	local close = button(
-		{ Size = UDim2.fromOffset(50, 50), Position = UDim2.new(1, -60, 0, 7), ZIndex = 22, Parent = header },
-		"X",
-		Color3.fromRGB(230, 60, 60)
-	)
-	close.Label.ZIndex = 23
-	close.Activated:Connect(function()
-		f.Visible = false
-	end)
-	local scale = new("UIScale", { Parent = f })
-	return f, scale
-end
-
-local function openPanel(f, scale, others)
-	for _, o in others do
-		o.Visible = false
-	end
-	f.Visible = not f.Visible
-	if f.Visible then
-		sound(SND_CLICK, 0.6)
-		scale.Scale = 0.6
-		TweenService:Create(scale, TweenInfo.new(0.3, Enum.EasingStyle.Back), { Scale = 1 }):Play()
-	end
-end
-
--- Upgrades
-local upPanel, upScale = panel("Upgrades", Color3.fromRGB(255, 160, 30))
+local upPanel = Ui.panel("Upgrades", Color3.fromRGB(255, 160, 30), Vector2.new(640, 610))
 local upRows = {}
-local upOrder = { "Power", "Luck", "Slots" }
+local upOrder = { "Power", "Luck", "Slots", "Rebirth" }
 for i, name in upOrder do
 	local u = Config.Upgrades[name]
 	local row = new("Frame", {
 		Size = UDim2.new(1, -40, 0, 118),
-		Position = UDim2.fromOffset(20, 76 + (i - 1) * 128),
-		BackgroundColor3 = Color3.fromRGB(45, 50, 75),
+		Position = UDim2.fromOffset(20, 76 + (i - 1) * 130),
+		BackgroundColor3 = if name == "Rebirth" then Color3.fromRGB(75, 55, 30) else Color3.fromRGB(45, 50, 75),
 		ZIndex = 21,
-		Parent = upPanel,
+		Parent = upPanel.frame,
 	}, { corner(14), stroke(2) })
 	text({
-		Text = u.display,
+		Text = if u then u.display else "REBIRTH",
 		Size = UDim2.fromOffset(330, 38),
 		Position = UDim2.fromOffset(16, 8),
 		TextXAlignment = Enum.TextXAlignment.Left,
-		ZIndex = 22,
 		Parent = row,
 	})
 	local level = text({
 		Text = "",
-		Size = UDim2.fromOffset(330, 26),
+		Size = UDim2.fromOffset(380, 26),
 		Position = UDim2.fromOffset(16, 48),
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextColor3 = Color3.fromRGB(255, 220, 120),
-		ZIndex = 22,
 		Parent = row,
 	})
 	local effect = text({
 		Text = "",
-		Size = UDim2.fromOffset(360, 24),
+		Size = UDim2.fromOffset(380, 24),
 		Position = UDim2.fromOffset(16, 80),
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextColor3 = Color3.fromRGB(190, 220, 255),
-		ZIndex = 22,
 		Parent = row,
 	})
 	local buy = button(
-		{ Size = UDim2.fromOffset(180, 74), Position = UDim2.new(1, -196, 0.5, -37), ZIndex = 22, Parent = row },
+		{ Size = UDim2.fromOffset(180, 74), Position = UDim2.new(1, -196, 0.5, -37), Parent = row },
 		"",
 		Color3.fromRGB(60, 200, 80)
 	)
-	buy.Label.ZIndex = 23
 	buy.Activated:Connect(function()
-		local ok, res = Remotes.BuyUpgrade:InvokeServer(name)
+		local ok, res
+		if name == "Rebirth" then
+			ok, res = Remotes.Rebirth:InvokeServer()
+		else
+			ok, res = Remotes.BuyUpgrade:InvokeServer(name)
+		end
 		if ok then
 			data = res
-			sound(SND_CLICK, 0.8, 1.5)
-			toast(u.display .. " upgraded!", Color3.fromRGB(120, 255, 140))
+			sound(S.Click, 0.8, 1.5)
+			if name == "Rebirth" then
+				flashScreen(Color3.fromRGB(255, 220, 80), 0.9, 1.2)
+				confetti({ Color3.fromRGB(255, 220, 80), Color3.new(1, 1, 1) })
+				toast(
+					"REBIRTH! Income is now x" .. Config.IncomeMultiplier(data.rebirths),
+					Color3.fromRGB(255, 220, 80)
+				)
+			else
+				toast(u.display .. " upgraded!", Color3.fromRGB(120, 255, 140))
+			end
 			refreshUpgrades()
 			refreshHud()
 		else
-			sound(SND_OOF, 0.3)
+			sound(S.Oof, 0.3)
 			toast(res or "Can't buy", Color3.fromRGB(255, 120, 120))
 		end
 	end)
@@ -1155,6 +1050,20 @@ function refreshUpgrades()
 	end
 	local money = player:GetAttribute("Money") or 0
 	for name, row in upRows do
+		if name == "Rebirth" then
+			local cost = Config.RebirthCost(data.rebirths)
+			row.level.Text = string.format("Rebirths: %d  -  Resets cash, upgrades & squad", data.rebirths)
+			row.effect.Text = string.format(
+				"Income x%.1f -> x%.1f forever",
+				Config.IncomeMultiplier(data.rebirths),
+				Config.IncomeMultiplier(data.rebirths + 1)
+			)
+			row.buy.Label.Text = Config.FormatMoney(cost)
+			row.buy.BackgroundColor3 = if money >= cost
+				then Color3.fromRGB(255, 190, 40)
+				else Color3.fromRGB(150, 70, 70)
+			continue
+		end
 		local u = Config.Upgrades[name]
 		local lv = data[upgradeKey[name]]
 		row.level.Text = string.format("Level %d / %d   -   %s", lv, u.max, u.desc)
@@ -1183,82 +1092,222 @@ function refreshUpgrades()
 	end
 end
 
--- Index
-local idxPanel, idxScale = panel("Player Index", Color3.fromRGB(70, 130, 255))
-local idxCount = text({
+------------------------------------------------------------------------
+-- Squad panel
+------------------------------------------------------------------------
+
+local squadPanel = Ui.panel("Your Squad", Color3.fromRGB(230, 80, 120), Vector2.new(680, 540))
+local squadInfo = text({
 	Text = "",
-	Size = UDim2.fromOffset(220, 30),
-	Position = UDim2.new(1, -290, 0, 17),
-	ZIndex = 22,
-	Parent = idxPanel,
+	Size = UDim2.fromOffset(240, 30),
+	Position = UDim2.new(1, -310, 0, 17),
+	Parent = squadPanel.header,
 })
-local scroll = new("ScrollingFrame", {
-	Size = UDim2.new(1, -30, 1, -84),
-	Position = UDim2.fromOffset(15, 74),
+local sellCommon = button(
+	{ Size = UDim2.fromOffset(200, 44), Position = UDim2.fromOffset(20, 76), Parent = squadPanel.frame },
+	"Sell below Rare",
+	Color3.fromRGB(220, 120, 60)
+)
+local sellRare = button(
+	{ Size = UDim2.fromOffset(200, 44), Position = UDim2.fromOffset(230, 76), Parent = squadPanel.frame },
+	"Sell below Epic",
+	Color3.fromRGB(220, 90, 60)
+)
+local squadScroll = new("ScrollingFrame", {
+	Size = UDim2.new(1, -30, 1, -146),
+	Position = UDim2.fromOffset(15, 132),
 	BackgroundTransparency = 1,
 	ScrollBarThickness = 8,
 	AutomaticCanvasSize = Enum.AutomaticSize.Y,
 	CanvasSize = UDim2.new(),
-	ZIndex = 21,
-	Parent = idxPanel,
+	Parent = squadPanel.frame,
+}, { new("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }) })
+
+local function sellRequest(which)
+	local ok, msg = Remotes.SellPad:InvokeServer(which)
+	if ok then
+		sound(S.Click, 0.8, 1.4)
+		if msg then
+			toast(msg, Color3.fromRGB(120, 255, 140))
+		end
+	else
+		toast(msg or "Can't sell", Color3.fromRGB(255, 120, 120))
+	end
+end
+sellCommon.Activated:Connect(function()
+	sellRequest("belowRare")
+end)
+sellRare.Activated:Connect(function()
+	sellRequest("belowEpic")
+end)
+
+function refreshSquad()
+	if not data or not squadPanel.frame.Visible then
+		return
+	end
+	for _, c in squadScroll:GetChildren() do
+		if not c:IsA("UIListLayout") then
+			c:Destroy()
+		end
+	end
+	squadInfo.Text = string.format("%d/%d  |  OVR %d", data.squadCount, data.slotCount, data.teamOvr)
+	local list = table.clone(data.squad)
+	table.sort(list, function(a, b)
+		return Roster.Ovr(a.id, a.golden) > Roster.Ovr(b.id, b.golden)
+	end)
+	for i, s in list do
+		local e = Roster.ById[s.id]
+		local rarity = Config.Rarities[e.rarity]
+		local row = new("Frame", {
+			Size = UDim2.new(1, -12, 0, 56),
+			BackgroundColor3 = Color3.fromRGB(45, 50, 75),
+			LayoutOrder = i,
+			Parent = squadScroll,
+		}, { corner(12), new("UIStroke", { Thickness = 2, Color = rarity.color }) })
+		local oc = Ui.ovrCard(Roster.Ovr(s.id, s.golden), rarity, UDim2.fromOffset(52, 42), row)
+		oc.Position = UDim2.fromOffset(8, 7)
+		local lb = Ui.leagueBadge(Roster.LeagueById[e.league], UDim2.fromOffset(36, 34), row)
+		lb.Position = UDim2.fromOffset(68, 11)
+		text({
+			Text = (if s.golden then "Golden " else "") .. e.name,
+			Size = UDim2.fromOffset(260, 28),
+			Position = UDim2.fromOffset(114, 4),
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextColor3 = if s.golden then Color3.fromRGB(255, 210, 60) else Color3.new(1, 1, 1),
+			Parent = row,
+		})
+		text({
+			Text = rarity.name .. "  |  " .. Config.FormatRate(Roster.Income(s.id, s.golden)),
+			Size = UDim2.fromOffset(260, 20),
+			Position = UDim2.fromOffset(114, 32),
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextColor3 = rarity.color,
+			Parent = row,
+		})
+		local sell = button(
+			{ Size = UDim2.fromOffset(150, 42), Position = UDim2.new(1, -160, 0, 7), Parent = row },
+			"Sell " .. Config.FormatMoney(Roster.Income(s.id, s.golden) * Config.SellMultiplier),
+			Color3.fromRGB(220, 120, 60)
+		)
+		sell.Activated:Connect(function()
+			sellRequest(s.pad)
+		end)
+	end
+	if #list == 0 then
+		text({
+			Text = "No players yet. Go kick some balls!",
+			Size = UDim2.new(1, -10, 0, 30),
+			TextColor3 = Color3.fromRGB(180, 180, 200),
+			Parent = squadScroll,
+		})
+	end
+end
+
+------------------------------------------------------------------------
+-- Index panel with league tabs
+------------------------------------------------------------------------
+
+local idxPanel = Ui.panel("Player Index", Color3.fromRGB(70, 130, 255), Vector2.new(820, 600))
+local idxCount = text({
+	Text = "",
+	Size = UDim2.fromOffset(260, 30),
+	Position = UDim2.new(1, -330, 0, 17),
+	Parent = idxPanel.header,
+})
+local tabBar = new("ScrollingFrame", {
+	Size = UDim2.new(1, -30, 0, 54),
+	Position = UDim2.fromOffset(15, 72),
+	BackgroundTransparency = 1,
+	ScrollBarThickness = 4,
+	ScrollingDirection = Enum.ScrollingDirection.X,
+	AutomaticCanvasSize = Enum.AutomaticSize.X,
+	CanvasSize = UDim2.new(),
+	Parent = idxPanel.frame,
 }, {
-	new(
-		"UIGridLayout",
-		{
-			CellSize = UDim2.fromOffset(136, 150),
-			CellPadding = UDim2.fromOffset(10, 10),
-			SortOrder = Enum.SortOrder.LayoutOrder,
-		}
-	),
+	new("UIListLayout", {
+		FillDirection = Enum.FillDirection.Horizontal,
+		Padding = UDim.new(0, 6),
+		SortOrder = Enum.SortOrder.LayoutOrder,
+	}),
+})
+local scroll = new("ScrollingFrame", {
+	Size = UDim2.new(1, -30, 1, -142),
+	Position = UDim2.fromOffset(15, 130),
+	BackgroundTransparency = 1,
+	ScrollBarThickness = 8,
+	AutomaticCanvasSize = Enum.AutomaticSize.Y,
+	CanvasSize = UDim2.new(),
+	Parent = idxPanel.frame,
+}, {
+	new("UIGridLayout", {
+		CellSize = UDim2.fromOffset(120, 150),
+		CellPadding = UDim2.fromOffset(8, 8),
+		SortOrder = Enum.SortOrder.LayoutOrder,
+	}),
 	new("UIPadding", { PaddingTop = UDim.new(0, 4), PaddingLeft = UDim.new(0, 4) }),
 })
+
+local idxFilter = "ALL"
 local idxCells = {}
 for _, e in Roster.List do
 	local rarity = Config.Rarities[e.rarity]
-	local cell = new("Frame", {
-		BackgroundColor3 = Color3.fromRGB(40, 44, 65),
-		LayoutOrder = (10 - e.rarity) * 1000 + e.id,
-		ZIndex = 22,
-		Parent = scroll,
-	}, { corner(12), new("UIStroke", { Thickness = 3, Color = rarity.color }) })
+	local cell = new(
+		"Frame",
+		{ BackgroundColor3 = Color3.fromRGB(40, 44, 65), LayoutOrder = (100 - e.ovr) * 1000 + e.id, Parent = scroll },
+		{ corner(12), new("UIStroke", { Thickness = 3, Color = rarity.color }) }
+	)
 	local shirt = new("Frame", {
-		Size = UDim2.fromOffset(70, 66),
-		Position = UDim2.new(0.5, -35, 0, 10),
+		Size = UDim2.fromOffset(60, 56),
+		Position = UDim2.new(0.5, -30, 0, 8),
 		BackgroundColor3 = e.kitPrimary,
-		ZIndex = 23,
 		Parent = cell,
 	}, { corner(10), stroke(2) })
 	local num = text({
 		Text = tostring(e.number),
 		Size = UDim2.fromScale(0.8, 0.7),
 		Position = UDim2.fromScale(0.1, 0.15),
-		ZIndex = 24,
 		Parent = shirt,
 	})
-	local name = text({
-		Text = e.name,
-		Size = UDim2.new(1, -10, 0, 26),
-		Position = UDim2.fromOffset(5, 82),
-		ZIndex = 23,
-		Parent = cell,
-	})
+	local oc = Ui.ovrCard(e.ovr, rarity, UDim2.fromOffset(34, 24), cell)
+	oc.Position = UDim2.fromOffset(4, 4)
+	local lb = Ui.leagueBadge(Roster.LeagueById[e.league], UDim2.fromOffset(26, 24), cell)
+	lb.Position = UDim2.new(1, -30, 0, 4)
+	local name =
+		text({ Text = e.name, Size = UDim2.new(1, -8, 0, 24), Position = UDim2.fromOffset(4, 70), Parent = cell })
 	text({
 		Text = rarity.name,
-		Size = UDim2.new(1, -10, 0, 20),
-		Position = UDim2.fromOffset(5, 108),
+		Size = UDim2.new(1, -8, 0, 18),
+		Position = UDim2.fromOffset(4, 96),
 		TextColor3 = rarity.color,
-		ZIndex = 23,
 		Parent = cell,
 	})
 	local inc = text({
 		Text = Config.FormatRate(e.income),
-		Size = UDim2.new(1, -10, 0, 16),
-		Position = UDim2.fromOffset(5, 128),
+		Size = UDim2.new(1, -8, 0, 16),
+		Position = UDim2.fromOffset(4, 120),
 		TextColor3 = Color3.fromRGB(140, 255, 140),
-		ZIndex = 23,
 		Parent = cell,
 	})
-	idxCells[e.id] = { shirt = shirt, num = num, name = name, inc = inc, entry = e }
+	idxCells[e.id] = { cell = cell, shirt = shirt, num = num, name = name, inc = inc, entry = e }
+end
+
+local tabButtons = {}
+local function addTab(id, label, color, order)
+	local b = button(
+		{ Size = UDim2.fromOffset(if id == "ALL" then 70 else 60, 44), LayoutOrder = order, Parent = tabBar },
+		label,
+		color
+	)
+	b.Activated:Connect(function()
+		idxFilter = id
+		sound(S.Click, 0.5)
+		refreshIndex()
+	end)
+	tabButtons[id] = b
+end
+addTab("ALL", "ALL", Color3.fromRGB(90, 90, 110), 0)
+for i, l in Roster.Leagues do
+	addTab(l.id, l.icon, l.color, i)
 end
 
 function refreshIndex()
@@ -1269,10 +1318,20 @@ function refreshIndex()
 	for _, id in data.discovered do
 		found[id] = true
 	end
-	local count = 0
+	local count, shown, shownFound = 0, 0, 0
 	for id, c in idxCells do
+		local visible = idxFilter == "ALL" or c.entry.league == idxFilter
+		c.cell.Visible = visible
 		if found[id] then
 			count += 1
+		end
+		if visible then
+			shown += 1
+			if found[id] then
+				shownFound += 1
+			end
+		end
+		if found[id] then
 			c.shirt.BackgroundColor3 = c.entry.kitPrimary
 			c.num.Text = tostring(c.entry.number)
 			c.name.Text = c.entry.name
@@ -1284,16 +1343,32 @@ function refreshIndex()
 			c.inc.Visible = false
 		end
 	end
-	idxCount.Text = string.format("Found %d / %d", count, #Roster.List)
+	for id, b in tabButtons do
+		local st = b:FindFirstChildOfClass("UIStroke")
+		st.Color = if id == idxFilter then Color3.new(1, 1, 1) else Color3.new(0, 0, 0)
+		st.Thickness = if id == idxFilter then 4 else 3
+	end
+	local league = Roster.LeagueById[idxFilter]
+	idxCount.Text = if league
+		then string.format("%s %d/%d", league.name, shownFound, shown)
+		else string.format("Found %d / %d", count, #Roster.List)
 end
 
-upgradesButton.Activated:Connect(function()
-	refreshUpgrades()
-	openPanel(upPanel, upScale, { idxPanel })
+------------------------------------------------------------------------
+-- Buttons
+------------------------------------------------------------------------
+
+sideButtonRefs.Upgrades.Activated:Connect(function()
+	Ui.toggle(upPanel, refreshUpgrades)
 end)
-indexButton.Activated:Connect(function()
-	refreshIndex()
-	openPanel(idxPanel, idxScale, { upPanel })
+sideButtonRefs.Squad.Activated:Connect(function()
+	Ui.toggle(squadPanel, refreshSquad)
+end)
+sideButtonRefs.Index.Activated:Connect(function()
+	Ui.toggle(idxPanel, refreshIndex)
+end)
+sideButtonRefs.Matches.Activated:Connect(function()
+	MatchUi.Toggle()
 end)
 
 ------------------------------------------------------------------------
@@ -1308,9 +1383,13 @@ local function applyData(d)
 	refreshHud()
 	refreshUpgrades()
 	refreshIndex()
+	refreshSquad()
+	MatchUi.SetData(d)
 end
 
 Remotes.DataChanged.OnClientEvent:Connect(applyData)
 task.spawn(function()
 	applyData(Remotes.GetData:InvokeServer())
 end)
+
+Idle.Start()

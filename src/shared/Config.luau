@@ -1,15 +1,16 @@
 -- Game-wide tuning. Everything balance-related lives here.
 local Config = {}
 
--- Rarities, from most common to rarest.
+-- Rarities, from most common to rarest. minOvr: lowest overall that lands in this tier.
 Config.Rarities = {
-	{ name = "Common", color = Color3.fromRGB(190, 190, 190), income = 1, scale = 1.5 },
-	{ name = "Uncommon", color = Color3.fromRGB(90, 220, 90), income = 3, scale = 1.5 },
-	{ name = "Rare", color = Color3.fromRGB(60, 150, 255), income = 9, scale = 1.55 },
-	{ name = "Epic", color = Color3.fromRGB(180, 80, 255), income = 28, scale = 1.6 },
-	{ name = "Legendary", color = Color3.fromRGB(255, 195, 40), income = 90, scale = 1.7 },
-	{ name = "Mythic", color = Color3.fromRGB(255, 60, 100), income = 320, scale = 1.85 },
-	{ name = "GOAT", color = Color3.fromRGB(0, 255, 230), income = 1500, scale = 2.1 },
+	{ name = "Common", color = Color3.fromRGB(190, 190, 190), income = 1, scale = 1.5, minOvr = 0 },
+	{ name = "Uncommon", color = Color3.fromRGB(90, 220, 90), income = 3, scale = 1.5, minOvr = 65 },
+	{ name = "Rare", color = Color3.fromRGB(60, 150, 255), income = 9, scale = 1.55, minOvr = 72 },
+	{ name = "Epic", color = Color3.fromRGB(180, 80, 255), income = 28, scale = 1.6, minOvr = 78 },
+	{ name = "Legendary", color = Color3.fromRGB(255, 195, 40), income = 90, scale = 1.7, minOvr = 83 },
+	{ name = "Mythic", color = Color3.fromRGB(255, 60, 100), income = 320, scale = 1.85, minOvr = 87 },
+	{ name = "Icon", color = Color3.fromRGB(255, 245, 200), income = 750, scale = 1.95, minOvr = 90 },
+	{ name = "GOAT", color = Color3.fromRGB(0, 255, 230), income = 1600, scale = 2.1, minOvr = 99 },
 }
 Config.RarityIndex = {}
 for i, r in Config.Rarities do
@@ -23,38 +24,20 @@ Config.ZoneLength = 75
 
 -- Zones: farther = rarer. Weights are relative chances per rarity index.
 Config.Zones = {
-	{ name = "Sunday League", weights = { 80, 18, 2, 0, 0, 0, 0 } },
-	{ name = "Lower Leagues", weights = { 45, 40, 14, 1, 0, 0, 0 } },
-	{ name = "Pro Leagues", weights = { 0, 45, 40, 14, 1, 0, 0 } },
-	{ name = "Top Flight", weights = { 0, 0, 50, 40, 9.5, 0.5, 0 } },
-	{ name = "Champions", weights = { 0, 0, 0, 55, 38, 6.9, 0.1 } },
-	{ name = "Ballon d'Or", weights = { 0, 0, 0, 20, 55, 24, 1 } },
-	{ name = "GOAT Zone", weights = { 0, 0, 0, 0, 45, 47, 8 } },
+	{ name = "Sunday League", weights = { 80, 18, 2, 0, 0, 0, 0, 0 } },
+	{ name = "Lower Leagues", weights = { 45, 40, 14, 1, 0, 0, 0, 0 } },
+	{ name = "Pro Leagues", weights = { 0, 45, 40, 14, 1, 0, 0, 0 } },
+	{ name = "Top Flight", weights = { 0, 0, 50, 40, 9.5, 0.5, 0, 0 } },
+	{ name = "Champions", weights = { 0, 0, 0, 55, 38, 6.5, 0.45, 0.05 } },
+	{ name = "Ballon d'Or", weights = { 0, 0, 0, 20, 55, 22, 2.7, 0.3 } },
+	{ name = "GOAT Zone", weights = { 0, 0, 0, 0, 40, 44, 13, 3 } },
 }
 
 -- Upgrades. cost(level) = base * growth ^ level, where level is the current level.
 Config.Upgrades = {
-	Power = {
-		display = "Kick Power",
-		desc = "Kick the ball farther",
-		base = 50,
-		growth = 2.0,
-		max = 12,
-	},
-	Luck = {
-		display = "Lucky Boots",
-		desc = "Better odds of rare players",
-		base = 120,
-		growth = 2.3,
-		max = 10,
-	},
-	Slots = {
-		display = "Squad Size",
-		desc = "More pads for players",
-		base = 60,
-		growth = 1.75,
-		max = 14,
-	},
+	Power = { display = "Kick Power", desc = "Kick the ball farther", base = 50, growth = 2.0, max = 12 },
+	Luck = { display = "Lucky Boots", desc = "Better odds of rare players", base = 120, growth = 2.3, max = 10 },
+	Slots = { display = "Squad Size", desc = "More pads for players", base = 60, growth = 1.75, max = 14 },
 }
 
 Config.StartSlots = 6
@@ -62,8 +45,38 @@ Config.MaxSlots = 20
 Config.SellMultiplier = 20 -- sell value = income per second * this
 Config.GoldenChance = 0.04
 Config.GoldenMultiplier = 3
+Config.GoldenOvrBonus = 3
 Config.KickCooldown = 1.0
 Config.RunnerSpeed = 75
+
+-- Rebirth: resets cash, upgrades and squad for a permanent income boost.
+Config.RebirthBase = 250000
+Config.RebirthGrowth = 4
+Config.RebirthBonus = 0.5 -- +50% income per rebirth
+
+function Config.RebirthCost(rebirths: number): number
+	return math.floor(Config.RebirthBase * Config.RebirthGrowth ^ rebirths)
+end
+
+function Config.IncomeMultiplier(rebirths: number?): number
+	return 1 + Config.RebirthBonus * (rebirths or 0)
+end
+
+-- Matches against AI clubs. ovr = their team rating.
+Config.MatchOpponents = {
+	{ name = "Sunday Strollers", ovr = 50, reward = 150, color = Color3.fromRGB(150, 150, 150) },
+	{ name = "Pub Rovers FC", ovr = 58, reward = 700, color = Color3.fromRGB(120, 200, 120) },
+	{ name = "Lower League Lads", ovr = 65, reward = 3000, color = Color3.fromRGB(90, 220, 90) },
+	{ name = "Mid-Table Mediocrity", ovr = 71, reward = 12000, color = Color3.fromRGB(60, 150, 255) },
+	{ name = "Europa Nights", ovr = 77, reward = 50000, color = Color3.fromRGB(180, 80, 255) },
+	{ name = "Champions Elite", ovr = 82, reward = 220000, color = Color3.fromRGB(255, 195, 40) },
+	{ name = "Galacticoz XI", ovr = 87, reward = 1000000, color = Color3.fromRGB(255, 60, 100) },
+	{ name = "All-Time Legends XI", ovr = 92, reward = 6000000, color = Color3.fromRGB(0, 255, 230) },
+}
+Config.MatchCooldown = 25
+Config.MatchDuration = 26 -- seconds the match viewer plays for
+Config.PvpRewardSeconds = 90 -- PvP winner gets this many seconds of the richer player's income
+Config.YouthOvr = 40 -- filler when a squad has fewer than 11 players
 
 function Config.MaxDistance(powerLevel: number): number
 	return math.min(80 + 38 * powerLevel, Config.PitchLength - 15)

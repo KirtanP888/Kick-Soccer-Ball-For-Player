@@ -4,27 +4,68 @@
     "$className": "DataModel",
     "ReplicatedStorage": {
       "$className": "ReplicatedStorage",
-      "Shared": { "$path": "src/shared" },
+      "Shared": {
+        "$path": "src/shared"
+      },
       "Remotes": {
         "$className": "Folder",
-        "KickRequest": { "$className": "RemoteEvent" },
-        "BallKicked": { "$className": "RemoteEvent" },
-        "Caught": { "$className": "RemoteEvent" },
-        "Notify": { "$className": "RemoteEvent" },
-        "DataChanged": { "$className": "RemoteEvent" },
-        "BuyUpgrade": { "$className": "RemoteFunction" },
-        "GetData": { "$className": "RemoteFunction" }
+        "KickRequest": {
+          "$className": "RemoteEvent"
+        },
+        "BallKicked": {
+          "$className": "RemoteEvent"
+        },
+        "Caught": {
+          "$className": "RemoteEvent"
+        },
+        "Notify": {
+          "$className": "RemoteEvent"
+        },
+        "DataChanged": {
+          "$className": "RemoteEvent"
+        },
+        "BuyUpgrade": {
+          "$className": "RemoteFunction"
+        },
+        "GetData": {
+          "$className": "RemoteFunction"
+        },
+        "ChallengeIncoming": {
+          "$className": "RemoteEvent"
+        },
+        "ChallengeRespond": {
+          "$className": "RemoteEvent"
+        },
+        "MatchStart": {
+          "$className": "RemoteEvent"
+        },
+        "MatchResult": {
+          "$className": "RemoteEvent"
+        },
+        "SellPad": {
+          "$className": "RemoteFunction"
+        },
+        "Rebirth": {
+          "$className": "RemoteFunction"
+        },
+        "MatchRequest": {
+          "$className": "RemoteFunction"
+        }
       }
     },
     "ServerScriptService": {
       "$className": "ServerScriptService",
-      "Server": { "$path": "src/server" }
+      "Server": {
+        "$path": "src/server"
+      }
     },
     "StarterPlayer": {
       "$className": "StarterPlayer",
       "StarterPlayerScripts": {
         "$className": "StarterPlayerScripts",
-        "Client": { "$path": "src/client" }
+        "Client": {
+          "$path": "src/client"
+        }
       }
     },
     "Workspace": {
