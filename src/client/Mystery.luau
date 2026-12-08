@@ -60,6 +60,15 @@ local function setBody(model, visible)
 	end
 end
 
+-- The face on the real model (only used as the silhouette in the fallback below)
+local function setFace(model, visible)
+	for _, d in model:GetDescendants() do
+		if d:IsA("Decal") then
+			d.LocalTransparencyModifier = if visible then 0 else 1
+		end
+	end
+end
+
 -- A posable local copy of the rig: every body part with its pivot name, offset and size.
 local function makeCopy(model)
 	local S = model:GetAttribute("S")
@@ -76,9 +85,15 @@ local function makeCopy(model)
 	end
 	copy.Name = "Hatch"
 	local parts = {}
+	-- The face and shirt number: hidden while it's a silhouette, back with the colours
+	local marks = {}
 	for _, d in copy:GetDescendants() do
 		if d:IsA("BillboardGui") or d:IsA("Highlight") or d:IsA("Script") or d:IsA("LocalScript") then
 			d:Destroy()
+		elseif d:IsA("Decal") then
+			table.insert(marks, { inst = d, prop = "Transparency", on = d.Transparency, off = 1 })
+		elseif d:IsA("SurfaceGui") then
+			table.insert(marks, { inst = d, prop = "Enabled", on = d.Enabled, off = false })
 		end
 	end
 	for _, p in copy:GetChildren() do
@@ -109,6 +124,7 @@ local function makeCopy(model)
 	return {
 		model = copy,
 		parts = parts,
+		marks = marks,
 		S = S,
 		rootCf = rootCf,
 		ground = rootCf.Position.Y - 3.03 * S,
@@ -131,10 +147,14 @@ local function poseCopy(c, k: number, at: CFrame, tilt: CFrame, pose)
 	workspace:BulkMoveTo(parts, cfs, Enum.BulkMoveMode.FireCFrameChanged)
 end
 
+-- A colour makes it a plain silhouette (no face); no colour puts the real look back
 local function paint(c, color: Color3?, material)
 	for _, info in c.parts do
 		info.part.Color = color or info.color
 		info.part.Material = material or info.material
+	end
+	for _, m in c.marks do
+		m.inst[m.prop] = if color then m.off else m.on
 	end
 end
 
@@ -221,6 +241,7 @@ function Mystery.Reveal(model)
 	setBall(model, true)
 	if a.fallback or not ensureCopy(model, a) then
 		setBody(model, true)
+		setFace(model, true)
 		setTags(model, true)
 		a.highlight:Destroy()
 		return
@@ -422,6 +443,7 @@ function Mystery.Start()
 					if a.tries > 5 then
 						a.fallback = true
 						setBody(model, true)
+						setFace(model, false)
 						a.highlight.Adornee = model
 						a.highlight.Parent = model
 					end

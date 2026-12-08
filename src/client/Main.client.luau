@@ -1103,14 +1103,22 @@ Remotes.BallKicked.OnClientEvent:Connect(
 		local cutToLanding = false
 		local shownZone = Config.ZoneForDistance(math.max(0, land.Z))
 		FieldStream.Prefetch(restPos.Z)
-		-- The server already knows where this kick stops, so a goal rises there now and the
-		-- ball ends up in the back of the net. (Required here, not at the top: this script
-		-- is at Luau's 200-locals limit.)
+		-- The server already knows where this kick stops, so a goal is built there now and
+		-- the ball ends up in the back of the net. It stays hidden until the ball lands, so
+		-- the shot from behind it is just the ball dropping out of the sky. (Required here,
+		-- not at the top: this script is at Luau's 200-locals limit.)
 		local GoalFx = require(script.Parent:WaitForChild("GoalFx"))
 		local restZone = Config.ZoneForDistance(math.max(0, restPos.Z))
 		local goalColor = Config.Rarities[math.min(restZone, #Config.Rarities)].color
-		local goal = GoalFx.Spawn(restPos, dir, goalColor, roll)
+		local goal = GoalFx.Spawn(restPos, dir, goalColor, roll, true)
 		local scored = false
+		-- The roll keeps its pace into the goal and smashes into the back netting (at
+		-- smashR, a share of the roll time), then drops back to where it rests
+		local backAlong = roll + GoalFx.Depth - goal.inside - 1.2
+		local v0 = math.max(2 * roll, 1.9 * backAlong)
+		local v1 = v0 * 0.45
+		local smashR = 2 * backAlong / (v0 + v1)
+		local smashed = false
 		if mine then
 			followBall = ball
 			camSpeed = 7
@@ -1132,6 +1140,7 @@ Remotes.BallKicked.OnClientEvent:Connect(
 			else
 				if not landed then
 					landed = true
+					goal:Rise()
 					local landZone = Config.ZoneForDistance(math.max(0, land.Z))
 					local color = Config.Rarities[math.min(landZone, #Config.Rarities)].color
 					burst(land, color, landZone >= 5)
@@ -1149,7 +1158,13 @@ Remotes.BallKicked.OnClientEvent:Connect(
 				local bt = t - flight
 				-- Slows down evenly from landing speed to a stop at restPos
 				local r = math.clamp(bt / rollTime, 0, 1)
-				local along = roll * (1 - (1 - r) ^ 2)
+				local along
+				if r < smashR then
+					along = v0 * r - (v0 - v1) / (2 * smashR) * r * r
+				else
+					local u = (r - smashR) / (1 - smashR)
+					along = backAlong + (roll - backAlong) * (1 - (1 - u) ^ 2)
+				end
 				local lift = 0
 				if bt < bounceEnd then
 					for i, b in plan do
@@ -1171,6 +1186,19 @@ Remotes.BallKicked.OnClientEvent:Connect(
 					spinRate = 12
 				else
 					spinRate = 14 * (1 - r)
+				end
+				if r >= smashR and r < 1 then
+					-- Off the back netting: a little drop-hop as it comes back out
+					local u = (r - smashR) / (1 - smashR)
+					lift = math.sin(math.min(u * 2.5, 1) * math.pi) * 0.9
+					if not smashed then
+						smashed = true
+						dust(landTop + dir * backAlong - Vector3.new(0, 1, 0), 1)
+						if mine then
+							sound(S.Bounce, 1, 0.75)
+							shake(1, 0.3)
+						end
+					end
 				end
 				pos = landTop + dir * along + Vector3.new(0, lift, 0)
 				-- Over the line: GOAL!

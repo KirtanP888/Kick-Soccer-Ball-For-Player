@@ -24,8 +24,8 @@ local qPanel = Ui.panel("Quests", Color3.fromRGB(240, 180, 30), Vector2.new(660,
 local qTab = "daily"
 local qTabButtons = {}
 local qScroll = new("ScrollingFrame", {
-	Size = UDim2.new(1, -20, 1, -150),
-	Position = UDim2.fromOffset(10, 140),
+	Size = UDim2.new(1, -20, 1, -172),
+	Position = UDim2.fromOffset(10, 162),
 	BackgroundTransparency = 1,
 	ScrollBarThickness = 8,
 	AutomaticCanvasSize = Enum.AutomaticSize.Y,
@@ -38,8 +38,8 @@ local qScroll = new("ScrollingFrame", {
 })
 local qInfo = text({
 	Text = "",
-	Size = UDim2.new(1, -230, 0, 22),
-	Position = UDim2.fromOffset(20, 112),
+	Size = UDim2.new(1, -40, 0, 22),
+	Position = UDim2.fromOffset(24, 132),
 	TextColor3 = Color3.fromRGB(200, 205, 225),
 	TextXAlignment = Enum.TextXAlignment.Left,
 	ZIndex = 21,
@@ -58,9 +58,9 @@ end
 
 local function rewardText(coins: number, cash: number): string
 	if cash > 0 then
-		return string.format("🪙 %d  +  %s", coins, Config.FormatMoney(cash))
+		return string.format("%d Coins  +  %s", coins, Config.FormatMoney(cash))
 	end
-	return string.format("🪙 %d", coins)
+	return string.format("%d Coins", coins)
 end
 
 local claiming = false
@@ -91,14 +91,14 @@ local function questRow(order, title, value, goal, reward, state, onClaim, sub)
 	}, { corner(14), stroke(2, if state == "claim" then Color3.fromRGB(255, 210, 60) else nil) })
 	text({
 		Text = title,
-		Size = UDim2.new(1, -190, 0, 26),
+		Size = UDim2.new(1, -200, 0, 26),
 		Position = UDim2.fromOffset(14, 8),
 		TextXAlignment = Enum.TextXAlignment.Left,
 		ZIndex = 22,
 		Parent = row,
 	})
 	local bar = new("Frame", {
-		Size = UDim2.new(1, -190, 0, 18),
+		Size = UDim2.new(1, -200, 0, 18),
 		Position = UDim2.fromOffset(14, 38),
 		BackgroundColor3 = Color3.fromRGB(30, 34, 50),
 		ZIndex = 22,
@@ -118,7 +118,7 @@ local function questRow(order, title, value, goal, reward, state, onClaim, sub)
 	})
 	text({
 		Text = (sub or "") .. reward,
-		Size = UDim2.new(1, -190, 0, 20),
+		Size = UDim2.new(1, -200, 0, 20),
 		Position = UDim2.fromOffset(14, 60),
 		TextColor3 = Color3.fromRGB(255, 220, 120),
 		TextXAlignment = Enum.TextXAlignment.Left,

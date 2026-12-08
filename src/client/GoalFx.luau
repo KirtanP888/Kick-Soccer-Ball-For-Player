@@ -1,9 +1,11 @@
 -- A goal that rises out of the grass wherever a kick is going to stop, so every kick
 -- ends in the back of the net. The server decides the shot as you kick, so the client
 -- knows the resting spot straight away (BallKicked) and builds the goal around it.
---   GoalFx.Spawn(restPos, dir, color) -> goal
+--   GoalFx.Spawn(restPos, dir, color, roll, hidden) -> goal
+--     hidden: built but kept out of the world until goal:Rise()
 --     goal.linePos (goal line centre), goal.dir (into the net), goal.frame (+Z into the net)
 --     goal.lineAlong: how far past the landing spot the ball crosses the line
+--     goal:Rise()       rises out of the grass (Spawn does this unless hidden)
 --     goal:Score(big)   net bulge, pyro on the posts, lights
 --     goal:Remove(delay) sinks back into the grass
 --   GoalFx.Near(pos)  the live goal whose mouth is nearest pos (camera shots)
@@ -201,13 +203,13 @@ end
 
 -- Puts every part where it belongs this frame: rising out of the ground, bulging net.
 function Goal:_place(now: number)
-	local rise = math.clamp((now - self.born) / RISE_TIME, 0, 1)
+	local rise = if self.born then math.clamp((now - self.born) / RISE_TIME, 0, 1) else 0
 	local sink = if self.sinkAt then math.clamp((now - self.sinkAt) / 0.8, 0, 1) else 0
 	local y = -(H + 2) * ((1 - rise) ^ 3 + sink * sink)
 	local bulge = 0
 	if self.scoredAt then
 		local t = now - self.scoredAt
-		bulge = math.exp(-3.2 * t) * math.sin(t * 13) * 3.2
+		bulge = math.exp(-3.2 * t) * math.sin(t * 13) * (self.bulge or 3.2)
 	end
 	local parts, cfs = {}, {}
 	for _, info in self.parts do
@@ -242,7 +244,7 @@ function Goal:_animate()
 end
 
 -- restPos: where the ball stops (centre of the ball). dir: flat direction of travel.
-function GoalFx.Spawn(restPos: Vector3, dir: Vector3, color: Color3?, roll: number?)
+function GoalFx.Spawn(restPos: Vector3, dir: Vector3, color: Color3?, roll: number?, hidden: boolean?)
 	dir = Vector3.new(dir.X, 0, dir.Z)
 	dir = if dir.Magnitude > 0.01 then dir.Unit else Vector3.zAxis
 	local across = dir:Cross(Vector3.yAxis)
@@ -270,20 +272,33 @@ function GoalFx.Spawn(restPos: Vector3, dir: Vector3, color: Color3?, roll: numb
 	self.parts = {}
 	self.model = Instance.new("Model")
 	self.model.Name = "Goal"
-	self.born = os.clock()
 	build(self, color or Color3.new(1, 1, 1))
-	self.model.Parent = folder
 	live[self] = true
+	if not hidden then
+		self:Rise()
+	end
+	return self
+end
+
+-- Out of the grass now (a hidden goal waits for this)
+function Goal:Rise()
+	if self.born then
+		return
+	end
+	self.born = os.clock()
+	self.model.Parent = folder
 	self:_place(self.born)
 	self:_animate()
-	return self
 end
 
 function Goal:Score(big: boolean?)
 	if self.scoredAt then
 		return
 	end
+	self:Rise()
 	self.scoredAt = os.clock()
+	-- Your own shots hit the net harder
+	self.bulge = if big then 4.6 else 3.2
 	self:_animate()
 	for _, e in self.pyro do
 		e:Emit(if big then 60 else 25)
@@ -310,7 +325,10 @@ end
 
 function Goal:Remove(delay: number?)
 	task.delay(delay or 0, function()
-		if self.model.Parent and not self.sinkAt then
+		if not self.born then
+			-- Never came up: nothing to sink
+			self:Destroy()
+		elseif self.model.Parent and not self.sinkAt then
 			self.sinkAt = os.clock()
 			self:_animate()
 		end
