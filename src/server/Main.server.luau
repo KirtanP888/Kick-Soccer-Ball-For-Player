@@ -55,9 +55,6 @@ end
 local NUMBER_KEYS = {
 	"money",
 	"coins",
-	"power",
-	"luck",
-	"slots",
 	"rebirths",
 	"trophies",
 	"kicks",
@@ -67,13 +64,15 @@ local NUMBER_KEYS = {
 	"milestones",
 }
 
+-- Every upgrade level lives in the save under its Config key (power, luck, bounce...)
+for _, name in Config.UpgradeOrder do
+	table.insert(NUMBER_KEYS, Config.Upgrades[name].key)
+end
+
 local function defaultData()
-	return {
+	local data = {
 		money = 0,
 		coins = 0,
-		power = 0,
-		luck = 0,
-		slots = 0,
 		rebirths = 0,
 		trophies = 0,
 		kicks = 0,
@@ -90,6 +89,10 @@ local function defaultData()
 		receipts = {}, -- recent developer product PurchaseIds (idempotency log)
 		settings = { music = true, sfx = true, autoKick = false },
 	}
+	for _, name in Config.UpgradeOrder do
+		data[Config.Upgrades[name].key] = 0
+	end
+	return data
 end
 
 local function fromSave(saved)
@@ -102,9 +105,10 @@ local function fromSave(saved)
 			data[k] = saved[k]
 		end
 	end
-	data.power = math.clamp(math.floor(data.power), 0, Config.Upgrades.Power.max)
-	data.luck = math.clamp(math.floor(data.luck), 0, Config.Upgrades.Luck.max)
-	data.slots = math.clamp(math.floor(data.slots), 0, Config.Upgrades.Slots.max)
+	for _, name in Config.UpgradeOrder do
+		local u = Config.Upgrades[name]
+		data[u.key] = math.clamp(math.floor(data[u.key]), 0, u.max)
+	end
 	data.bestLeague = math.clamp(math.floor(data.bestLeague), 1, #Config.TrophyLeagues)
 	data.potion = math.clamp(data.potion, 0, Config.PotionMaxSeconds)
 	for pad, s in (if type(saved.squad) == "table" then saved.squad else {}) do
@@ -268,6 +272,7 @@ end
 
 local function incomeMultiplier(st): number
 	return Config.IncomeMultiplier(st.data.rebirths)
+		* Config.SponsorMultiplier(st.data.sponsor)
 		* (1 + Config.TrophyLeagues[leagueIndex(st)].income)
 		* (if hasPass(st, "DoubleCash") then Config.DoubleCashMultiplier else 1)
 end
@@ -350,10 +355,7 @@ local function snapshot(st)
 		table.insert(owned, id)
 	end
 	local claimable, streak = dailyStatus(st)
-	return {
-		power = d.power,
-		luck = d.luck,
-		slots = d.slots,
+	local snap = {
 		rebirths = d.rebirths,
 		trophies = d.trophies,
 		league = leagueIndex(st),
@@ -377,6 +379,11 @@ local function snapshot(st)
 		daily = { claimable = claimable, streak = streak, reward = Config.DailyRewards[streak] },
 		milestones = d.milestones,
 	}
+	for _, name in Config.UpgradeOrder do
+		local key = Config.Upgrades[name].key
+		snap[key] = d[key]
+	end
+	return snap
 end
 
 local function pushData(st)
@@ -564,7 +571,7 @@ local function attachSellPrompt(st, padIndex, rig)
 	if not s then
 		return
 	end
-	local value = Roster.Income(s.id, s.golden) * Config.SellMultiplier
+	local value = Roster.Income(s.id, s.golden) * Config.SellValueMultiplier(st.data.agent)
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.ActionText = "Sell for " .. Config.FormatMoney(value)
 	prompt.ObjectText = (if s.golden then "Golden " else "")
@@ -660,7 +667,7 @@ function sellFootballer(st, padIndex, quiet)
 	if not s then
 		return 0
 	end
-	local value = Roster.Income(s.id, s.golden) * Config.SellMultiplier
+	local value = Roster.Income(s.id, s.golden) * Config.SellValueMultiplier(st.data.agent)
 	st.data.squad[key] = nil
 	local rig = st.rigs[padIndex]
 	if rig then
@@ -1015,8 +1022,8 @@ end)
 -- Kicking
 ------------------------------------------------------------------------
 
-local function rollRarity(zone, mult)
-	local weights = Config.WeightsFor(zone, mult)
+local function rollRarity(zone, mult, scoutMult)
+	local weights = Config.WeightsFor(zone, mult, scoutMult)
 	local total = 0
 	for _, w in weights do
 		total += w
@@ -1054,15 +1061,15 @@ local CELEBRATIONS = { "siuu", "kneeslide", "backflip", "airplane", "juggle", "s
 local SIGNATURE =
 	{ Pendaldo = "siuu", Pessi = "skypoint", Mbappy = "airplane", Ronaldinhoo = "juggle", Pelay = "backflip" }
 
-local function onLand(st, landPos: Vector3, zone: number, distance: number, start: Vector3)
+local function onLand(st, landPos: Vector3, zone: number, distance: number, start: Vector3, roll: number)
 	st.kicking = false
 	if not st.player.Parent or not st.plot then
 		return
 	end
 	local mult = luckMult(st)
-	local rarity = rollRarity(zone, mult)
+	local rarity = rollRarity(zone, mult, Config.ScoutMultiplier(st.data.scout))
 	local entry = pickFootballer(rarity)
-	local golden = rng:NextNumber() < Config.GoldenChanceFor(mult)
+	local golden = rng:NextNumber() < Config.GoldenChanceFor(mult, st.data.golden)
 	local income = Roster.Income(entry.id, golden)
 
 	local isNew = not st.data.discovered[entry.id]
@@ -1079,7 +1086,7 @@ local function onLand(st, landPos: Vector3, zone: number, distance: number, star
 			sellFootballer(st, weakest)
 			pad = weakest
 		else
-			local value = income * Config.SellMultiplier
+			local value = income * Config.SellValueMultiplier(st.data.agent)
 			addMoney(st, value)
 			result.autoSold = value
 		end
@@ -1090,10 +1097,10 @@ local function onLand(st, landPos: Vector3, zone: number, distance: number, star
 	rig.model:SetAttribute("CelebFx", st.data.equipped.celebration)
 	Cosmetics.StyleBall(rig.ball, st.data.equipped.ball)
 	local h = Rig.RootHeight(rig)
-	-- The kicked ball bounces on and stops Config.BallRoll studs past the landing spot
-	-- (the client draws that). The player stands just behind it, facing home, ball at their feet.
+	-- The kicked ball bounced and rolled `roll` studs past where it first landed (the client
+	-- draws that). The player stands just behind it, facing home, ball at their feet.
 	local dir = Vector3.new(landPos.X - start.X, 0, landPos.Z - start.Z).Unit
-	local rest = landPos + dir * Config.BallRoll
+	local rest = landPos + dir * roll
 	local face = Vector3.new(st.plot.x - rest.X, 0, -4 - rest.Z).Unit
 	local standAt = rest - face * 1.3 * rig.S
 	landPos = Vector3.new(standAt.X, 0, standAt.Z)
@@ -1134,7 +1141,8 @@ local function onLand(st, landPos: Vector3, zone: number, distance: number, star
 		celebTime = 0,
 		celebDur = if entry.rarity >= 5 then 2.2 else 1.6,
 		phase = 0,
-		speed = Config.RunnerSpeed + entry.rarity * 4,
+		-- Far catches sprint home faster so nobody waits half a minute
+		speed = math.clamp(rest.Z / 7, Config.RunnerSpeed, Config.RunnerMaxSpeed) + entry.rarity * 4,
 	})
 
 	result.model = rig.model
@@ -1191,22 +1199,20 @@ Remotes.KickRequest.OnServerEvent:Connect(function(player, power)
 	st.kicking = true
 	st.lastKick = now
 
-	local perfect = power >= 0.92
-	local maxD = Config.MaxDistance(st.data.power)
-	local distance = math.max(10, maxD * power * (if perfect then 1.08 else 1))
-	distance = math.min(distance, Config.PitchLength - 12)
+	local carry, roll, distance, perfect = Config.Shot(st.data, power, rng:NextNumber())
 
 	local start = st.plot.kickSpot.Position + Vector3.new(0, 1, 0)
-	local side = rng:NextNumber(-1, 1) * math.min(30, distance * 0.08)
+	local side = rng:NextNumber(-1, 1) * math.min(30, carry * 0.04)
 	local landX = math.clamp(start.X + side, -Config.PitchWidth / 2 + 10, Config.PitchWidth / 2 - 10)
-	local land = Vector3.new(landX, 0, start.Z + distance)
-	local zone = Config.ZoneForDistance(math.max(0, land.Z))
-	local flight = 1.4 + distance / 320
-	local height = 14 + distance * 0.18
+	local land = Vector3.new(landX, 0, start.Z + carry)
+	-- The zone is wherever the ball finally stops, so the bounce and roll count
+	local zone = Config.ZoneForDistance(math.max(0, start.Z + distance))
+	local flight = Config.FlightTime(carry)
+	local height = Config.FlightHeight(carry)
 	local style = { ball = st.data.equipped.ball, trail = st.data.equipped.trail }
 
-	Remotes.BallKicked:FireAllClients(player.UserId, start, land, flight, height, perfect, zone, style)
-	task.delay(flight, onLand, st, land, zone, distance, start)
+	Remotes.BallKicked:FireAllClients(player.UserId, start, land, flight, height, perfect, zone, style, roll)
+	task.delay(flight + Config.RollTime(carry, roll), onLand, st, land, zone, distance, start, roll)
 end)
 
 ------------------------------------------------------------------------
@@ -1332,7 +1338,7 @@ RunService.Heartbeat:Connect(function(dt)
 		else
 			r.pos += flat.Unit * step
 		end
-		r.phase += dt * r.speed * 0.22
+		r.phase += dt * math.min(r.speed, 320) * 0.22
 		local dir = if dist > 0.01 then flat.Unit else r.face
 		local y = groundY(r.pos.Z) + h
 		local pos = Vector3.new(r.pos.X, y, r.pos.Z)
@@ -1383,7 +1389,10 @@ end)
 -- Upgrades, selling, rebirth
 ------------------------------------------------------------------------
 
-local upgradeKeys = { Power = "power", Luck = "luck", Slots = "slots" }
+local upgradeKeys = {}
+for name, u in Config.Upgrades do
+	upgradeKeys[name] = u.key
+end
 
 Remotes.BuyUpgrade.OnServerInvoke = function(player, name)
 	local st = states[player]
@@ -1410,6 +1419,18 @@ Remotes.BuyUpgrade.OnServerInvoke = function(player, name)
 	st.data[key] = level + 1
 	if name == "Slots" then
 		refreshPads(st)
+	elseif name == "Sponsor" then
+		recomputeIncome(st)
+	elseif name == "Agent" then
+		-- Sell prompts show the price, which just went up
+		for pad, rig in st.rigs do
+			local s = st.data.squad[tostring(pad)]
+			local prompt = s and rig.model:FindFirstChildWhichIsA("ProximityPrompt", true)
+			if prompt then
+				prompt.ActionText = "Sell for "
+					.. Config.FormatMoney(Roster.Income(s.id, s.golden) * Config.SellValueMultiplier(st.data.agent))
+			end
+		end
 	end
 	pushData(st)
 	return true, snapshot(st)
@@ -1460,9 +1481,9 @@ Remotes.Rebirth.OnServerInvoke = function(player)
 	end
 	clearSquadModels(st)
 	st.data.squad = {}
-	st.data.power = 0
-	st.data.luck = 0
-	st.data.slots = 0
+	for _, name in Config.UpgradeOrder do
+		st.data[Config.Upgrades[name].key] = 0
+	end
 	st.data.rebirths += 1
 	setMoney(st, 0)
 	refreshPads(st)

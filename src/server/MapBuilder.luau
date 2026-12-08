@@ -3,91 +3,26 @@ local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local Stadium = require(ReplicatedStorage.Shared.Stadium)
 
 local MapBuilder = {}
 
 local W = Config.PitchWidth
-local L = Config.PitchLength
 local HALF = W / 2
 local PLOT_COUNT = 6
 local PLOT_WIDTH = 48
 local BACK_Z = -112
 
-local rng = Random.new(42)
-
-local MAX_PART = 2000
-
-local function part(props)
-	-- Parts can't be longer than 2048 studs: split very long Z runs (walls, stands) into pieces
-	local size = props.Size
-	if size and size.Z > MAX_PART and props.Position and not props.CFrame then
-		local count = math.ceil(size.Z / MAX_PART)
-		local seg = size.Z / count
-		local first
-		for i = 1, count do
-			local sub = table.clone(props)
-			sub.Size = Vector3.new(size.X, size.Y, seg)
-			sub.Position = props.Position + Vector3.new(0, 0, -size.Z / 2 + seg * (i - 0.5))
-			local made = part(sub)
-			first = first or made
-		end
-		return first
-	end
-	local p = Instance.new("Part")
-	p.Anchored = true
-	p.TopSurface = Enum.SurfaceType.Smooth
-	p.BottomSurface = Enum.SurfaceType.Smooth
-	p.Material = Enum.Material.SmoothPlastic
-	for k, v in props do
-		if k ~= "Parent" then
-			p[k] = v
-		end
-	end
-	p.Parent = props.Parent
-	return p
-end
-
-local function label(parent, text, color, font)
-	local t = Instance.new("TextLabel")
-	t.BackgroundTransparency = 1
-	t.Size = UDim2.fromScale(1, 1)
-	t.Font = font or Enum.Font.FredokaOne
-	t.TextScaled = true
-	t.Text = text
-	t.TextColor3 = color or Color3.new(1, 1, 1)
-	local s = Instance.new("UIStroke")
-	s.Thickness = 3
-	s.Parent = t
-	t.Parent = parent
-	return t
-end
-
-local function surfaceText(p: BasePart, face: Enum.NormalId, text: string, color: Color3?, bg: Color3?)
-	local sg = Instance.new("SurfaceGui")
-	sg.Face = face
-	sg.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
-	sg.PixelsPerStud = 20
-	sg.LightInfluence = 0
-	sg.Parent = p
-	if bg then
-		local f = Instance.new("Frame")
-		f.Size = UDim2.fromScale(1, 1)
-		f.BackgroundColor3 = bg
-		f.BorderSizePixel = 0
-		f.Parent = sg
-	end
-	local t = label(sg, text, color)
-	t.Size = UDim2.fromScale(0.94, 0.8)
-	t.Position = UDim2.fromScale(0.03, 0.1)
-	return t
-end
+local part = Stadium.part
+local label = Stadium.label
+local surfaceText = Stadium.surfaceText
 
 local function setupLighting()
 	Lighting.ClockTime = 14.5
 	Lighting.Brightness = 2.5
 	Lighting.OutdoorAmbient = Color3.fromRGB(150, 150, 160)
 	Lighting.GlobalShadows = true
-	-- Thin haze only: the pitch is 2,600 studs long and the far zones must stay visible
+	-- Thin haze only: the far zones of the long pitch must stay visible
 	local a = Lighting:FindFirstChildOfClass("Atmosphere") or Instance.new("Atmosphere")
 	a.Density = 0.18
 	a.Offset = 0.1
@@ -108,336 +43,6 @@ local function setupLighting()
 		b.Size = 24
 		b.Parent = Lighting
 	end
-end
-
-local function buildPitch(map)
-	-- Mowed stripes
-	local stripe = 20
-	local z = -10
-	local i = 0
-	while z < L + 15 do
-		local len = math.min(stripe, L + 15 - z)
-		part({
-			Name = "Grass",
-			Size = Vector3.new(W, 4, len),
-			Position = Vector3.new(0, -2, z + len / 2),
-			Color = if i % 2 == 0 then Color3.fromRGB(76, 170, 64) else Color3.fromRGB(62, 150, 54),
-			Material = Enum.Material.Grass,
-			Parent = map,
-		})
-		z += len
-		i += 1
-	end
-
-	-- Kick line
-	part({
-		Name = "KickLine",
-		Size = Vector3.new(W, 0.2, 1.4),
-		Position = Vector3.new(0, 0, 0),
-		Color = Color3.new(1, 1, 1),
-		Parent = map,
-	})
-
-	-- Zones
-	for zi, zone in Config.Zones do
-		local zStart = (zi - 1) * Config.ZoneLength
-		local color = Config.Rarities[math.min(zi, #Config.Rarities)].color
-		if zi > 1 then
-			part({
-				Name = "ZoneLine",
-				Size = Vector3.new(W, 0.2, 1),
-				Position = Vector3.new(0, 0, zStart),
-				Color = Color3.new(1, 1, 1),
-				Parent = map,
-			})
-			part({
-				Name = "ZoneBand",
-				Size = Vector3.new(W, 0.16, 3),
-				Position = Vector3.new(0, 0, zStart + 2),
-				Color = color,
-				Material = Enum.Material.Neon,
-				Transparency = 0.35,
-				Parent = map,
-			})
-		end
-		-- Floating zone sign over the middle of the zone
-		local anchor = part({
-			Name = "ZoneSign" .. zi,
-			Size = Vector3.new(1, 1, 1),
-			Position = Vector3.new(0, 22 + zi * 2, zStart + Config.ZoneLength / 2),
-			Transparency = 1,
-			CanCollide = false,
-			CanQuery = false,
-			Parent = map,
-		})
-		local bb = Instance.new("BillboardGui")
-		bb.Size = UDim2.fromScale(44, 14)
-		bb.LightInfluence = 0
-		bb.Parent = anchor
-		local t1 = label(bb, "ZONE " .. zi, color)
-		t1.Size = UDim2.fromScale(1, 0.55)
-		local t2 = label(bb, zone.name, Color3.new(1, 1, 1))
-		t2.Size = UDim2.fromScale(1, 0.4)
-		t2.Position = UDim2.fromScale(0, 0.58)
-
-		-- Corner flags on the zone line
-		for _, side in { -1, 1 } do
-			local x = side * (HALF - 4)
-			part({
-				Name = "FlagPole",
-				Shape = Enum.PartType.Cylinder,
-				Size = Vector3.new(12, 0.5, 0.5),
-				CFrame = CFrame.new(x, 6, zStart + 0.5) * CFrame.Angles(0, 0, math.pi / 2),
-				Color = Color3.new(1, 1, 1),
-				Parent = map,
-			})
-			part({
-				Name = "Flag",
-				Size = Vector3.new(0.2, 3, 4),
-				Position = Vector3.new(x, 10.5, zStart + 2.5),
-				Color = color,
-				Parent = map,
-			})
-		end
-	end
-
-	-- Penalty-box style markings near the goal
-	part({
-		Name = "Box",
-		Size = Vector3.new(80, 0.2, 1),
-		Position = Vector3.new(0, 0, L - 40),
-		Color = Color3.new(1, 1, 1),
-		Parent = map,
-	})
-	for _, side in { -1, 1 } do
-		part({
-			Name = "Box",
-			Size = Vector3.new(1, 0.2, 40),
-			Position = Vector3.new(side * 40, 0, L - 20),
-			Color = Color3.new(1, 1, 1),
-			Parent = map,
-		})
-	end
-end
-
-local BRANDS = { "NIKEE", "ADIBAS", "PUMBA", "BLOX COLA", "KICK FOR PLAYERS", "UMBRO-NOT", "GOOOAL!", "PEPSY" }
-local BRAND_COLORS = {
-	Color3.fromRGB(230, 40, 40),
-	Color3.fromRGB(30, 30, 30),
-	Color3.fromRGB(240, 200, 30),
-	Color3.fromRGB(200, 20, 40),
-	Color3.fromRGB(30, 120, 255),
-	Color3.fromRGB(20, 160, 80),
-	Color3.fromRGB(255, 120, 0),
-	Color3.fromRGB(20, 60, 180),
-}
-
-local function buildWalls(map)
-	local wallColor = Color3.fromRGB(28, 45, 100)
-	local zFrom, zTo = BACK_Z, L + 18
-	local len = zTo - zFrom
-	for _, side in { -1, 1 } do
-		local x = side * (HALF + 1)
-		part({
-			Name = "SideWall",
-			Size = Vector3.new(2, 10, len),
-			Position = Vector3.new(x, 5, zFrom + len / 2),
-			Color = wallColor,
-			Parent = map,
-		})
-		-- Invisible tall barrier so nobody climbs out
-		part({
-			Name = "Barrier",
-			Size = Vector3.new(2, 120, len),
-			Position = Vector3.new(x, 60, zFrom + len / 2),
-			Transparency = 1,
-			Parent = map,
-		})
-		-- LED ad boards along the pitch
-		local n = 0
-		for z = 10, L - 20, 70 do
-			n += 1
-			local bi = (n + (if side > 0 then 3 else 0)) % #BRANDS + 1
-			local board = part({
-				Name = "AdBoard",
-				Size = Vector3.new(1, 4, 42),
-				Position = Vector3.new(side * (HALF - 0.6), 2.2, z + 21),
-				Color = BRAND_COLORS[bi],
-				Material = Enum.Material.Neon,
-				Parent = map,
-			})
-			surfaceText(
-				board,
-				if side > 0 then Enum.NormalId.Left else Enum.NormalId.Right,
-				BRANDS[bi],
-				Color3.new(1, 1, 1),
-				BRAND_COLORS[bi]
-			)
-		end
-		-- Stands: stepped seating with a blocky crowd
-		for step = 0, 5 do
-			local sx = side * (HALF + 6 + step * 7)
-			local h = 10 + step * 5
-			part({
-				Name = "Stand",
-				Size = Vector3.new(7, h, len),
-				Position = Vector3.new(sx, h / 2, zFrom + len / 2),
-				Color = Color3.fromRGB(70, 75, 90),
-				Material = Enum.Material.Concrete,
-				Parent = map,
-			})
-			for cz = zFrom + 4, zTo - 4, 14 do
-				if rng:NextNumber() < 0.55 then
-					local c = Color3.fromHSV(rng:NextNumber(), 0.6, 0.9)
-					part({
-						Name = "Fan",
-						Size = Vector3.new(2, 3, 2),
-						Position = Vector3.new(sx + rng:NextNumber(-1.5, 1.5), h + 1.5, cz + rng:NextNumber(-2, 2)),
-						Color = c,
-						CanCollide = false,
-						CastShadow = false,
-						Parent = map,
-					})
-				end
-			end
-		end
-		-- Floodlight towers
-		for _, fz in { -60, L / 3, L * 2 / 3, L - 20 } do
-			local fx = side * (HALF + 50)
-			part({
-				Name = "LightPole",
-				Size = Vector3.new(3, 90, 3),
-				Position = Vector3.new(fx, 45, fz),
-				Color = Color3.fromRGB(80, 80, 90),
-				Parent = map,
-			})
-			local panel = part({
-				Name = "LightPanel",
-				Size = Vector3.new(16, 10, 2),
-				CFrame = CFrame.lookAt(Vector3.new(fx, 92, fz), Vector3.new(0, 0, L / 2)),
-				Color = Color3.fromRGB(255, 250, 220),
-				Material = Enum.Material.Neon,
-				Parent = map,
-			})
-			local sl = Instance.new("SpotLight")
-			sl.Angle = 70
-			sl.Range = 60
-			sl.Brightness = 1
-			sl.Parent = panel
-		end
-	end
-
-	-- End wall with a goal
-	part({
-		Name = "EndWall",
-		Size = Vector3.new(W + 4, 10, 2),
-		Position = Vector3.new(0, 5, zTo),
-		Color = wallColor,
-		Parent = map,
-	})
-	part({
-		Name = "Barrier",
-		Size = Vector3.new(W + 4, 120, 2),
-		Position = Vector3.new(0, 60, zTo),
-		Transparency = 1,
-		Parent = map,
-	})
-	part({
-		Name = "BackWall",
-		Size = Vector3.new(W + 4, 10, 2),
-		Position = Vector3.new(0, 5, zFrom),
-		Color = wallColor,
-		Parent = map,
-	})
-	part({
-		Name = "Barrier",
-		Size = Vector3.new(W + 4, 120, 2),
-		Position = Vector3.new(0, 60, zFrom),
-		Transparency = 1,
-		Parent = map,
-	})
-
-	local gz = L + 6
-	local gw, gh = 44, 16
-	local white = Color3.new(1, 1, 1)
-	for _, side in { -1, 1 } do
-		part({
-			Name = "GoalPost",
-			Size = Vector3.new(1.4, gh, 1.4),
-			Position = Vector3.new(side * gw / 2, gh / 2, gz),
-			Color = white,
-			Material = Enum.Material.Metal,
-			Parent = map,
-		})
-		part({
-			Name = "GoalNetSide",
-			Size = Vector3.new(0.3, gh, 10),
-			Position = Vector3.new(side * gw / 2, gh / 2, gz + 5),
-			Color = white,
-			Transparency = 0.6,
-			Material = Enum.Material.ForceField,
-			CanCollide = false,
-			Parent = map,
-		})
-	end
-	part({
-		Name = "Crossbar",
-		Size = Vector3.new(gw + 1.4, 1.4, 1.4),
-		Position = Vector3.new(0, gh, gz),
-		Color = white,
-		Material = Enum.Material.Metal,
-		Parent = map,
-	})
-	part({
-		Name = "GoalNet",
-		Size = Vector3.new(gw, gh, 0.3),
-		Position = Vector3.new(0, gh / 2, gz + 10),
-		Color = white,
-		Transparency = 0.6,
-		Material = Enum.Material.ForceField,
-		CanCollide = false,
-		Parent = map,
-	})
-	part({
-		Name = "GoalNetTop",
-		Size = Vector3.new(gw, 0.3, 10),
-		Position = Vector3.new(0, gh, gz + 5),
-		Color = white,
-		Transparency = 0.6,
-		Material = Enum.Material.ForceField,
-		CanCollide = false,
-		Parent = map,
-	})
-
-	-- Giant scoreboard over the goal
-	local board = part({
-		Name = "Scoreboard",
-		Size = Vector3.new(70, 22, 2),
-		Position = Vector3.new(0, 44, zTo + 6),
-		Color = Color3.fromRGB(15, 15, 20),
-		Parent = map,
-	})
-	part({
-		Name = "ScoreboardLeg",
-		Size = Vector3.new(3, 34, 3),
-		Position = Vector3.new(-25, 17, zTo + 7),
-		Color = Color3.fromRGB(60, 60, 70),
-		Parent = map,
-	})
-	part({
-		Name = "ScoreboardLeg",
-		Size = Vector3.new(3, 34, 3),
-		Position = Vector3.new(25, 17, zTo + 7),
-		Color = Color3.fromRGB(60, 60, 70),
-		Parent = map,
-	})
-	surfaceText(
-		board,
-		Enum.NormalId.Front,
-		"KICK FOR PLAYERS",
-		Color3.fromRGB(255, 220, 60),
-		Color3.fromRGB(15, 15, 20)
-	)
 end
 
 local PLOT_COLORS = {
@@ -808,8 +413,10 @@ function MapBuilder.Build()
 	local map = Instance.new("Folder")
 	map.Name = "Map"
 	map.Parent = workspace
-	buildPitch(map)
-	buildWalls(map)
+	-- The stretch by the plots is real server parts; the rest of the long pitch is drawn
+	-- by each client near its camera (client/FieldStream.luau), over invisible collision.
+	Stadium.Segment(Stadium.BACK_Z, Stadium.NEAR_END, map)
+	Stadium.Collision(map)
 	local plots = buildPlots(map)
 	buildLeaderboards(map)
 	return plots

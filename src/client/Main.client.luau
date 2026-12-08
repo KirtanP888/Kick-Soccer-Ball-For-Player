@@ -22,6 +22,7 @@ local Badge = require(Shared:WaitForChild("Badge"))
 local Cosmetics = require(Shared:WaitForChild("Cosmetics"))
 local Shop = require(script.Parent:WaitForChild("Shop"))
 local CosmeticFx = require(script.Parent:WaitForChild("CosmeticFx"))
+local FieldStream = require(script.Parent:WaitForChild("FieldStream"))
 local new, text, button, corner, stroke, sound, toast =
 	Ui.new, Ui.text, Ui.button, Ui.corner, Ui.stroke, Ui.sound, Ui.toast
 local S = Ui.Sounds
@@ -29,6 +30,10 @@ local gui = Ui.gui
 
 local player = Players.LocalPlayer
 local camera = workspace.CurrentCamera
+-- The long pitch past the plots is drawn here, near the camera only
+FieldStream.Start(function()
+	return workspace.CurrentCamera
+end)
 
 local data = nil -- snapshot from server
 local refreshUpgrades, refreshIndex, refreshHud, refreshSquad -- forward declarations
@@ -204,8 +209,8 @@ function refreshHud()
 	if not data then
 		return
 	end
-	local maxD = Config.MaxDistance(data.power)
-	local zone = Config.ZoneForDistance(maxD - 4)
+	local reach = Config.MaxDistance(data.power) * (1 + Config.RollFraction(data.bounce))
+	local zone = Config.ZoneForDistance(reach - 4)
 	local league = Config.TrophyLeagues[data.league or 1]
 	infoLabel.Text = string.format(
 		"Squad %d/%d  |  OVR %d  |  Zone %d (%s)  |  %s %d  |  Luck x%.2f%s",
@@ -251,8 +256,8 @@ local barFill = new("Frame", {
 		}),
 	}),
 })
-new("Frame", {
-	Size = UDim2.fromScale(1, 0.08),
+local perfectBand = new("Frame", {
+	Size = UDim2.fromScale(1, 1 - Config.PerfectThreshold),
 	BackgroundColor3 = Color3.fromRGB(120, 255, 140),
 	BackgroundTransparency = 0.2,
 	Parent = barFill,
@@ -280,8 +285,12 @@ local function rebuildTicks()
 		return
 	end
 	local maxD = Config.MaxDistance(data.power)
+	-- The PERFECT band grows with Sweet Spot
+	perfectBand.Size = UDim2.fromScale(1, 1 - Config.PerfectAt(data.sweet))
+	-- Ticks mark the shot power that should stop in each zone after an average roll
+	local rollAvg = 1 + Config.RollFraction(data.bounce)
 	for zi = 2, #Config.Zones do
-		local frac = ((zi - 1) * Config.ZoneLength + 4) / maxD
+		local frac = (Config.ZoneStart(zi) / rollAvg + 4) / maxD
 		if frac <= 1 then
 			local color = Config.Rarities[math.min(zi, #Config.Rarities)].color
 			local y = 6 + (BAR_H - 12) * (1 - frac)
@@ -744,12 +753,12 @@ RunService.RenderStepped:Connect(function()
 	end
 end)
 
--- After landing the ball takes three slow, clearly visible bounces (a dust puff on each),
--- then rolls to a stop exactly Config.BallRoll studs on, where the server puts the caught
--- player's silhouette. It stays there at their feet until the reveal.
+-- After landing the ball keeps going: three big forward bounces (a dust puff on each),
+-- then a roll that slows to a stop `roll` studs past the landing spot, where the server
+-- puts the caught player's silhouette. Bouncy Ball upgrades make that run longer, and it
+-- counts: rolling over a zone line gets you the better zone.
 local BOUNCES = 3
-local BOUNCE_SHARE = 0.8 -- of Config.BallRoll covered while bouncing; the rest is the roll
-local ROLL_TIME = 0.7
+local BOUNCE_WINDOW = 0.62 -- share of the roll time spent bouncing; the rest is rolling
 
 local function dust(pos: Vector3, strength: number)
 	local holder = new("Part", {
@@ -801,23 +810,23 @@ local function dust(pos: Vector3, strength: number)
 	end)
 end
 
--- Bounce plan: heights, durations and how far along each bounce ends.
-local function bouncePlan(height: number)
+-- Bounce plan: each hop's share of the bouncing time and its height.
+local function bouncePlan(height: number, rollTime: number)
 	local plan = {}
-	local h = math.clamp(height * 0.08, 4, 12)
-	local weights, total = {}, 0
+	local h = math.clamp(height * 0.1, 4, 45)
+	local shares, total = {}, 0
 	for b = 1, BOUNCES do
-		local dur = 0.55 * math.sqrt(h / 4)
-		plan[b] = { h = h, dur = dur }
-		weights[b] = dur * (0.7 ^ (b - 1))
-		total += weights[b]
-		h *= 0.45
+		shares[b] = math.sqrt(h)
+		total += shares[b]
+		plan[b] = { h = h }
+		h *= 0.42
 	end
-	local along = 0
+	local at = 0
 	for b = 1, BOUNCES do
-		plan[b].from = along
-		along += Config.BallRoll * BOUNCE_SHARE * weights[b] / total
-		plan[b].to = along
+		local dur = rollTime * BOUNCE_WINDOW * shares[b] / total
+		plan[b].from = at
+		plan[b].dur = dur
+		at += dur
 	end
 	return plan
 end
@@ -830,8 +839,9 @@ Remotes.BallKicked.OnClientEvent:Connect(
 		flight: number,
 		height: number,
 		perfect: boolean,
-		zone: number,
-		style
+		_zone: number,
+		style,
+		roll: number?
 	)
 		local mine = userId == player.UserId
 		if mine and restBall then
@@ -846,17 +856,19 @@ Remotes.BallKicked.OnClientEvent:Connect(
 		local landTop = land + Vector3.new(0, 1, 0)
 		local dir = Vector3.new(land.X - start.X, 0, land.Z - start.Z).Unit
 		local spinAxis = dir:Cross(Vector3.yAxis)
-		local plan = bouncePlan(height)
-		local bounceEnd = 0
-		for _, b in plan do
-			bounceEnd += b.dur
-		end
-		local restPos = landTop + dir * Config.BallRoll
+		roll = if type(roll) == "number" then roll else 8
+		local carry = (land - start).Magnitude
+		local rollTime = Config.RollTime(carry, roll)
+		local plan = bouncePlan(height, rollTime)
+		local bounceEnd = rollTime * BOUNCE_WINDOW
+		local restPos = landTop + dir * roll
 		local t0 = os.clock()
 		local landed = false
 		local bounceFx = 0
 		local spin = 0
 		local lastT = 0
+		local shownZone = Config.ZoneForDistance(math.max(0, land.Z))
+		FieldStream.Prefetch(restPos.Z)
 		if mine then
 			followBall = ball
 			camSpeed = 7
@@ -878,58 +890,66 @@ Remotes.BallKicked.OnClientEvent:Connect(
 			else
 				if not landed then
 					landed = true
-					local color = Config.Rarities[math.min(zone, #Config.Rarities)].color
-					burst(land, color, zone >= 5)
+					local landZone = Config.ZoneForDistance(math.max(0, land.Z))
+					local color = Config.Rarities[math.min(landZone, #Config.Rarities)].color
+					burst(land, color, landZone >= 5)
 					dust(land, 1)
 					bounceFx = 1
 					if mine then
-						shake(if zone >= 5 then 1.6 else 0.8, 0.35)
+						shake(if landZone >= 5 then 1.6 else 0.8, 0.35)
 						sound(S.Bounce, 1)
 						fovTarget = baseFov
 					end
 				end
 				local bt = t - flight
+				-- Slows down evenly from landing speed to a stop at restPos
+				local r = math.clamp(bt / rollTime, 0, 1)
+				local along = roll * (1 - (1 - r) ^ 2)
+				local lift = 0
 				if bt < bounceEnd then
-					-- Bouncing: each hop lower, shorter and slower to travel
-					local tt = bt
 					for i, b in plan do
-						if tt < b.dur or i == #plan then
-							local a = math.clamp(tt / b.dur, 0, 1)
-							pos = landTop
-								+ dir * (b.from + (b.to - b.from) * a)
-								+ Vector3.new(0, 4 * b.h * a * (1 - a), 0)
+						local into = bt - b.from
+						if into < b.dur or i == #plan then
+							local a = math.clamp(into / b.dur, 0, 1)
+							lift = 4 * b.h * a * (1 - a)
 							break
 						end
-						tt -= b.dur
 						if i + 1 > bounceFx then
 							-- Touchdown between hops
 							bounceFx = i + 1
-							dust(landTop + dir * b.to - Vector3.new(0, 1, 0), 0.6 ^ i)
+							dust(landTop + dir * along - Vector3.new(0, 1, 0), 0.6 ^ i)
 							if mine then
 								sound(S.Bounce, 0.7 * (0.6 ^ i), 1 + i * 0.05)
 							end
 						end
 					end
-					spinRate = 10
+					spinRate = 12
 				else
-					-- Rolling to a stop at the silhouette's feet
-					local r = math.clamp((bt - bounceEnd) / ROLL_TIME, 0, 1)
-					local eased = 1 - (1 - r) ^ 2
-					local from = Config.BallRoll * BOUNCE_SHARE
-					pos = landTop + dir * (from + (Config.BallRoll - from) * eased)
-					spinRate = 8 * (1 - r)
-					if r >= 1 then
-						pos = restPos
-						-- Wait for the silhouette to arrive and be revealed, then the server ball takes over
-						local waited = bt - bounceEnd - ROLL_TIME
-						if (waited > 1.5 and not Mystery.HiddenNear(restPos, 6)) or waited > 14 then
-							conn:Disconnect()
-							ball:Destroy()
-							if mine and followBall == ball then
-								followBall = nil
-							end
-							return
+					spinRate = 14 * (1 - r)
+				end
+				pos = landTop + dir * along + Vector3.new(0, lift, 0)
+				-- Rolled over a zone line: that's a better zone, so celebrate it
+				local nowZone = Config.ZoneForDistance(math.max(0, pos.Z))
+				if nowZone > shownZone then
+					shownZone = nowZone
+					local color = Config.Rarities[math.min(nowZone, #Config.Rarities)].color
+					burst(pos - Vector3.new(0, 1, 0), color, nowZone >= 5)
+					if mine then
+						sound(S.Bounce, 0.9, 1.4)
+						toast("Rolled into Zone " .. nowZone .. "!", color)
+					end
+				end
+				if r >= 1 then
+					pos = restPos
+					-- Wait for the silhouette to arrive and be revealed, then the server ball takes over
+					local waited = bt - rollTime
+					if (waited > 1.5 and not Mystery.HiddenNear(restPos, 6)) or waited > 14 then
+						conn:Disconnect()
+						ball:Destroy()
+						if mine and followBall == ball then
+							followBall = nil
 						end
+						return
 					end
 				end
 			end
@@ -942,12 +962,15 @@ Remotes.BallKicked.OnClientEvent:Connect(
 					Config.Rarities[math.min(Config.ZoneForDistance(math.max(0, pos.Z)), #Config.Rarities)].color
 				if t < flight then
 					camTarget = CFrame.lookAt(pos + Vector3.new(4, 9 + height * 0.12, -30), pos)
+				elseif t < flight + rollTime then
+					-- Chase the bounce and roll, easing down behind the ball
+					camTarget = CFrame.lookAt(pos + Vector3.new(4, 12, -34), pos)
 				end
 			end
 		end)
 
 		if mine then
-			scheduleEnd(flight + 3.4)
+			scheduleEnd(flight + rollTime + 2.8)
 		end
 	end
 )
@@ -1458,17 +1481,31 @@ end)
 -- Upgrades panel (with rebirth)
 ------------------------------------------------------------------------
 
-local upPanel = Ui.panel("Upgrades", Color3.fromRGB(255, 160, 30), Vector2.new(640, 610))
+local upPanel = Ui.panel("Upgrades", Color3.fromRGB(255, 160, 30), Vector2.new(660, 620))
 local upRows = {}
-local upOrder = { "Power", "Luck", "Slots", "Rebirth" }
+local upOrder = table.clone(Config.UpgradeOrder)
+table.insert(upOrder, "Rebirth")
+local upScroll = new("ScrollingFrame", {
+	Size = UDim2.new(1, -20, 1, -86),
+	Position = UDim2.fromOffset(10, 76),
+	BackgroundTransparency = 1,
+	ScrollBarThickness = 8,
+	AutomaticCanvasSize = Enum.AutomaticSize.Y,
+	CanvasSize = UDim2.new(),
+	ZIndex = 21,
+	Parent = upPanel.frame,
+}, {
+	new("UIListLayout", { Padding = UDim.new(0, 10), SortOrder = Enum.SortOrder.LayoutOrder }),
+	new("UIPadding", { PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 14), PaddingTop = UDim.new(0, 2) }),
+})
 for i, name in upOrder do
 	local u = Config.Upgrades[name]
 	local row = new("Frame", {
-		Size = UDim2.new(1, -40, 0, 118),
-		Position = UDim2.fromOffset(20, 76 + (i - 1) * 130),
+		Size = UDim2.new(1, 0, 0, 118),
+		LayoutOrder = i,
 		BackgroundColor3 = if name == "Rebirth" then Color3.fromRGB(75, 55, 30) else Color3.fromRGB(45, 50, 75),
 		ZIndex = 21,
-		Parent = upPanel.frame,
+		Parent = upScroll,
 	}, { corner(14), stroke(2) })
 	text({
 		Text = if u then u.display else "REBIRTH",
@@ -1528,7 +1565,54 @@ for i, name in upOrder do
 	upRows[name] = { level = level, effect = effect, buy = buy }
 end
 
-local upgradeKey = { Power = "power", Luck = "luck", Slots = "slots" }
+-- What one level of each upgrade does, as text: effectText(level)
+local pct = function(x)
+	return string.format("%d%%", math.floor(x * 100 + 0.5))
+end
+local upgradeEffects = {
+	Power = function(lv)
+		return string.format("%d studs", Config.MaxDistance(lv))
+	end,
+	Luck = function(lv)
+		return string.format("x%.2f", Config.LuckMultiplier(lv))
+	end,
+	Bounce = function(lv)
+		return "+" .. pct(Config.RollFraction(lv))
+	end,
+	Topspin = function(lv)
+		return "+" .. pct(Config.PerfectBonus + Config.TopspinStep * lv)
+	end,
+	SweetSpot = function(lv)
+		return "top " .. pct(1 - Config.PerfectAt(lv))
+	end,
+	Scout = function(lv)
+		return string.format("x%.2f", Config.ScoutMultiplier(lv))
+	end,
+	Golden = function(lv)
+		return string.format("%.1f%%", (Config.GoldenChance + Config.GoldenStep * lv) * 100)
+	end,
+	Sponsor = function(lv)
+		return string.format("x%.2f", Config.SponsorMultiplier(lv))
+	end,
+	Agent = function(lv)
+		return string.format("x%d", math.floor(Config.SellValueMultiplier(lv) + 0.5))
+	end,
+	Slots = function(lv)
+		return tostring(Config.SlotCount(lv, data and data.passes.VIP))
+	end,
+}
+local upgradeLabels = {
+	Power = "Reach",
+	Luck = "Epic+ odds",
+	Bounce = "Bounce & roll",
+	Topspin = "PERFECT carry",
+	SweetSpot = "PERFECT zone",
+	Scout = "Rare odds",
+	Golden = "Golden chance",
+	Sponsor = "Income",
+	Agent = "Sell value",
+	Slots = "Pads",
+}
 
 function refreshUpgrades()
 	if not data then
@@ -1551,27 +1635,14 @@ function refreshUpgrades()
 			continue
 		end
 		local u = Config.Upgrades[name]
-		local lv = data[upgradeKey[name]]
+		local lv = data[u.key] or 0
 		row.level.Text = string.format("Level %d / %d   -   %s", lv, u.max, u.desc)
-		if name == "Power" then
-			row.effect.Text = string.format(
-				"Reach: %d -> %d studs",
-				Config.MaxDistance(lv),
-				Config.MaxDistance(math.min(lv + 1, u.max))
-			)
-		elseif name == "Luck" then
-			row.effect.Text = string.format(
-				"Epic+ odds: x%.2f -> x%.2f",
-				Config.LuckMultiplier(lv),
-				Config.LuckMultiplier(math.min(lv + 1, u.max))
-			)
-		else
-			row.effect.Text = string.format(
-				"Pads: %d -> %d%s",
-				Config.SlotCount(lv, data.passes.VIP),
-				Config.SlotCount(math.min(lv + 1, u.max), data.passes.VIP),
-				if data.passes.VIP then " (VIP +2)" else ""
-			)
+		local fx = upgradeEffects[name]
+		row.effect.Text = if lv >= u.max
+			then string.format("%s: %s (max)", upgradeLabels[name], fx(lv))
+			else string.format("%s: %s -> %s", upgradeLabels[name], fx(lv), fx(lv + 1))
+		if name == "Slots" and data.passes.VIP then
+			row.effect.Text ..= " (VIP +2)"
 		end
 		if lv >= u.max then
 			row.buy.Label.Text = "MAXED"
