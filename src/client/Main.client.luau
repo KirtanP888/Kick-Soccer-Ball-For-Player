@@ -220,7 +220,27 @@ end
 
 player:GetAttributeChangedSignal("Money"):Connect(updateMoney)
 local function updateCoins()
-	coinsLabel.Text = Config.FormatCoinAmount(player:GetAttribute("Coins") or 0)
+	-- Count up and bump the pill when Coins go up (state lives on the pill: Main is at the local limit)
+	local c = player:GetAttribute("Coins") or 0
+	local before = coinsPill:GetAttribute("Shown")
+	coinsPill:SetAttribute("Shown", c)
+	if not before or c <= before then
+		coinsLabel.Text = Config.FormatCoinAmount(c)
+		return
+	end
+	local pop = coinsPill:FindFirstChildOfClass("UIScale") or new("UIScale", { Parent = coinsPill })
+	pop.Scale = 1.15
+	TweenService:Create(pop, TweenInfo.new(0.3, Enum.EasingStyle.Back), { Scale = 1 }):Play()
+	task.spawn(function()
+		local t0 = os.clock()
+		while os.clock() - t0 < 0.4 and coinsPill:GetAttribute("Shown") == c do
+			coinsLabel.Text = Config.FormatCoinAmount(before + (c - before) * (os.clock() - t0) / 0.4)
+			RunService.RenderStepped:Wait()
+		end
+		if coinsPill:GetAttribute("Shown") == c then
+			coinsLabel.Text = Config.FormatCoinAmount(c)
+		end
+	end)
 end
 player:GetAttributeChangedSignal("Coins"):Connect(updateCoins)
 updateCoins()
