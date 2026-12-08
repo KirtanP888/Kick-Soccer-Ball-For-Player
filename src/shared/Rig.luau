@@ -245,8 +245,7 @@ function Rig.Build(id: number, golden: boolean?, parent: Instance?, scaleMul: nu
 			CFrame.new(0, 1.15, 0) * CFrame.Angles(0, 0, math.pi / 2)
 		)
 		halo.Shape = Enum.PartType.Cylinder
-		halo.Material = Enum.Material.Neon
-		halo.Transparency = 0.2
+		halo.Material = Enum.Material.Metal
 	end
 
 	-- Shirt number on the back

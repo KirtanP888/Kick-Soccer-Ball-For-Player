@@ -61,6 +61,8 @@ local NUMBER_KEYS = {
 	"bestOvr",
 	"bestLeague",
 	"bestZone",
+	"pity",
+	"lastSeen",
 	"potion",
 	"milestones",
 }
@@ -80,6 +82,9 @@ local function defaultData()
 		bestOvr = 0,
 		bestLeague = 1,
 		bestZone = 1, -- farthest zone ever reached (for the "new stadium" moment)
+		pity = 0, -- kicks in a row without an Epic or better
+		lastSeen = 0, -- os.time() of the last save, for offline earnings
+		quests = { day = -1, goals = {}, progress = {}, done = {} },
 		potion = 0, -- seconds of Luck Potion left (counts down while playing)
 		milestones = 0, -- discovery milestones already paid
 		squad = {},
@@ -124,6 +129,15 @@ local function fromSave(saved)
 		local e = Roster.ByName[name]
 		if e then
 			data.discovered[e.id] = true
+		end
+	end
+	if type(saved.quests) == "table" and type(saved.quests.day) == "number" then
+		local q = data.quests
+		q.day = saved.quests.day
+		for i = 1, Config.QuestsPerDay do
+			q.goals[i] = tonumber(saved.quests.g and saved.quests.g[i]) or 1
+			q.progress[i] = tonumber(saved.quests.p and saved.quests.p[i]) or 0
+			q.done[i] = saved.quests.d and saved.quests.d[i] == true or false
 		end
 	end
 	if type(saved.daily) == "table" then
@@ -175,6 +189,7 @@ local function toSave(data)
 		out.discovered[Roster.ById[id].name] = true
 	end
 	out.daily = data.daily
+	out.quests = { day = data.quests.day, g = data.quests.goals, p = data.quests.progress, d = data.quests.done }
 	out.completed = data.completed
 	out.owned = data.owned
 	out.equipped = data.equipped
@@ -215,6 +230,7 @@ local function saveData(player): boolean
 	if not st or not st.canSave or not store then
 		return false
 	end
+	st.data.lastSeen = os.time()
 	local payload = toSave(st.data)
 	for attempt = 1, 3 do
 		local ok, err = pcall(function()
@@ -333,6 +349,100 @@ local function addCoins(st, amount: number, bought: boolean?)
 	return amount
 end
 
+------------------------------------------------------------------------
+-- Daily quests
+------------------------------------------------------------------------
+
+local pushData -- defined below, once snapshot() exists
+
+local function fullReach(st)
+	return Config.MaxDistance(st.data.power) * (1 + Config.RollFraction(st.data.bounce))
+end
+
+-- Starts today's quests if the day has changed. Returns today's quest kinds.
+local function ensureQuests(st)
+	local today = os.time() // 86400
+	local q = st.data.quests
+	local kinds = Config.QuestsFor(st.player.UserId, today)
+	if q.day ~= today then
+		q.day = today
+		local info = { reach = fullReach(st) }
+		for i, kind in kinds do
+			q.goals[i] = Config.Quests[kind].goal(info)
+			q.progress[i] = 0
+			q.done[i] = false
+		end
+	end
+	return kinds
+end
+
+local function questText(kind: string, goal: number): string
+	local def = Config.Quests[kind]
+	if def.studs then
+		return string.format(def.text, string.sub(Config.FormatMoney(goal), 2))
+	end
+	return string.format(def.text, goal)
+end
+
+-- Adds progress to every unfinished quest of this kind; pays out the ones that finish.
+local function questProgress(st, kind: string, amount: number)
+	local kinds = ensureQuests(st)
+	local q = st.data.quests
+	local finished = false
+	for i, k in kinds do
+		if k == kind and not q.done[i] then
+			q.progress[i] = math.min(q.goals[i], q.progress[i] + amount)
+			if q.progress[i] >= q.goals[i] then
+				q.done[i] = true
+				finished = true
+				local cash = math.floor(math.max(Config.QuestCashMin, st.income * Config.QuestCashSeconds))
+				addMoney(st, cash)
+				local coins = addCoins(st, Config.QuestCoins)
+				notify(
+					st.player,
+					string.format(
+						"QUEST COMPLETE! %s  (+%s, +%d Coins)",
+						questText(k, q.goals[i]),
+						Config.FormatMoney(cash),
+						coins
+					),
+					Color3.fromRGB(120, 255, 140)
+				)
+			end
+		end
+	end
+	if finished then
+		local all = true
+		for i = 1, #kinds do
+			all = all and q.done[i]
+		end
+		if all then
+			local coins = addCoins(st, Config.QuestAllBonusCoins)
+			notify(
+				st.player,
+				string.format("ALL DAILY QUESTS DONE! Bonus +%d Coins", coins),
+				Color3.fromRGB(255, 220, 80)
+			)
+		end
+		pushData(st)
+	end
+end
+
+local function questSnapshot(st)
+	local kinds = ensureQuests(st)
+	local q = st.data.quests
+	local list = {}
+	for i, kind in kinds do
+		table.insert(list, {
+			text = questText(kind, q.goals[i]),
+			progress = q.progress[i],
+			goal = q.goals[i],
+			done = q.done[i],
+		})
+	end
+	return { list = list, resetAt = (q.day + 1) * 86400 }
+end
+
 local function dailyStatus(st)
 	local today = os.time() // 86400
 	local d = st.data.daily
@@ -381,6 +491,9 @@ local function snapshot(st)
 		incomeMult = incomeMultiplier(st),
 		settings = table.clone(d.settings),
 		daily = { claimable = claimable, streak = streak, reward = Config.DailyRewards[streak] },
+		quests = questSnapshot(st),
+		pityLeft = math.max(1, Config.PityKicks - d.pity),
+		offline = st.offline,
 		milestones = d.milestones,
 	}
 	for _, name in Config.UpgradeOrder do
@@ -390,8 +503,9 @@ local function snapshot(st)
 	return snap
 end
 
-local function pushData(st)
+function pushData(st)
 	Remotes.DataChanged:FireClient(st.player, snapshot(st))
+	st.offline = nil
 end
 
 local function padRoot(rig, pad: BasePart)
@@ -943,6 +1057,16 @@ local function onPlayerAdded(player)
 		spawnSquad(st)
 	end
 	recomputeIncome(st)
+	-- Offline earnings: the squad kept playing while you were away
+	local away = if data.lastSeen > 0 then os.time() - data.lastSeen else 0
+	if away >= Config.OfflineMinSeconds and st.income > 0 then
+		local secs = math.min(away, Config.OfflineMaxSeconds)
+		local earned = math.floor(st.income * secs * Config.OfflineRate)
+		if earned > 0 then
+			addMoney(st, earned)
+			st.offline = { amount = earned, seconds = secs, away = away }
+		end
+	end
 	st.loaded = true
 	applyCosmetics(st)
 	pushData(st)
@@ -1060,7 +1184,8 @@ local function pickFootballer(rarity)
 end
 
 local function groundY(z)
-	return if z < -15 and z > -74 then 0.8 elseif z < -11 then 0.6 else 0
+	-- Mini pitches (z -27 to -117) sit on the plot bases (z -12 to -186)
+	return if z < -27 and z > -117 then 0.8 elseif z < -11 and z > -186 then 0.6 else 0
 end
 
 local CELEBRATIONS = { "siuu", "kneeslide", "backflip", "airplane", "juggle", "skypoint" }
@@ -1079,6 +1204,12 @@ local function onLand(st, landPos: Vector3, zone: number, distance: number, star
 	if floor then
 		rarity = math.max(rarity, floor)
 	end
+	-- Pity timer: a long dry spell always ends in an Epic or better
+	local pityTier = Config.RarityIndex[Config.PityRarity]
+	if st.data.pity + 1 >= Config.PityKicks then
+		rarity = math.max(rarity, pityTier)
+	end
+	st.data.pity = if rarity >= pityTier then 0 else st.data.pity + 1
 	st.data.bestZone = math.max(st.data.bestZone, zone)
 	local entry = pickFootballer(rarity)
 	local golden = rng:NextNumber() < Config.GoldenChanceFor(mult)
@@ -1087,6 +1218,17 @@ local function onLand(st, landPos: Vector3, zone: number, distance: number, star
 	local isNew = not st.data.discovered[entry.id]
 	st.data.discovered[entry.id] = true
 	st.data.kicks += 1
+	questProgress(st, "kick", 1)
+	questProgress(st, "distance", math.floor(distance))
+	if rarity >= Config.RarityIndex.Rare then
+		questProgress(st, "rare", 1)
+	end
+	if isNew then
+		questProgress(st, "new", 1)
+	end
+	if zone >= 3 then
+		questProgress(st, "far", 1)
+	end
 
 	local pad = freePad(st)
 	local result = { id = entry.id, golden = golden, isNew = isNew, zone = zone, distance = math.floor(distance) }
@@ -1638,6 +1780,9 @@ local function rankedResult(st, oppTrophies, mine, theirs, ghost, oppName)
 		return
 	end
 	local score = if mine > theirs then 1 elseif mine == theirs then 0.5 else 0
+	if score == 1 then
+		questProgress(st, "win", 1)
+	end
 	local before = st.data.trophies
 	local delta = Config.TrophyDelta(before, oppTrophies, score, ghost)
 	setTrophies(st, before + delta)
@@ -1702,6 +1847,7 @@ Remotes.MatchRequest.OnServerInvoke = function(player, kind, arg)
 		playMatch(st, teamFor(st), Match.AiTeam(opp), nil, function(hg, ag)
 			if hg > ag then
 				reward(st, opp.reward, Config.FriendlyWinCoins, "WIN vs " .. opp.name)
+				questProgress(st, "win", 1)
 			elseif hg == ag then
 				reward(st, math.floor(opp.reward * 0.25), 0, "DRAW vs " .. opp.name)
 			else

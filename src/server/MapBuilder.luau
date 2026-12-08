@@ -11,7 +11,7 @@ local W = Config.PitchWidth
 local HALF = W / 2
 local PLOT_COUNT = 6
 local PLOT_WIDTH = 48
-local BACK_Z = -112
+local BACK_Z = Stadium.BACK_Z
 
 local part = Stadium.part
 local label = Stadium.label
@@ -26,9 +26,9 @@ local function setupLighting()
 	local a = Lighting:FindFirstChildOfClass("Atmosphere") or Instance.new("Atmosphere")
 	a.Density = 0.18
 	a.Offset = 0.1
-	a.Color = Color3.fromRGB(200, 220, 255)
-	a.Decay = Color3.fromRGB(120, 150, 200)
-	a.Haze = 0.3
+	a.Color = Color3.fromRGB(214, 214, 208) -- soft grey haze instead of bright blue sky
+	a.Decay = Color3.fromRGB(160, 160, 152)
+	a.Haze = 1.6
 	a.Parent = Lighting
 	if not Lighting:FindFirstChildOfClass("ColorCorrectionEffect") then
 		local cc = Instance.new("ColorCorrectionEffect")
@@ -55,25 +55,27 @@ local PLOT_COLORS = {
 }
 
 -- Mini pitch inside each plot: the best XI play on it, the rest sit in the dugout.
-local MINI_Z = -45 -- center of the mini pitch
+-- Plots run deep behind the kick line so each squad has room to pass without balls
+-- crossing into the next plot.
+local MINI_Z = -72 -- center of the mini pitch
 local MINI_W = 40
-local MINI_L = 58
+local MINI_L = 90
 -- Formation spots (x, z offset from the mini pitch center, +z = attacking toward the big pitch).
 -- Order = squad rank: best player up front, worst in goal.
 local FORMATION = {
-	{ 0, 16 }, -- ST
-	{ -12, 12 }, -- LW
-	{ 12, 12 }, -- RW
-	{ 0, 2 }, -- CAM
-	{ -9, -2 }, -- CM
-	{ 9, -2 }, -- CM
-	{ -15, -12 }, -- LB
-	{ 15, -12 }, -- RB
-	{ -5, -15 }, -- CB
-	{ 5, -15 }, -- CB
-	{ 0, -25 }, -- GK
+	{ 0, 26 }, -- ST
+	{ -12, 19 }, -- LW
+	{ 12, 19 }, -- RW
+	{ 0, 5 }, -- CAM
+	{ -10, -4 }, -- CM
+	{ 10, -4 }, -- CM
+	{ -15, -19 }, -- LB
+	{ 15, -19 }, -- RB
+	{ -6, -24 }, -- CB
+	{ 6, -24 }, -- CB
+	{ 0, -38 }, -- GK
 }
-local BENCH_Z = -85
+local BENCH_Z = -150
 local BENCH_SEATS = 9
 
 local function buildMiniPitch(model, x, color)
@@ -241,7 +243,7 @@ local function buildPlots(map)
 		model:SetAttribute("Index", i)
 		model.Parent = plotsFolder
 
-		local baseLen = 92
+		local baseLen = 174
 		local baseZ = -12 - baseLen / 2
 		part({
 			Name = "Base",
@@ -251,13 +253,21 @@ local function buildPlots(map)
 			Material = Enum.Material.SmoothPlastic,
 			Parent = model,
 		})
-		-- Colored border
+		-- Colored kerb and a trimmed hedge on each side, so neighbouring squads stay apart
 		for _, sx in { -1, 1 } do
 			part({
 				Name = "Rail",
 				Size = Vector3.new(0.8, 1.6, baseLen),
 				Position = Vector3.new(x + sx * (PLOT_WIDTH / 2 - 1), 0.8, baseZ),
 				Color = color,
+				Parent = model,
+			})
+			part({
+				Name = "Hedge",
+				Size = Vector3.new(1.6, 4, baseLen - 24),
+				Position = Vector3.new(x + sx * (PLOT_WIDTH / 2 + 0.2), 2, baseZ - 12),
+				Color = Color3.fromRGB(48, 100, 42),
+				Material = Enum.Material.Grass,
 				Parent = model,
 			})
 		end

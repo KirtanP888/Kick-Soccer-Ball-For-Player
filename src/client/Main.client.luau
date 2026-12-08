@@ -44,40 +44,62 @@ Remotes.Notify.OnClientEvent:Connect(toast)
 -- HUD
 ------------------------------------------------------------------------
 
+-- Top centre, top to bottom: cash, the next-stadium bar, one short stats line.
+-- Coins and potion sit to the right of the cash; quests at the top right.
 local moneyPanel = new("Frame", {
-	Size = UDim2.fromOffset(320, 96),
-	Position = UDim2.new(0.5, -160, 0, 52),
+	Size = UDim2.fromOffset(240, 66),
+	Position = UDim2.new(0.5, -120, 0, 8),
 	BackgroundColor3 = Color3.fromRGB(25, 30, 45),
 	BackgroundTransparency = 0.25,
 	Parent = gui,
 }, { corner(18), stroke(3) })
 local moneyLabel = text({
 	Text = "$0",
-	Size = UDim2.new(1, -20, 0, 52),
-	Position = UDim2.fromOffset(10, 6),
+	Size = UDim2.new(1, -16, 0, 38),
+	Position = UDim2.fromOffset(8, 4),
 	TextColor3 = Color3.fromRGB(110, 255, 110),
 	Parent = moneyPanel,
 })
 local incomeLabel = text({
 	Text = "+$0/s",
-	Size = UDim2.new(1, -20, 0, 26),
-	Position = UDim2.fromOffset(10, 60),
+	Size = UDim2.new(1, -16, 0, 20),
+	Position = UDim2.fromOffset(8, 42),
 	TextColor3 = Color3.fromRGB(220, 255, 220),
 	Parent = moneyPanel,
 })
 local moneyScale = new("UIScale", { Parent = moneyPanel })
+-- Next stadium: how close your best kick is to the next zone (always something to chase)
+local zoneBar = new("Frame", {
+	Size = UDim2.fromOffset(360, 22),
+	Position = UDim2.new(0.5, -180, 0, 80),
+	BackgroundColor3 = Color3.fromRGB(25, 30, 45),
+	BackgroundTransparency = 0.25,
+	Parent = gui,
+}, { corner(11), stroke(2) })
+local zoneFill = new("Frame", {
+	Size = UDim2.fromScale(0, 1),
+	BackgroundColor3 = Color3.fromRGB(90, 160, 255),
+	Parent = zoneBar,
+}, { corner(11) })
+local zoneText = text({
+	Text = "",
+	Size = UDim2.new(1, -12, 1, -4),
+	Position = UDim2.fromOffset(6, 2),
+	ZIndex = 3,
+	Parent = zoneBar,
+})
 local infoLabel = text({
 	Text = "",
-	Size = UDim2.fromOffset(720, 24),
-	Position = UDim2.new(0.5, -360, 0, 152),
-	TextColor3 = Color3.fromRGB(230, 230, 255),
+	Size = UDim2.fromOffset(420, 18),
+	Position = UDim2.new(0.5, -210, 0, 106),
+	TextColor3 = Color3.fromRGB(215, 220, 240),
 	Parent = gui,
 })
 
 -- Coins and Luck Potion pills to the right of the cash panel
 local coinsPill = new("Frame", {
-	Size = UDim2.fromOffset(170, 44),
-	Position = UDim2.new(0.5, 170, 0, 52),
+	Size = UDim2.fromOffset(130, 34),
+	Position = UDim2.new(0.5, 126, 0, 8),
 	BackgroundColor3 = Color3.fromRGB(45, 38, 20),
 	BackgroundTransparency = 0.2,
 	Parent = gui,
@@ -90,8 +112,8 @@ local coinsLabel = text({
 	Parent = coinsPill,
 })
 local potionPill = new("Frame", {
-	Size = UDim2.fromOffset(170, 44),
-	Position = UDim2.new(0.5, 170, 0, 102),
+	Size = UDim2.fromOffset(130, 34),
+	Position = UDim2.new(0.5, 126, 0, 46),
 	BackgroundColor3 = Color3.fromRGB(25, 60, 40),
 	BackgroundTransparency = 0.2,
 	Visible = false,
@@ -143,13 +165,16 @@ local function fitHud()
 	kickButton.Size = UDim2.fromOffset(240 * s, 90 * s)
 	kickButton.Position = UDim2.new(0.5, -120 * s, 1, -40 - 90 * s)
 	-- Coins / potion pills hug the cash panel and shrink with it
-	coinsPill.Size = UDim2.fromOffset(170 * s, 44 * s)
-	coinsPill.Position = UDim2.new(0.5, 166, 0, 52)
-	potionPill.Size = UDim2.fromOffset(170 * s, 44 * s)
-	potionPill.Position = UDim2.new(0.5, 166, 0, 56 + 44 * s)
-	local infoW = math.min(720, vp.X - 20)
-	infoLabel.Size = UDim2.fromOffset(infoW, 24)
-	infoLabel.Position = UDim2.new(0.5, -infoW / 2, 0, 152)
+	coinsPill.Size = UDim2.fromOffset(130 * s, 34 * s)
+	coinsPill.Position = UDim2.new(0.5, 126, 0, 8)
+	potionPill.Size = UDim2.fromOffset(130 * s, 34 * s)
+	potionPill.Position = UDim2.new(0.5, 126, 0, 12 + 34 * s)
+	local barW = math.min(360, vp.X - 20)
+	zoneBar.Size = UDim2.fromOffset(barW, 22)
+	zoneBar.Position = UDim2.new(0.5, -barW / 2, 0, 80)
+	local infoW = math.min(420, vp.X - 20)
+	infoLabel.Size = UDim2.fromOffset(infoW, 18)
+	infoLabel.Position = UDim2.new(0.5, -infoW / 2, 0, 106)
 end
 camera:GetPropertyChangedSignal("ViewportSize"):Connect(fitHud)
 fitHud()
@@ -213,17 +238,29 @@ function refreshHud()
 	local zone = Config.ZoneForDistance(reach - 4)
 	local league = Config.TrophyLeagues[data.league or 1]
 	infoLabel.Text = string.format(
-		"Squad %d/%d  |  OVR %d  |  Zone %d (%s)  |  %s %d  |  Luck x%.2f%s",
+		"Squad %d/%d   ·   OVR %d   ·   %s %d trophies",
 		data.squadCount,
 		data.slotCount,
 		data.teamOvr,
-		zone,
-		Config.Zones[zone].name,
 		league.icon,
-		data.trophies,
-		data.luckMult or 1,
-		if (data.incomeMult or 1) > 1.001 then string.format("  |  x%.2f cash", data.incomeMult) else ""
+		data.trophies
 	)
+	-- Next stadium bar: fills as Kick Power and Bounce push your full kick toward the next zone
+	local nextZone = zone + 1
+	local color = Config.Rarities[math.min(zone, #Config.Rarities)].color
+	if nextZone > #Config.Zones then
+		local a = math.clamp(reach / Config.PitchLength, 0, 1)
+		zoneFill.Size = UDim2.fromScale(a, 1)
+		zoneText.Text =
+			string.format("%s  -  %d%% of the way to the goal", Config.Zones[zone].name, math.floor(a * 100))
+	else
+		local from, to = Config.ZoneStart(zone), Config.ZoneStart(nextZone)
+		local a = math.clamp((reach - from) / (to - from), 0, 1)
+		TweenService:Create(zoneFill, TweenInfo.new(0.4), { Size = UDim2.fromScale(a, 1) }):Play()
+		zoneText.Text = string.format("Next stadium: %s  -  %d%%", Config.Zones[nextZone].name, math.floor(a * 100))
+		color = Config.Rarities[math.min(nextZone, #Config.Rarities)].color
+	end
+	zoneFill.BackgroundColor3 = color:Lerp(Color3.fromRGB(60, 60, 70), 0.25)
 end
 
 ------------------------------------------------------------------------
@@ -405,7 +442,7 @@ local function burst(pos: Vector3, color: Color3, big: boolean?)
 		Size = Vector3.new(0.3, 2, 2),
 		CFrame = CFrame.new(pos + Vector3.new(0, 0.2, 0)) * CFrame.Angles(0, 0, math.pi / 2),
 		Color = color,
-		Material = Enum.Material.Neon,
+		Material = Enum.Material.SmoothPlastic,
 		Transparency = 0.2,
 		Anchored = true,
 		CanCollide = false,
@@ -424,15 +461,15 @@ local function burst(pos: Vector3, color: Color3, big: boolean?)
 	end)
 end
 
--- Column of light where a rare player lands
+-- Shaft of colour where a rare player lands
 local function lightBeam(pos: Vector3, color: Color3)
 	local beam = new("Part", {
 		Shape = Enum.PartType.Cylinder,
 		Size = Vector3.new(160, 1, 1),
 		CFrame = CFrame.new(pos + Vector3.new(0, 80, 0)) * CFrame.Angles(0, 0, math.pi / 2),
 		Color = color,
-		Material = Enum.Material.Neon,
-		Transparency = 0.3,
+		Material = Enum.Material.SmoothPlastic,
+		Transparency = 0.45,
 		Anchored = true,
 		CanCollide = false,
 		CanQuery = false,
@@ -678,13 +715,13 @@ local function lockShot()
 	local p = kickSpotPos
 	local h = standHeight(hum, hrp)
 	local plant = Vector3.new(p.X + 0.9, h, p.Z - 2.4)
-	hum.WalkSpeed = 20
+	hum.WalkSpeed = 28
 	hum:MoveTo(plant)
 	camSpeed = 5
 	camTarget = CFrame.lookAt(Vector3.new(p.X + 9, 5, p.Z - 9), Vector3.new(p.X, 2, p.Z))
 	fovTarget = 62
 	local t0 = os.clock()
-	while (hrp.Position - plant).Magnitude > 1.2 and os.clock() - t0 < 0.7 do
+	while (hrp.Position - plant).Magnitude > 1.2 and os.clock() - t0 < 0.5 do
 		task.wait()
 	end
 	hum.WalkSpeed = 0
@@ -2581,6 +2618,206 @@ end)
 -- Data sync
 ------------------------------------------------------------------------
 
+------------------------------------------------------------------------
+-- Daily quests tracker (top right) with the pity countdown, and the welcome-back popup
+------------------------------------------------------------------------
+
+local questPanel = new("Frame", {
+	Size = UDim2.fromOffset(280, 196),
+	AnchorPoint = Vector2.new(1, 0),
+	Position = UDim2.new(1, -14, 0, 60),
+	BackgroundColor3 = Color3.fromRGB(25, 30, 45),
+	BackgroundTransparency = 0.25,
+	Parent = gui,
+}, { corner(14), stroke(2) })
+local questScale = new("UIScale", { Parent = questPanel })
+local questTitle = text({
+	Text = "DAILY QUESTS",
+	Size = UDim2.new(1, -16, 0, 22),
+	Position = UDim2.fromOffset(8, 6),
+	TextColor3 = Color3.fromRGB(255, 220, 80),
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Parent = questPanel,
+})
+local questRows = {}
+for i = 1, Config.QuestsPerDay do
+	local row = new("Frame", {
+		Size = UDim2.new(1, -16, 0, 40),
+		Position = UDim2.fromOffset(8, 30 + (i - 1) * 44),
+		BackgroundTransparency = 1,
+		Parent = questPanel,
+	})
+	local label = text({
+		Text = "",
+		Size = UDim2.new(1, 0, 0, 20),
+		TextColor3 = Color3.new(1, 1, 1),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Parent = row,
+	})
+	local bar = new("Frame", {
+		Size = UDim2.new(1, 0, 0, 14),
+		Position = UDim2.fromOffset(0, 23),
+		BackgroundColor3 = Color3.fromRGB(45, 50, 70),
+		Parent = row,
+	}, { corner(7) })
+	local fill = new("Frame", {
+		Size = UDim2.fromScale(0, 1),
+		BackgroundColor3 = Color3.fromRGB(90, 200, 110),
+		Parent = bar,
+	}, { corner(7) })
+	local count = text({
+		Text = "",
+		Size = UDim2.fromScale(1, 1),
+		TextColor3 = Color3.new(1, 1, 1),
+		ZIndex = 3,
+		Parent = bar,
+	})
+	questRows[i] = { label = label, fill = fill, count = count }
+end
+local pityLabel = text({
+	Text = "",
+	Size = UDim2.new(1, -16, 0, 22),
+	Position = UDim2.new(0, 8, 1, -28),
+	TextColor3 = Config.Rarities[Config.RarityIndex[Config.PityRarity]].color,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Parent = questPanel,
+})
+-- Out of the way while aiming (the shot bar sits on the right)
+barFrame:GetPropertyChangedSignal("Visible"):Connect(function()
+	questPanel.Visible = not barFrame.Visible
+end)
+local function fitQuests()
+	local vp = camera.ViewportSize
+	questScale.Scale = math.clamp(math.min(vp.Y / 760, vp.X / 1100), 0.6, 1)
+end
+camera:GetPropertyChangedSignal("ViewportSize"):Connect(fitQuests)
+fitQuests()
+
+local questsDone = nil
+local function refreshQuests()
+	local q = data and data.quests
+	if not q then
+		return
+	end
+	local done = 0
+	for i, row in questRows do
+		local quest = q.list[i]
+		row.label.Parent.Visible = quest ~= nil
+		if quest then
+			row.label.Text = (if quest.done then "✅ " else "") .. quest.text
+			row.label.TextColor3 = if quest.done then Color3.fromRGB(140, 255, 160) else Color3.new(1, 1, 1)
+			local a = math.clamp(quest.progress / math.max(1, quest.goal), 0, 1)
+			TweenService:Create(row.fill, TweenInfo.new(0.3), { Size = UDim2.fromScale(a, 1) }):Play()
+			row.fill.BackgroundColor3 = if quest.done
+				then Color3.fromRGB(255, 200, 60)
+				else Color3.fromRGB(90, 200, 110)
+			row.count.Text = if quest.done
+				then "DONE"
+				else string.format(
+					"%s / %s",
+					string.sub(Config.FormatMoney(quest.progress), 2),
+					string.sub(Config.FormatMoney(quest.goal), 2)
+				)
+			if quest.done then
+				done += 1
+			end
+		end
+	end
+	if questsDone and done > questsDone then
+		confetti({ Color3.fromRGB(120, 255, 140), Color3.fromRGB(255, 220, 80), Color3.new(1, 1, 1) })
+		sound(S.Sting, 0.6)
+		local normal = questScale.Scale
+		questScale.Scale = normal * 1.12
+		TweenService:Create(questScale, TweenInfo.new(0.35, Enum.EasingStyle.Back), { Scale = normal }):Play()
+	end
+	questsDone = done
+	local left = data.pityLeft or Config.PityKicks
+	pityLabel.Text = if left <= 1
+		then string.format("%s+ GUARANTEED next kick!", Config.PityRarity)
+		else string.format("%s+ guaranteed in %d kicks", Config.PityRarity, left)
+end
+-- Countdown to the daily reset
+task.spawn(function()
+	while true do
+		local q = data and data.quests
+		if q and q.resetAt then
+			local left = math.max(0, q.resetAt - os.time())
+			questTitle.Text = string.format("DAILY QUESTS  -  new in %dh %02dm", left // 3600, (left % 3600) // 60)
+		end
+		task.wait(20)
+	end
+end)
+
+local function showWelcomeBack(info)
+	local h = info.away // 3600
+	local m = (info.away % 3600) // 60
+	local awayText = if h > 0 then string.format("%dh %dm", h, m) else string.format("%dm", m)
+	local box = new("Frame", {
+		Size = UDim2.fromOffset(460, 230),
+		Position = UDim2.new(0.5, -230, 0.5, -115),
+		BackgroundColor3 = Color3.fromRGB(25, 30, 45),
+		ZIndex = 50,
+		Parent = gui,
+	}, { corner(20), new("UIStroke", { Thickness = 4, Color = Color3.fromRGB(110, 255, 110) }) })
+	local bscale = new("UIScale", { Scale = 0, Parent = box })
+	text({
+		Text = "WELCOME BACK!",
+		Size = UDim2.new(1, -30, 0, 44),
+		Position = UDim2.fromOffset(15, 14),
+		TextColor3 = Color3.fromRGB(255, 220, 80),
+		ZIndex = 51,
+		Parent = box,
+	})
+	text({
+		Text = "Your squad kept training for " .. awayText .. " and earned",
+		Size = UDim2.new(1, -30, 0, 24),
+		Position = UDim2.fromOffset(15, 62),
+		TextColor3 = Color3.new(1, 1, 1),
+		ZIndex = 51,
+		Parent = box,
+	})
+	local amount = text({
+		Text = "$0",
+		Size = UDim2.new(1, -30, 0, 56),
+		Position = UDim2.fromOffset(15, 92),
+		TextColor3 = Color3.fromRGB(110, 255, 110),
+		ZIndex = 51,
+		Parent = box,
+	})
+	local ok = button({
+		Size = UDim2.fromOffset(180, 50),
+		Position = UDim2.new(0.5, -90, 1, -66),
+		ZIndex = 51,
+		Parent = box,
+	}, "COLLECT", Color3.fromRGB(60, 200, 80))
+	TweenService:Create(bscale, TweenInfo.new(0.45, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 })
+		:Play()
+	-- Count the amount up
+	task.spawn(function()
+		local t0 = os.clock()
+		while box.Parent do
+			local a = math.clamp((os.clock() - t0) / 1.2, 0, 1)
+			amount.Text = Config.FormatMoney(info.amount * (1 - (1 - a) ^ 3))
+			if a >= 1 then
+				break
+			end
+			RunService.RenderStepped:Wait()
+		end
+	end)
+	local closed = false
+	ok.MouseButton1Click:Connect(function()
+		if closed then
+			return
+		end
+		closed = true
+		coinFountain(box.AbsolutePosition + box.AbsoluteSize / 2, 16, Color3.fromRGB(110, 255, 110))
+		local tw = TweenService:Create(bscale, TweenInfo.new(0.2), { Scale = 0 })
+		tw:Play()
+		tw.Completed:Wait()
+		box:Destroy()
+	end)
+end
+
 local function applyData(d)
 	if not d then
 		return
@@ -2595,6 +2832,10 @@ local function applyData(d)
 	MatchUi.SetData(d)
 	Shop.SetData(d)
 	showDaily()
+	refreshQuests()
+	if d.offline then
+		showWelcomeBack(d.offline)
+	end
 end
 
 Remotes.DataChanged.OnClientEvent:Connect(applyData)

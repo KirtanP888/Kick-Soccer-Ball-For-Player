@@ -48,8 +48,13 @@ local KEYS = {
 	},
 	{ t = 0.95, pose = {} },
 }
-KickAnim.StrikeTime = 0.32
-KickAnim.Duration = 0.95
+-- Played a bit faster than authored for a snappier kick
+local SPEED = 1.4
+for _, key in KEYS do
+	key.t /= SPEED
+end
+KickAnim.StrikeTime = 0.32 / SPEED
+KickAnim.Duration = 0.95 / SPEED
 
 local R15 = {
 	Root = { "LowerTorso", "Root" },

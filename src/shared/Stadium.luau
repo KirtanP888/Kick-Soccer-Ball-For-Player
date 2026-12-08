@@ -19,7 +19,7 @@ local Stadium = {}
 local W = Config.PitchWidth
 local L = Config.PitchLength
 local HALF = W / 2
-Stadium.BACK_Z = -112
+Stadium.BACK_Z = -200 -- deep enough for the plots behind the kick line
 Stadium.END_Z = L + 18
 -- Chunk edges sit on the 20-stud mowing grid so stripes line up across chunks
 Stadium.NEAR_END = 490
@@ -130,13 +130,17 @@ local function gridFrom(z0, step)
 end
 
 ------------------------------------------------------------------------
--- Two-tier stand (zones 3 to 7, both ends)
+-- Three-tier bowl (zones 3 to 7, both ends): tall enough, with a deep roof, that a kick
+-- never shows open sky over the stands
 ------------------------------------------------------------------------
 
 local LOWER_STEPS, LOWER_DEPTH = 6, 7
 local CONCOURSE_X, CONCOURSE_DEPTH = 42, 6
 local UPPER_X, UPPER_STEPS, UPPER_DEPTH = 48, 8, 7
-local BACK_X = 104
+local BOX_X, BOX_DEPTH = 104, 6 -- row of executive boxes between the upper and top tiers
+local TOP_X, TOP_STEPS, TOP_DEPTH = 110, 10, 7
+local BACK_X = TOP_X + TOP_STEPS * TOP_DEPTH
+local ROOF_W = 150
 Stadium.STAND_DEPTH = BACK_X + 3
 
 -- One stand of `length` studs along local Z. `frame` sits at the pitch-side edge, ground
@@ -221,21 +225,63 @@ local function stand(part, frame: CFrame, length: number, lod: boolean, rng, s, 
 			})
 		end
 	end
-	-- Back wall and a roof sloping down toward the pitch
-	local backH = 175 * k
+	-- Executive boxes: a wall with a strip of tinted glass
+	local boxH = 128 * k
+	block("Boxes", BOX_X, BOX_DEPTH, boxH, s.wall)
+	part({
+		Name = "BoxGlass",
+		Size = Vector3.new(0.4, 7, length),
+		CFrame = frame * CFrame.new(BOX_X - 0.1, boxH - 8, 0),
+		Color = rgb(60, 75, 90),
+		Material = Enum.Material.Glass,
+		Transparency = 0.2,
+		CanCollide = false,
+	})
+	-- Top tier, rising steeply
+	for step = 0, TOP_STEPS - 1 do
+		local x = TOP_X + step * TOP_DEPTH
+		local h = (136 + step * 16) * k
+		block("TopStand", x, TOP_DEPTH, h, s.upper)
+		if not lod then
+			part({
+				Name = "Crowd",
+				Size = Vector3.new(TOP_DEPTH - 2, 1.6, length - 2),
+				CFrame = frame * CFrame.new(x + TOP_DEPTH / 2, h + 0.8, 0),
+				Color = if s.fanColor then s.fanColor(rng) else Color3.fromHSV(rng:NextNumber(), 0.4, 0.7),
+				Material = s.fanMaterial or Enum.Material.Fabric,
+				CanCollide = false,
+				CastShadow = false,
+			})
+		end
+	end
+	-- Back wall and a deep roof sloping down toward the pitch, reaching out over the
+	-- touchline so looking up from a kick shows roof, not sky
+	local backH = 330 * k
 	block("StandBack", BACK_X, 3, backH, s.wall)
 	local roof = part({
 		Name = "Roof",
-		Size = Vector3.new(70, 2.5, length),
-		CFrame = frame * CFrame.new(BACK_X + 3 - 35, backH + 1, 0) * CFrame.Angles(0, 0, math.rad(7)),
+		Size = Vector3.new(ROOF_W, 3, length),
+		CFrame = frame * CFrame.new(BACK_X + 3 - ROOF_W / 2, backH + 1, 0) * CFrame.Angles(0, 0, math.rad(6)),
 		Color = s.roof,
 		Material = Enum.Material.Metal,
 	})
+	-- Floodlights hang under the roof's front edge
+	local lampAt = roof.CFrame * CFrame.new(-ROOF_W / 2 + 4, -3, 0)
+	for along = gridFrom(-length / 2 + 20, 60), length / 2 - 20, 60 do
+		part({
+			Name = "RoofLamp",
+			Size = Vector3.new(6, 2, 10),
+			CFrame = lampAt * CFrame.new(0, 0, along),
+			Color = rgb(255, 250, 235),
+			Material = Enum.Material.Glass,
+			CanCollide = false,
+		})
+	end
 	if s.roofEdge then
 		part({
 			Name = "RoofEdge",
 			Size = Vector3.new(1.2, 1.2, length),
-			CFrame = roof.CFrame * CFrame.new(-35, -0.6, 0),
+			CFrame = roof.CFrame * CFrame.new(-ROOF_W / 2, -0.6, 0),
 			Color = s.roofEdge,
 			Material = Enum.Material.Metal,
 			CanCollide = false,
@@ -331,12 +377,13 @@ Themes[1] = {
 			})
 		end
 		-- Hill behind the trees (stepped, so it reads as rolling banks of grass)
-		for i, h in { 60, 100, 140 } do
+		-- Rising banks of hills and a tall wooded ridge behind, so the park is a valley
+		for i, h in { 70, 120, 190, 280, 380 } do
 			part({
 				Name = "Hill",
-				Size = Vector3.new(30, h, len),
-				Position = Vector3.new(side * (HALF + 40 + i * 28), h / 2, mid),
-				Color = rgb(70, 130, 60):Lerp(rgb(60, 110, 55), i / 3),
+				Size = Vector3.new(34, h, len),
+				Position = Vector3.new(side * (HALF + 38 + i * 32), h / 2, mid),
+				Color = rgb(72, 132, 60):Lerp(rgb(50, 95, 48), i / 5),
 				Material = Enum.Material.Grass,
 			})
 		end
@@ -444,6 +491,14 @@ Themes[2] = {
 			Color = rgb(115, 120, 125),
 			Material = Enum.Material.CorrodedMetal,
 		})
+		-- Tall blocks of flats behind the houses: a town hemming the ground in
+		part({
+			Name = "Flats",
+			Size = Vector3.new(60, 300, len),
+			CFrame = frame * CFrame.new(130, 150, 0),
+			Color = rgb(150, 140, 128),
+			Material = Enum.Material.Concrete,
+		})
 		if lod then
 			part({
 				Name = "Houses",
@@ -482,6 +537,17 @@ Themes[2] = {
 				Material = Enum.Material.Slate,
 			})
 		end
+		-- Rows of windows on the flats (dark glass, not lit)
+		for y = 30, 280, 22 do
+			part({
+				Name = "FlatWindows",
+				Size = Vector3.new(0.4, 8, len - 4),
+				CFrame = frame * CFrame.new(99.9, y, 0),
+				Color = rgb(55, 65, 75),
+				Material = Enum.Material.Glass,
+				CanCollide = false,
+			})
+		end
 		towers(part, side, z0, z1, 450, 40, 70, rgb(255, 245, 210), lod)
 	end,
 }
@@ -498,17 +564,6 @@ local function arena(style, opts)
 			local len, mid = z1 - z0, (z0 + z1) / 2
 			sidelineWall(part, side, mid, len, style.wall, 22)
 			stand(part, sideFrame(side, mid), len, lod, rng, style)
-			towers(
-				part,
-				side,
-				z0,
-				z1,
-				opts.lightEvery or 900,
-				Stadium.STAND_DEPTH + 6,
-				160 * (style.scale or 1),
-				opts.lightColor or rgb(255, 250, 220),
-				lod
-			)
 		end,
 	}
 end

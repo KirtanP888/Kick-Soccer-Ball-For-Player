@@ -138,7 +138,7 @@ end
 -- Seconds in the air, and seconds bouncing and rolling after that.
 -- Both grow slower and slower so a 30,000-stud kick is a long hang time, not a minute.
 function Config.FlightTime(carry: number): number
-	return 1.4 + 1.2 * math.log(1 + carry / 150)
+	return 1.0 + 0.85 * math.log(1 + carry / 150)
 end
 
 function Config.FlightHeight(carry: number): number
@@ -148,7 +148,7 @@ end
 function Config.RollTime(carry: number, roll: number): number
 	-- Leaves the first bounce at the speed it landed, then slows down evenly
 	local landSpeed = carry / Config.FlightTime(carry)
-	return math.clamp(2 * roll / math.max(landSpeed, 1), 0.9, 4.5)
+	return math.clamp(2 * roll / math.max(landSpeed, 1), 0.7, 3.2)
 end
 
 -- Rebirth: resets cash, upgrades and squad for a permanent income boost.
@@ -176,6 +176,80 @@ Config.StarterPulls = {
 function Config.StarterPull(kickNumber: number): number?
 	local name = Config.StarterPulls[kickNumber]
 	return name and Config.RarityIndex[name]
+end
+
+-- Pity timer: after this many kicks in a row without an Epic or better, the next catch is
+-- guaranteed Epic or better. Shown on screen so players can see it getting close.
+Config.PityKicks = 100
+Config.PityRarity = "Epic"
+
+-- Offline earnings: your squad keeps playing while you're away, at a reduced rate.
+Config.OfflineRate = 0.25 -- share of normal income earned while offline
+Config.OfflineMaxSeconds = 8 * 3600
+Config.OfflineMinSeconds = 120
+
+-- Daily quests: three a day, picked per player, reset at midnight UTC.
+-- goal(info) gets { reach = studs of a full kick } so goals grow with the player.
+-- Rewards: Coins plus cash worth `cashSeconds` of your income (at least `cashMin`).
+Config.Quests = {
+	kick = {
+		text = "Kick the ball %d times",
+		goal = function()
+			return 40
+		end,
+	},
+	rare = {
+		text = "Catch %d Rare or better players",
+		goal = function()
+			return 6
+		end,
+	},
+	new = {
+		text = "Discover %d new players",
+		goal = function()
+			return 5
+		end,
+	},
+	distance = {
+		text = "Kick a total of %s studs",
+		goal = function(info)
+			-- About 30 good kicks' worth, rounded to a tidy number
+			local raw = math.max(5000, info.reach * 30)
+			local mag = 10 ^ math.floor(math.log10(raw))
+			return math.floor(raw / mag + 0.5) * mag
+		end,
+		studs = true,
+	},
+	win = {
+		text = "Win %d matches",
+		goal = function()
+			return 2
+		end,
+	},
+	far = {
+		text = "Catch %d players in Zone 3 or farther",
+		goal = function()
+			return 15
+		end,
+	},
+}
+Config.QuestKinds = { "kick", "rare", "new", "distance", "win", "far" }
+Config.QuestsPerDay = 3
+Config.QuestCoins = 10
+Config.QuestCashSeconds = 300
+Config.QuestCashMin = 500
+Config.QuestAllBonusCoins = 20
+
+-- The three quest kinds for a player on a day (the same every time it's asked)
+function Config.QuestsFor(userId: number, day: number): { string }
+	local r = Random.new((userId % 1000003) * 7919 + day)
+	local pool = table.clone(Config.QuestKinds)
+	local out = {}
+	for _ = 1, Config.QuestsPerDay do
+		local i = r:NextInteger(1, #pool)
+		table.insert(out, table.remove(pool, i))
+	end
+	return out
 end
 
 -- Career titles earned by rebirthing, shown over your head. Past the last one the GOAT

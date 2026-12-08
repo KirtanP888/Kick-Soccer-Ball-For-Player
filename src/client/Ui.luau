@@ -169,7 +169,7 @@ Ui.gui = new("ScreenGui", {
 -- Toasts
 local toastHolder = new("Frame", {
 	Size = UDim2.fromOffset(560, 200),
-	Position = UDim2.new(0.5, -280, 0, 182),
+	Position = UDim2.new(0.5, -280, 0, 132),
 	BackgroundTransparency = 1,
 	Parent = Ui.gui,
 }, { new("UIListLayout", { HorizontalAlignment = Enum.HorizontalAlignment.Center, Padding = UDim.new(0, 6) }) })
