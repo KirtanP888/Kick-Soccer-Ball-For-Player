@@ -1054,6 +1054,9 @@ local CELEB_NAMES = {
 	airplane = "Airplane!",
 	juggle = "Keepy-uppies!",
 	skypoint = "Points to the sky!",
+	rainbow = "Rainbow flick!",
+	bicycle = "Bicycle kick!",
+	skyhigh = "Sky-high volley!",
 }
 local RAINBOW = ColorSequence.new({
 	ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 80, 80)),
@@ -1570,7 +1573,7 @@ end
 
 Remotes.Caught.OnClientEvent:Connect(function(result)
 	if kicking then
-		scheduleEnd((result.hold or 1.5) + 3.4)
+		scheduleEnd((result.hold or 1.5) + 3.9)
 	end
 	table.insert(revealQueue, result)
 	if revealing then
@@ -2450,6 +2453,7 @@ end)
 
 -- Daily reward popup (7-day streak)
 local dailyShown = false
+local dailyPop = nil
 local function showDaily()
 	if dailyShown or not data or not data.daily.claimable then
 		return
@@ -2463,6 +2467,7 @@ local function showDaily()
 		ZIndex = 47,
 		Parent = gui,
 	}, { corner(20), new("UIStroke", { Thickness = 4, Color = Color3.fromRGB(255, 210, 60) }) })
+	dailyPop = pop
 	local popScale = new("UIScale", { Scale = 0.3, Parent = pop })
 	TweenService
 		:Create(popScale, TweenInfo.new(0.35, Enum.EasingStyle.Back), { Scale = Ui.fitScale(Vector2.new(620, 260)) })
@@ -2521,76 +2526,6 @@ local function showDaily()
 end
 
 ------------------------------------------------------------------------
--- First-time hints
-------------------------------------------------------------------------
-
-local hint = new("Frame", {
-	Size = UDim2.fromOffset(380, 110),
-	BackgroundTransparency = 1,
-	Visible = false,
-	ZIndex = 44,
-	Parent = gui,
-})
-local hintText = text({
-	Text = "",
-	Size = UDim2.new(1, 0, 0, 60),
-	TextColor3 = Color3.fromRGB(255, 240, 120),
-	ZIndex = 44,
-	Parent = hint,
-})
-local hintArrow = text({
-	Text = "⬇",
-	Size = UDim2.fromOffset(60, 50),
-	Position = UDim2.new(0.5, -30, 0, 60),
-	TextColor3 = Color3.fromRGB(255, 240, 120),
-	ZIndex = 44,
-	Parent = hint,
-})
-local sawMatches = false
-
--- What to point at right now, if anything: (target GuiObject, message, arrow side)
-local function currentHint()
-	if not data or kicking or Ui.anyOpen() or MatchUi.IsWatching() then
-		return nil
-	end
-	if data.kicks == 0 then
-		return kickButton, "Press KICK, then tap again when the bar is in the GREEN!", "above"
-	end
-	local money = player:GetAttribute("Money") or 0
-	if data.power == 0 and money >= Config.UpgradeCost("Power", 0) then
-		return sideButtonRefs.Upgrades, "Buy Kick Power to reach rarer zones!", "right"
-	end
-	if data.kicks >= 10 and data.trophies == 0 and not sawMatches then
-		return sideButtonRefs.Matches, "Play Ranked to win trophies and Coins!", "right"
-	end
-	return nil
-end
-
-RunService.RenderStepped:Connect(function()
-	local target, msg, side = currentHint()
-	if not target then
-		hint.Visible = false
-		return
-	end
-	hint.Visible = true
-	hintText.Text = msg
-	local bob = math.abs(math.sin(os.clock() * 4)) * 10
-	-- Same ScreenGui (IgnoreGuiInset), so absolute positions line up directly
-	local pos, size = target.AbsolutePosition, target.AbsoluteSize
-	if side == "above" then
-		hintArrow.Text = "⬇"
-		hintArrow.Position = UDim2.new(0.5, -30, 0, 58 + bob)
-		hintText.Position = UDim2.fromOffset(0, 0)
-		hint.Position = UDim2.fromOffset(pos.X + size.X / 2 - 190, pos.Y - 120)
-	else
-		hintArrow.Text = "⬅"
-		hintArrow.Position = UDim2.fromOffset(-bob, 30)
-		hintText.Position = UDim2.fromOffset(60, 25)
-		hint.Position = UDim2.fromOffset(pos.X + size.X + 10, pos.Y + size.Y / 2 - 55)
-	end
-end)
-
-------------------------------------------------------------------------
 -- Buttons
 ------------------------------------------------------------------------
 
@@ -2604,7 +2539,6 @@ sideButtonRefs.Index.Activated:Connect(function()
 	Ui.toggle(idxPanel, refreshIndex)
 end)
 sideButtonRefs.Matches.Activated:Connect(function()
-	sawMatches = true
 	MatchUi.Toggle()
 end)
 sideButtonRefs.Shop.Activated:Connect(function()
@@ -2619,11 +2553,11 @@ end)
 ------------------------------------------------------------------------
 
 ------------------------------------------------------------------------
--- Daily quests tracker (top right) with the pity countdown, and the welcome-back popup
+-- Daily quests tracker (top right) and the welcome-back popup
 ------------------------------------------------------------------------
 
 local questPanel = new("Frame", {
-	Size = UDim2.fromOffset(280, 196),
+	Size = UDim2.fromOffset(280, 166),
 	AnchorPoint = Vector2.new(1, 0),
 	Position = UDim2.new(1, -14, 0, 60),
 	BackgroundColor3 = Color3.fromRGB(25, 30, 45),
@@ -2674,14 +2608,6 @@ for i = 1, Config.QuestsPerDay do
 	})
 	questRows[i] = { label = label, fill = fill, count = count }
 end
-local pityLabel = text({
-	Text = "",
-	Size = UDim2.new(1, -16, 0, 22),
-	Position = UDim2.new(0, 8, 1, -28),
-	TextColor3 = Config.Rarities[Config.RarityIndex[Config.PityRarity]].color,
-	TextXAlignment = Enum.TextXAlignment.Left,
-	Parent = questPanel,
-})
 -- Out of the way while aiming (the shot bar sits on the right)
 barFrame:GetPropertyChangedSignal("Visible"):Connect(function()
 	questPanel.Visible = not barFrame.Visible
@@ -2731,10 +2657,6 @@ local function refreshQuests()
 		TweenService:Create(questScale, TweenInfo.new(0.35, Enum.EasingStyle.Back), { Scale = normal }):Play()
 	end
 	questsDone = done
-	local left = data.pityLeft or Config.PityKicks
-	pityLabel.Text = if left <= 1
-		then string.format("%s+ GUARANTEED next kick!", Config.PityRarity)
-		else string.format("%s+ guaranteed in %d kicks", Config.PityRarity, left)
 end
 -- Countdown to the daily reset
 task.spawn(function()
@@ -2818,6 +2740,225 @@ local function showWelcomeBack(info)
 	end)
 end
 
+------------------------------------------------------------------------
+-- Tutorial (first time only): a speech bubble with an arrow that walks a new player
+-- through kicking, income, upgrades, stadiums and quests. data.tutorial = steps done.
+------------------------------------------------------------------------
+
+local tutStep = nil -- local copy, moves ahead of the server so taps feel instant
+local tutBubble = new("Frame", {
+	Size = UDim2.fromOffset(330, 104),
+	BackgroundColor3 = Color3.fromRGB(28, 32, 50),
+	BackgroundTransparency = 0.05,
+	Visible = false,
+	ZIndex = 45,
+	Parent = gui,
+}, { corner(16), new("UIStroke", { Thickness = 3, Color = Color3.fromRGB(255, 220, 90) }) })
+local tutScale = new("UIScale", { Parent = tutBubble })
+local tutCount = text({
+	Text = "",
+	Size = UDim2.new(1, -20, 0, 18),
+	Position = UDim2.fromOffset(10, 6),
+	TextColor3 = Color3.fromRGB(255, 220, 90),
+	TextXAlignment = Enum.TextXAlignment.Left,
+	ZIndex = 46,
+	Parent = tutBubble,
+})
+local tutText = text({
+	Text = "",
+	Size = UDim2.new(1, -20, 0, 44),
+	Position = UDim2.fromOffset(10, 24),
+	TextWrapped = true,
+	TextScaled = true,
+	ZIndex = 46,
+	Parent = tutBubble,
+})
+local tutOk = button({
+	Size = UDim2.fromOffset(110, 30),
+	Position = UDim2.new(1, -120, 1, -36),
+	ZIndex = 46,
+	Parent = tutBubble,
+}, "Got it!", Color3.fromRGB(60, 190, 80))
+local tutArrow = text({
+	Text = "",
+	Size = UDim2.fromOffset(56, 50),
+	TextColor3 = Color3.fromRGB(255, 220, 90),
+	ZIndex = 46,
+	Parent = gui,
+})
+tutArrow.Visible = false
+
+-- Centre card for the welcome step
+local tutWelcome = new("Frame", {
+	Size = UDim2.fromOffset(500, 250),
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.fromScale(0.5, 0.45),
+	BackgroundColor3 = Color3.fromRGB(28, 32, 50),
+	Visible = false,
+	ZIndex = 47,
+	Parent = gui,
+}, { corner(20), new("UIStroke", { Thickness = 4, Color = Color3.fromRGB(255, 220, 90) }) })
+local welcomeScale = new("UIScale", { Parent = tutWelcome })
+text({
+	Text = "WELCOME TO KICK FOR PLAYERS!",
+	Size = UDim2.new(1, -30, 0, 40),
+	Position = UDim2.fromOffset(15, 16),
+	TextColor3 = Color3.fromRGB(255, 220, 90),
+	ZIndex = 48,
+	Parent = tutWelcome,
+})
+text({
+	Text = "Kick the ball down the pitch. Whoever's waiting where it stops joins your squad and earns you cash. Kick farther for rarer players!",
+	Size = UDim2.new(1, -40, 0, 90),
+	Position = UDim2.fromOffset(20, 62),
+	TextWrapped = true,
+	TextScaled = true,
+	ZIndex = 48,
+	Parent = tutWelcome,
+})
+local welcomeGo = button({
+	Size = UDim2.fromOffset(200, 56),
+	Position = UDim2.new(0.5, -100, 1, -78),
+	ZIndex = 48,
+	Parent = tutWelcome,
+}, "LET'S GO!", Color3.fromRGB(60, 200, 80))
+local welcomeSkip = text({
+	Text = "Skip tutorial",
+	Size = UDim2.fromOffset(120, 20),
+	Position = UDim2.new(1, -130, 1, -26),
+	TextColor3 = Color3.fromRGB(170, 175, 200),
+	ZIndex = 48,
+	Parent = tutWelcome,
+})
+local skipButton = new("TextButton", {
+	Size = UDim2.fromScale(1, 1),
+	BackgroundTransparency = 1,
+	Text = "",
+	ZIndex = 49,
+	Parent = welcomeSkip,
+})
+
+local function setTutorial(step)
+	if tutStep and step <= tutStep then
+		return
+	end
+	tutStep = step
+	task.spawn(function()
+		Remotes.ShopAction:InvokeServer("tutorial", step)
+	end)
+	if step >= Config.TutorialSteps then
+		tutBubble.Visible = false
+		tutArrow.Visible = false
+		tutWelcome.Visible = false
+		toast("Tutorial complete! Now go find a GOAT.", Color3.fromRGB(255, 220, 90))
+		confetti({ Color3.fromRGB(255, 220, 90), Color3.fromRGB(120, 255, 140), Color3.new(1, 1, 1) })
+		sound(S.Sting, 0.6)
+	else
+		sound(S.Chime, 0.4)
+	end
+end
+welcomeGo.Activated:Connect(function()
+	setTutorial(1)
+end)
+skipButton.Activated:Connect(function()
+	tutStep = Config.TutorialSteps - 1
+	setTutorial(Config.TutorialSteps)
+end)
+
+-- Step -> (target GuiObject, message, which side of the target the bubble sits, has a button)
+local function tutorialTarget(step)
+	if step == 1 then
+		return kickButton, "Press KICK, then tap again when the bar is in the GREEN!", "above", false
+	elseif step == 2 then
+		return moneyPanel, "Your new player earns you cash every second, even while you kick!", "below", true
+	elseif step == 3 then
+		local money = player:GetAttribute("Money") or 0
+		if money < Config.UpgradeCost("Power", data.power or 0) then
+			return kickButton, "Keep kicking to earn cash. Next up: your first upgrade!", "above", false
+		end
+		return sideButtonRefs.Upgrades, "Open Upgrades and buy Kick Power to kick farther!", "right", false
+	elseif step == 4 then
+		return zoneBar, "Kick farther to unlock new stadiums with rarer players!", "below", true
+	elseif step == 5 then
+		return questPanel, "Finish daily quests for Coins and big cash!", "left", true
+	end
+	return nil
+end
+tutOk.Activated:Connect(function()
+	if tutStep then
+		setTutorial(tutStep + 1)
+	end
+end)
+
+RunService.RenderStepped:Connect(function()
+	local step = tutStep
+	if not data or not step or step >= Config.TutorialSteps then
+		tutBubble.Visible = false
+		tutArrow.Visible = false
+		tutWelcome.Visible = false
+		return
+	end
+	-- Steps that finish themselves when the player does the thing
+	if step == 1 and data.kicks >= 1 then
+		setTutorial(2)
+		step = 2
+	elseif step == 3 and (data.power or 0) >= 1 then
+		setTutorial(4)
+		step = 4
+	end
+	local busy = Ui.anyOpen()
+		or MatchUi.IsWatching()
+		or (dailyPop and dailyPop.Parent)
+		or (step ~= 1 and kicking)
+		or (step == 1 and kicking and barFrame.Visible == false)
+	tutWelcome.Visible = step == 0 and not busy
+	if step == 0 then
+		welcomeScale.Scale = Ui.fitScale(Vector2.new(500, 250))
+	end
+	local target, msg, side, hasButton
+	if step > 0 and not busy then
+		target, msg, side, hasButton = tutorialTarget(step)
+	end
+	if not target or not target.Visible then
+		tutBubble.Visible = false
+		tutArrow.Visible = false
+		return
+	end
+	tutBubble.Visible = true
+	tutArrow.Visible = true
+	tutCount.Text = string.format("TUTORIAL  %d / %d", step, Config.TutorialSteps - 1)
+	tutText.Text = msg
+	tutOk.Visible = hasButton
+	local sc = math.clamp(camera.ViewportSize.Y / 760, 0.65, 1)
+	tutScale.Scale = sc
+	local w, hgt = 330 * sc, 104 * sc
+	local bob = math.abs(math.sin(os.clock() * 4)) * 10
+	local pos, size = target.AbsolutePosition, target.AbsoluteSize
+	local cx, cy = pos.X + size.X / 2, pos.Y + size.Y / 2
+	local bx, by
+	if side == "above" then
+		tutArrow.Text = "⬇"
+		tutArrow.Position = UDim2.fromOffset(cx - 28, pos.Y - 54 - bob)
+		bx, by = cx - w / 2, pos.Y - 58 - hgt - bob
+	elseif side == "below" then
+		tutArrow.Text = "⬆"
+		tutArrow.Position = UDim2.fromOffset(cx - 28, pos.Y + size.Y + 4 + bob)
+		bx, by = cx - w / 2, pos.Y + size.Y + 56 + bob
+	elseif side == "right" then
+		tutArrow.Text = "⬅"
+		tutArrow.Position = UDim2.fromOffset(pos.X + size.X + 4 + bob, cy - 25)
+		bx, by = pos.X + size.X + 62 + bob, cy - hgt / 2
+	else
+		tutArrow.Text = "➡"
+		tutArrow.Position = UDim2.fromOffset(pos.X - 60 - bob, cy - 25)
+		bx, by = pos.X - 62 - w - bob, cy - hgt / 2
+	end
+	local vp = camera.ViewportSize
+	bx = math.clamp(bx, 8, vp.X - w - 8)
+	by = math.clamp(by, 8, vp.Y - hgt - 8)
+	tutBubble.Position = UDim2.fromOffset(bx, by)
+end)
+
 local function applyData(d)
 	if not d then
 		return
@@ -2833,6 +2974,9 @@ local function applyData(d)
 	Shop.SetData(d)
 	showDaily()
 	refreshQuests()
+	if tutStep == nil or (d.tutorial or 0) > tutStep then
+		tutStep = math.max(tutStep or 0, d.tutorial or Config.TutorialSteps)
+	end
 	if d.offline then
 		showWelcomeBack(d.offline)
 	end

@@ -63,6 +63,7 @@ local NUMBER_KEYS = {
 	"bestZone",
 	"pity",
 	"lastSeen",
+	"tutorial",
 	"potion",
 	"milestones",
 }
@@ -84,6 +85,7 @@ local function defaultData()
 		bestZone = 1, -- farthest zone ever reached (for the "new stadium" moment)
 		pity = 0, -- kicks in a row without an Epic or better
 		lastSeen = 0, -- os.time() of the last save, for offline earnings
+		tutorial = 0, -- tutorial steps finished (Config.TutorialSteps = done)
 		quests = { day = -1, goals = {}, progress = {}, done = {} },
 		potion = 0, -- seconds of Luck Potion left (counts down while playing)
 		milestones = 0, -- discovery milestones already paid
@@ -119,6 +121,11 @@ local function fromSave(saved)
 	data.bestLeague = math.clamp(math.floor(data.bestLeague), 1, #Config.TrophyLeagues)
 	data.bestZone = math.clamp(math.floor(data.bestZone), 1, #Config.Zones)
 	data.potion = math.clamp(data.potion, 0, Config.PotionMaxSeconds)
+	-- Saves from before the tutorial existed: anyone who has already kicked skips it
+	if type(saved.tutorial) ~= "number" and data.kicks > 0 then
+		data.tutorial = Config.TutorialSteps
+	end
+	data.tutorial = math.clamp(math.floor(data.tutorial), 0, Config.TutorialSteps)
 	for pad, s in (if type(saved.squad) == "table" then saved.squad else {}) do
 		local e = type(s) == "table" and Roster.ByName[s.n]
 		if e then
@@ -492,7 +499,7 @@ local function snapshot(st)
 		settings = table.clone(d.settings),
 		daily = { claimable = claimable, streak = streak, reward = Config.DailyRewards[streak] },
 		quests = questSnapshot(st),
-		pityLeft = math.max(1, Config.PityKicks - d.pity),
+		tutorial = d.tutorial,
 		offline = st.offline,
 		milestones = d.milestones,
 	}
@@ -1189,6 +1196,10 @@ local function groundY(z)
 end
 
 local CELEBRATIONS = { "siuu", "kneeslide", "backflip", "airplane", "juggle", "skypoint" }
+-- Ball tricks: rarer players are more likely to show off with one
+local TRICKS = { "rainbow", "bicycle", "skyhigh" }
+local CELEB_DUR = { rainbow = 1.7, bicycle = 2.1, skyhigh = 2.4 }
+local TRAP_TIME = 0.65 -- first touch: kill the ball dead before celebrating
 local SIGNATURE =
 	{ Pendaldo = "siuu", Pessi = "skypoint", Mbappy = "airplane", Ronaldinhoo = "juggle", Pelay = "backflip" }
 
@@ -1282,7 +1293,13 @@ local function onLand(st, landPos: Vector3, zone: number, distance: number, star
 		table.insert(waypoints, Vector3.new(st.plot.x, 0, -4))
 	end
 
-	local celeb = SIGNATURE[entry.name] or CELEBRATIONS[rng:NextInteger(1, #CELEBRATIONS)]
+	local celeb = SIGNATURE[entry.name]
+	if not celeb then
+		local trickChance = 0.3 + entry.rarity * 0.07
+		celeb = if rng:NextNumber() < trickChance
+			then TRICKS[rng:NextInteger(1, #TRICKS)]
+			else CELEBRATIONS[rng:NextInteger(1, #CELEBRATIONS)]
+	end
 	table.insert(runners, {
 		st = st,
 		rig = rig,
@@ -1293,7 +1310,8 @@ local function onLand(st, landPos: Vector3, zone: number, distance: number, star
 		celeb = celeb,
 		hold = hold,
 		celebTime = 0,
-		celebDur = if entry.rarity >= 5 then 2.2 else 1.6,
+		trapTime = 0,
+		celebDur = CELEB_DUR[celeb] or (if entry.rarity >= 5 then 2.2 else 1.6),
 		phase = 0,
 		-- Far catches sprint home faster so nobody waits half a minute
 		speed = math.max(rest.Z / 7, Config.RunnerSpeed) + entry.rarity * 4,
@@ -1377,6 +1395,36 @@ local function easeOut(t)
 	return 1 - (1 - t) ^ 3
 end
 
+local function lerp(a, b, t)
+	return a + (b - a) * t
+end
+
+-- First touch as the revealed player receives the ball: flick it up off the foot,
+-- cushion it on the chest, let it drop dead at their feet. t is 0..1.
+local function trapFrame(r, t)
+	local rig = r.rig
+	local S = rig.S
+	local h = Rig.RootHeight(rig)
+	local base = Vector3.new(r.pos.X, h, r.pos.Z)
+	local face = r.face
+	local chestY = h + 0.6 * S
+	local fwd, y
+	if t < 0.45 then
+		local a = easeOut(t / 0.45)
+		fwd, y = lerp(1.3, 0.8, a), lerp(0.9, chestY, a)
+	else
+		local a = (t - 0.45) / 0.55
+		fwd = lerp(0.8, 1.3, a)
+		y = chestY + 4 * S * a * (1 - a) - (chestY - 0.9) * a * a
+	end
+	local flick = if t < 0.25 then math.sin(t / 0.25 * math.pi) * 1.1 else 0
+	local chest = if t > 0.35 and t < 0.6 then math.sin((t - 0.35) / 0.25 * math.pi) else 0
+	local cushion = if t > 0.85 then math.sin((t - 0.85) / 0.15 * math.pi) * 0.4 else 0
+	return CFrame.lookAt(base, base + face),
+		{ legR = flick + cushion, lean = -0.3 * chest, side = 0.25 + 0.3 * chest, nod = -0.3 * (1 - chest) },
+		CFrame.new(r.pos + face * fwd * S + Vector3.new(0, y, 0))
+end
+
 -- Returns root CFrame, pose table and ball CFrame for a celebration at time t (0..1).
 local function celebrationFrame(r, t)
 	local rig = r.rig
@@ -1434,6 +1482,81 @@ local function celebrationFrame(r, t)
 		local kick = if bounce < 0.2 then (0.2 - bounce) * 4 else 0
 		local ball = CFrame.new(base + face * 1.1 * S + Vector3.new(0, ballY - h, 0))
 		return look, { legR = if kickLeg then kick else 0, legL = if kickLeg then 0 else kick, side = 0.35 }, ball
+	elseif c == "rainbow" then
+		-- Drag the ball back with the sole, heel-flick it over their own head, trap it in front
+		local function at(fwd, y)
+			return CFrame.new(r.pos + face * fwd * S + Vector3.new(0, y, 0))
+		end
+		if t < 0.2 then
+			local a = t / 0.2
+			return look, { legR = lerp(0.5, -0.3, a), side = 0.3 }, at(lerp(1.3, -0.7, a), 0.9)
+		elseif t < 0.75 then
+			local a = (t - 0.2) / 0.55
+			local heel = if a < 0.3 then -math.sin(a / 0.3 * math.pi) * 1.5 else 0
+			local y = 0.9 + 4 * (h + 2.6 * S) * a * (1 - a)
+			return look,
+				{ legR = heel, side = 0.6, lean = 0.2, nod = 0.5 * math.sin(a * math.pi) },
+				at(lerp(-0.7, 1.7, a), y)
+		elseif t < 0.85 then
+			local a = (t - 0.75) / 0.1
+			return look, { legR = math.sin(a * math.pi) * 0.6, side = 0.4 }, at(lerp(1.7, 1.3, a), 0.9)
+		end
+		local hop = math.sin((t - 0.85) / 0.15 * math.pi) * 1.2
+		return look, { bob = hop, raise = 1 }, ballRest
+	elseif c == "bicycle" then
+		-- Pop it up off the knee, flip backwards and scissor it into the sky; it drops back to their feet
+		local strikeY = h + 5 * S
+		local ballCf
+		if t < 0.5 then
+			local a = easeOut(t / 0.5)
+			ballCf = CFrame.new(r.pos + face * lerp(1.3, 0, a) * S + Vector3.new(0, lerp(0.9, strikeY, a), 0))
+		else
+			local a = (t - 0.5) / 0.5
+			local y = lerp(strikeY, 0.9, a) + 4 * 20 * a * (1 - a)
+			local fwd = lerp(0, 1.3, a) * S - 7 * math.sin(a * math.pi)
+			ballCf = CFrame.new(r.pos + face * fwd + Vector3.new(0, y, 0))
+		end
+		local knee = if t < 0.18 then math.sin(t / 0.18 * math.pi) * 1.3 else 0
+		local ft = math.clamp((t - 0.3) / 0.45, 0, 1)
+		local hop = math.sin(ft * math.pi) * 4.5
+		local spin = easeOut(ft) * math.pi * 2
+		local strike = if ft > 0.3 and ft < 0.7 then math.sin((ft - 0.3) / 0.4 * math.pi) else 0
+		local root = look * CFrame.new(0, hop * S, 0) * CFrame.Angles(spin, 0, 0)
+		local landed = ft >= 1
+		return root,
+			{
+				legR = knee + strike * 2.3,
+				legL = -strike * 0.8,
+				side = if landed then 0 else 0.7,
+				raise = if landed and t > 0.85 then 1 else 0,
+			},
+			ballCf
+	elseif c == "skyhigh" then
+		-- Three keepy-ups, smash it straight up, wait under it and head it down to their feet
+		local headY = h + 2.2 * S
+		local function at(fwd, y)
+			return CFrame.new(r.pos + face * fwd * S + Vector3.new(0, y, 0))
+		end
+		if t < 0.3 then
+			local bounce = (t / 0.1) % 1
+			local kick = if bounce < 0.25 then (0.25 - bounce) * 4 else 0
+			return look, { legR = kick, side = 0.35 }, at(1.1, 0.9 + math.sin(bounce * math.pi) * 3)
+		elseif t < 0.38 then
+			local a = (t - 0.3) / 0.08
+			return look, { legR = math.sin(a * math.pi) * 1.7, lean = -0.2, side = 0.5 }, at(1.1, 0.9 + a * 0.6)
+		elseif t < 0.82 then
+			local a = (t - 0.38) / 0.44
+			local y = lerp(1.5, headY, a) + 4 * 30 * a * (1 - a)
+			return look,
+				{ nod = 0.7, side = 0.4, lean = -0.15, bob = math.sin(a * math.pi * 4) * 0.1 },
+				at(lerp(1.1, 0.3, a), y)
+		end
+		local a = (t - 0.82) / 0.18
+		local y = lerp(headY, 0.9, a) + 4 * 2 * S * a * (1 - a)
+		local jump = if a < 0.5 then math.sin(a * 2 * math.pi) * 1 else 0
+		return look,
+			{ bob = jump, nod = -0.6 * math.sin(math.min(a * 2, 1) * math.pi), raise = if a > 0.6 then 1 else 0 },
+			at(lerp(0.3, 1.3, a), y)
 	else -- skypoint
 		local hop = math.sin(math.clamp(t / 0.3, 0, 1) * math.pi) * 1.5
 		return look, { bob = hop, raise = 1 }, ballRest
@@ -1457,6 +1580,14 @@ RunService.Heartbeat:Connect(function(dt)
 
 		if r.hold > 0 then
 			r.hold -= dt
+			continue
+		end
+		if r.trapTime < TRAP_TIME then
+			r.trapTime += dt
+			local root, pose, ballCf = trapFrame(r, math.clamp(r.trapTime / TRAP_TIME, 0, 1))
+			Rig.Pose(rig, root, pose, parts, cfs)
+			table.insert(parts, rig.ball)
+			table.insert(cfs, ballCf)
 			continue
 		end
 		if r.celebTime < r.celebDur then
@@ -1707,6 +1838,13 @@ Remotes.ShopAction.OnServerInvoke = function(player, action, arg, value)
 		local got = addCoins(st, Config.DailyRewards[streak])
 		pushData(st)
 		return true, got, streak
+	elseif action == "tutorial" then
+		-- Progress only ever moves forward (or straight to the end when skipped)
+		if type(arg) ~= "number" or arg ~= arg then
+			return false, "Bad step"
+		end
+		st.data.tutorial = math.clamp(math.max(st.data.tutorial, math.floor(arg)), 0, Config.TutorialSteps)
+		return true, st.data.tutorial
 	elseif action == "setting" then
 		if type(arg) ~= "string" or not SETTINGS[arg] or type(value) ~= "boolean" then
 			return false, "Bad setting"

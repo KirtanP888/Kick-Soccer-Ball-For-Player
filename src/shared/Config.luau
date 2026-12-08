@@ -181,7 +181,10 @@ end
 -- Pity timer: after this many kicks in a row without an Epic or better, the next catch is
 -- guaranteed Epic or better. Shown on screen so players can see it getting close.
 Config.PityKicks = 100
-Config.PityRarity = "Epic"
+Config.PityRarity = "Epic" -- never shown to players: it should feel like luck
+
+-- First-time tutorial: number of steps (saved per player as data.tutorial)
+Config.TutorialSteps = 6
 
 -- Offline earnings: your squad keeps playing while you're away, at a reduced rate.
 Config.OfflineRate = 0.25 -- share of normal income earned while offline
