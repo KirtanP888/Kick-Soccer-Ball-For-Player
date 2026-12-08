@@ -107,7 +107,7 @@ local function fromSave(saved)
 	end
 	for _, name in Config.UpgradeOrder do
 		local u = Config.Upgrades[name]
-		data[u.key] = math.clamp(math.floor(data[u.key]), 0, u.max)
+		data[u.key] = math.clamp(math.floor(data[u.key]), 0, u.max or math.huge)
 	end
 	data.bestLeague = math.clamp(math.floor(data.bestLeague), 1, #Config.TrophyLeagues)
 	data.potion = math.clamp(data.potion, 0, Config.PotionMaxSeconds)
@@ -483,7 +483,7 @@ local function buildNameTag(st)
 	local league = Config.TrophyLeagues[leagueIndex(st)]
 	local bb = Instance.new("BillboardGui")
 	bb.Name = "KfpTag"
-	bb.Size = UDim2.fromOffset(240, 62)
+	bb.Size = UDim2.fromOffset(240, 82)
 	bb.StudsOffsetWorldSpace = Vector3.new(0, 2.6, 0)
 	bb.MaxDistance = 120
 	bb.LightInfluence = 0
@@ -517,6 +517,8 @@ local function buildNameTag(st)
 		g.Parent = name
 		CollectionService:AddTag(g, "RainbowGradient")
 	end
+	local title, titleColor = Config.RebirthTitle(st.data.rebirths)
+	label(title, 58, 20, titleColor)
 	bb.Parent = head
 end
 
@@ -571,7 +573,7 @@ local function attachSellPrompt(st, padIndex, rig)
 	if not s then
 		return
 	end
-	local value = Roster.Income(s.id, s.golden) * Config.SellValueMultiplier(st.data.agent)
+	local value = Roster.Income(s.id, s.golden) * Config.SellValueMultiplier()
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.ActionText = "Sell for " .. Config.FormatMoney(value)
 	prompt.ObjectText = (if s.golden then "Golden " else "")
@@ -667,7 +669,7 @@ function sellFootballer(st, padIndex, quiet)
 	if not s then
 		return 0
 	end
-	local value = Roster.Income(s.id, s.golden) * Config.SellValueMultiplier(st.data.agent)
+	local value = Roster.Income(s.id, s.golden) * Config.SellValueMultiplier()
 	st.data.squad[key] = nil
 	local rig = st.rigs[padIndex]
 	if rig then
@@ -1069,7 +1071,7 @@ local function onLand(st, landPos: Vector3, zone: number, distance: number, star
 	local mult = luckMult(st)
 	local rarity = rollRarity(zone, mult, Config.ScoutMultiplier(st.data.scout))
 	local entry = pickFootballer(rarity)
-	local golden = rng:NextNumber() < Config.GoldenChanceFor(mult, st.data.golden)
+	local golden = rng:NextNumber() < Config.GoldenChanceFor(mult)
 	local income = Roster.Income(entry.id, golden)
 
 	local isNew = not st.data.discovered[entry.id]
@@ -1086,7 +1088,7 @@ local function onLand(st, landPos: Vector3, zone: number, distance: number, star
 			sellFootballer(st, weakest)
 			pad = weakest
 		else
-			local value = income * Config.SellValueMultiplier(st.data.agent)
+			local value = income * Config.SellValueMultiplier()
 			addMoney(st, value)
 			result.autoSold = value
 		end
@@ -1142,7 +1144,7 @@ local function onLand(st, landPos: Vector3, zone: number, distance: number, star
 		celebDur = if entry.rarity >= 5 then 2.2 else 1.6,
 		phase = 0,
 		-- Far catches sprint home faster so nobody waits half a minute
-		speed = math.clamp(rest.Z / 7, Config.RunnerSpeed, Config.RunnerMaxSpeed) + entry.rarity * 4,
+		speed = math.max(rest.Z / 7, Config.RunnerSpeed) + entry.rarity * 4,
 	})
 
 	result.model = rig.model
@@ -1407,8 +1409,7 @@ Remotes.BuyUpgrade.OnServerInvoke = function(player, name)
 	end
 	local key = upgradeKeys[name]
 	local level = st.data[key]
-	local u = Config.Upgrades[name]
-	if level >= u.max then
+	if Config.UpgradeMaxed(name, level) then
 		return false, "Maxed out!"
 	end
 	local cost = Config.UpgradeCost(name, level)
@@ -1421,16 +1422,6 @@ Remotes.BuyUpgrade.OnServerInvoke = function(player, name)
 		refreshPads(st)
 	elseif name == "Sponsor" then
 		recomputeIncome(st)
-	elseif name == "Agent" then
-		-- Sell prompts show the price, which just went up
-		for pad, rig in st.rigs do
-			local s = st.data.squad[tostring(pad)]
-			local prompt = s and rig.model:FindFirstChildWhichIsA("ProximityPrompt", true)
-			if prompt then
-				prompt.ActionText = "Sell for "
-					.. Config.FormatMoney(Roster.Income(s.id, s.golden) * Config.SellValueMultiplier(st.data.agent))
-			end
-		end
 	end
 	pushData(st)
 	return true, snapshot(st)
@@ -1489,9 +1480,16 @@ Remotes.Rebirth.OnServerInvoke = function(player)
 	refreshPads(st)
 	recomputeIncome(st)
 	pushData(st)
+	buildNameTag(st)
+	local title, titleColor = Config.RebirthTitle(st.data.rebirths)
 	announce(
-		string.format("%s rebirthed! (x%.1f income)", player.DisplayName, Config.IncomeMultiplier(st.data.rebirths)),
-		Color3.fromRGB(255, 220, 80)
+		string.format(
+			"%s is now a %s! (x%.1f income)",
+			player.DisplayName,
+			title,
+			Config.IncomeMultiplier(st.data.rebirths)
+		),
+		titleColor
 	)
 	return true, snapshot(st)
 end

@@ -19,105 +19,59 @@ end
 
 -- Pitch layout (studs). Kick line is at Z = 0, the pitch runs toward +Z.
 Config.PitchWidth = 300
-Config.PitchLength = 8000
+Config.PitchLength = 40000
 -- Where each zone starts (studs past the kick line). Zones get longer the farther out
--- they are, so every Kick Power and Bouncy Ball level keeps paying off.
-Config.ZoneStarts = { 0, 300, 700, 1300, 2200, 3500, 5400 }
+-- they are, so every Kick Power and Bouncy Ball level keeps paying off. Each zone is its
+-- own stadium, from a Sunday park to the GOAT arena (shared/Stadium.luau).
+Config.ZoneStarts = { 0, 400, 1200, 3000, 6500, 13000, 24000 }
 
 -- Zones: farther = rarer. Weights are percentage chances per rarity index
 -- (Common, Uncommon, Rare, Epic, Legendary, Mythic, Icon, GOAT), before luck.
--- Tuned with .claude/plans/lunetest/economy.luau so a normal player finds their first
--- Legendary after about 2 hours, a Mythic after a few days of play, an Icon is about
--- 1 in a million kicks even in the GOAT Zone and one specific GOAT is 1 in 100M+.
+-- Pure RNG: every tier can drop from every zone, even Pessi on your very first kick from
+-- the Sunday League, at absurdly low odds. Tuned with .claude/plans/lunetest/economy.luau
+-- so a normal player finds their first Legendary after a few hours and a Mythic after
+-- about a day; an Icon is ~1 in a million kicks even in the GOAT Zone.
 Config.Zones = {
-	{ name = "Sunday League", weights = { 93, 6.8, 0.2, 0, 0, 0, 0, 0 } },
-	{ name = "Lower Leagues", weights = { 74, 23.5, 2.4, 0.1, 0, 0, 0, 0 } },
-	{ name = "Pro Leagues", weights = { 52, 38, 9, 1, 0.006, 0, 0, 0 } },
-	{ name = "Top Flight", weights = { 30, 45, 20.6, 4.3, 0.05, 0.0004, 0, 0 } },
-	{ name = "Champions", weights = { 14, 42, 34, 9.75, 0.15, 0.0015, 0.00001, 0 } },
-	{ name = "Ballon d'Or", weights = { 5, 33, 43, 18.7, 0.33, 0.012, 0.00004, 0.0000002 } },
-	{ name = "GOAT Zone", weights = { 0, 22, 48, 29.4, 0.6, 0.025, 0.0001, 0.000001 } },
+	{ name = "Sunday League", weights = { 93, 6.8, 0.2, 0.002, 0.00005, 0.000001, 0.00000002, 0.0000000005 } },
+	{ name = "Lower Leagues", weights = { 74, 23.5, 2.4, 0.1, 0.0004, 0.000005, 0.0000001, 0.000000002 } },
+	{ name = "Pro Leagues", weights = { 52, 38, 9, 1, 0.006, 0.00003, 0.0000005, 0.00000001 } },
+	{ name = "Top Flight", weights = { 30, 45, 20.6, 4.3, 0.05, 0.0004, 0.000002, 0.00000003 } },
+	{ name = "Champions", weights = { 14, 42, 34, 9.75, 0.15, 0.0025, 0.00001, 0.0000001 } },
+	{ name = "Ballon d'Or", weights = { 5, 33, 43, 18.7, 0.33, 0.02, 0.00004, 0.0000002 } },
+	{ name = "GOAT Zone", weights = { 1, 21, 48, 29.4, 0.6, 0.04, 0.0001, 0.000001 } },
 }
 
 -- Seconds the caught player stays a black silhouette while the odds roll up, per rarity.
 Config.RevealHold = { 1.2, 1.5, 2.0, 2.6, 3.3, 4.0, 4.8, 6.0 }
 
 -- Upgrades. cost(level) = base * growth ^ level, where level is the current level.
--- key = the field in the player's save data. Shown in this order.
-Config.UpgradeOrder =
-	{ "Power", "Luck", "Bounce", "Topspin", "SweetSpot", "Scout", "Golden", "Sponsor", "Agent", "Slots" }
+-- key = the field in the player's save data. No level caps (max = nil): the effects below
+-- have diminishing returns instead, so every level still helps. Squad Size is the one
+-- exception, since there are only so many pads.
+Config.UpgradeOrder = { "Power", "Luck", "Bounce", "Scout", "Sponsor", "Slots" }
 Config.Upgrades = {
-	Power = {
-		key = "power",
-		display = "Kick Power",
-		desc = "Kick the ball farther",
-		base = 100,
-		growth = 1.68,
-		max = 26,
-	},
-	Luck = {
-		key = "luck",
-		display = "Lucky Boots",
-		desc = "Better odds of Epic and rarer",
-		base = 400,
-		growth = 1.48,
-		max = 30,
-	},
+	Power = { key = "power", display = "Kick Power", desc = "Kick the ball farther", base = 100, growth = 1.45 },
+	Luck = { key = "luck", display = "Lucky Boots", desc = "Better odds of Epic and rarer", base = 400, growth = 1.4 },
 	Bounce = {
 		key = "bounce",
 		display = "Bouncy Ball",
 		desc = "Bounces and rolls farther after landing",
 		base = 200,
-		growth = 1.6,
-		max = 25,
-	},
-	Topspin = {
-		key = "spin",
-		display = "Topspin",
-		desc = "PERFECT shots fly even farther",
-		base = 600,
-		growth = 1.75,
-		max = 20,
-	},
-	SweetSpot = {
-		key = "sweet",
-		display = "Sweet Spot",
-		desc = "Bigger PERFECT zone on the shot bar",
-		base = 500,
-		growth = 2.3,
-		max = 12,
+		growth = 1.45,
 	},
 	Scout = {
 		key = "scout",
 		display = "Scouting Network",
 		desc = "Better odds of Rare players",
 		base = 300,
-		growth = 1.6,
-		max = 25,
-	},
-	Golden = {
-		key = "golden",
-		display = "Golden Touch",
-		desc = "More golden players (x3 income)",
-		base = 800,
-		growth = 1.8,
-		max = 20,
+		growth = 1.45,
 	},
 	Sponsor = {
 		key = "sponsor",
 		display = "Sponsorships",
 		desc = "More cash from every player",
 		base = 350,
-		growth = 1.6,
-		max = 30,
-	},
-	Agent = {
-		key = "agent",
-		display = "Super Agent",
-		desc = "Sell players for more",
-		base = 200,
-		growth = 1.65,
-		max = 20,
+		growth = 1.45,
 	},
 	Slots = {
 		key = "slots",
@@ -130,33 +84,29 @@ Config.Upgrades = {
 }
 
 Config.StartSlots = 6
-Config.MaxSlots = 20 -- 6 + 12 upgrades, +2 more with VIP
+Config.MaxSlots = 20 -- 6 + 12 Squad Size levels, +2 more with VIP
 Config.SellMultiplier = 20 -- sell value = income per second * this
 Config.GoldenChance = 0.03
 Config.GoldenMultiplier = 3
 Config.GoldenOvrBonus = 3
 Config.KickCooldown = 1.0
 Config.RunnerSpeed = 260
-Config.RunnerMaxSpeed = 1100 -- far catches sprint home faster
 
 -- Upgrade effects ------------------------------------------------------
 Config.RollBase = 0.1 -- the ball bounces and rolls on 10% of its carry...
-Config.RollStep = 0.01 -- ...plus 1% per Bouncy Ball level
-Config.PerfectThreshold = 0.92 -- shot power at or above this is PERFECT...
-Config.SweetSpotStep = 0.01 -- ...minus this per Sweet Spot level
-Config.PerfectBonus = 0.08 -- a PERFECT shot carries 8% farther...
-Config.TopspinStep = 0.01 -- ...plus 1% per Topspin level
+Config.RollExtra = 0.4 -- ...plus up to 40% more from Bouncy Ball...
+Config.RollRate = 0.05 -- ...each level closing 5% of the remaining gap
+Config.PerfectThreshold = 0.92 -- shot power at or above this is PERFECT
+Config.PerfectBonus = 0.08 -- a PERFECT shot carries 8% farther
 Config.ScoutStep = 0.04 -- Rare odds x(1 + this per Scouting level)
-Config.GoldenStep = 0.002 -- golden chance +0.2% per Golden Touch level
 Config.SponsorStep = 0.05 -- income +5% per Sponsorships level
-Config.AgentStep = 0.1 -- sell value +10% per Super Agent level
 
 function Config.RollFraction(bounceLevel: number?): number
-	return Config.RollBase + Config.RollStep * (bounceLevel or 0)
+	return Config.RollBase + Config.RollExtra * (1 - (1 - Config.RollRate) ^ (bounceLevel or 0))
 end
 
-function Config.PerfectAt(sweetLevel: number?): number
-	return Config.PerfectThreshold - Config.SweetSpotStep * (sweetLevel or 0)
+function Config.PerfectAt(): number
+	return Config.PerfectThreshold
 end
 
 function Config.ScoutMultiplier(scoutLevel: number?): number
@@ -167,17 +117,17 @@ function Config.SponsorMultiplier(sponsorLevel: number?): number
 	return 1 + Config.SponsorStep * (sponsorLevel or 0)
 end
 
-function Config.SellValueMultiplier(agentLevel: number?): number
-	return Config.SellMultiplier * (1 + Config.AgentStep * (agentLevel or 0))
+function Config.SellValueMultiplier(): number
+	return Config.SellMultiplier
 end
 
--- One kick. levels = the save data (power, bounce, spin, sweet), meter = shot bar 0..1,
+-- One kick. levels = the save data (power, bounce), meter = shot bar 0..1,
 -- jitter = a random number 0..1 for how lively the bounces are.
 -- carry = where it first lands, roll = how far it bounces and rolls on, total = where it
 -- stops. The zone (and so the player you get) comes from where it stops.
 function Config.Shot(levels, meter: number, jitter: number)
-	local perfect = meter >= Config.PerfectAt(levels.sweet)
-	local bonus = if perfect then 1 + Config.PerfectBonus + Config.TopspinStep * (levels.spin or 0) else 1
+	local perfect = meter >= Config.PerfectAt()
+	local bonus = if perfect then 1 + Config.PerfectBonus else 1
 	local carry = math.max(10, Config.MaxDistance(levels.power) * meter * bonus)
 	carry = math.min(carry, Config.PitchLength - 60)
 	local roll = carry * Config.RollFraction(levels.bounce) * (0.8 + 0.4 * jitter)
@@ -186,12 +136,13 @@ function Config.Shot(levels, meter: number, jitter: number)
 end
 
 -- Seconds in the air, and seconds bouncing and rolling after that.
+-- Both grow slower and slower so a 30,000-stud kick is a long hang time, not a minute.
 function Config.FlightTime(carry: number): number
-	return 1.4 + math.sqrt(carry) * 0.09
+	return 1.4 + 1.2 * math.log(1 + carry / 150)
 end
 
 function Config.FlightHeight(carry: number): number
-	return 14 + math.min(carry * 0.18, 60 + carry * 0.05)
+	return 14 + 90 * math.log(1 + carry / 300)
 end
 
 function Config.RollTime(carry: number, roll: number): number
@@ -213,6 +164,35 @@ function Config.IncomeMultiplier(rebirths: number?): number
 	return 1 + Config.RebirthBonus * (rebirths or 0)
 end
 
+-- Career titles earned by rebirthing, shown over your head. Past the last one the GOAT
+-- just keeps counting.
+Config.RebirthTitles = {
+	{ name = "Academy Kid", color = Color3.fromRGB(200, 200, 200) },
+	{ name = "Bench Warmer", color = Color3.fromRGB(170, 220, 170) },
+	{ name = "Squad Player", color = Color3.fromRGB(120, 220, 120) },
+	{ name = "Regular Starter", color = Color3.fromRGB(90, 200, 255) },
+	{ name = "Fan Favourite", color = Color3.fromRGB(80, 160, 255) },
+	{ name = "Club Captain", color = Color3.fromRGB(170, 110, 255) },
+	{ name = "Derby Hero", color = Color3.fromRGB(220, 90, 255) },
+	{ name = "Golden Boot", color = Color3.fromRGB(255, 205, 60) },
+	{ name = "Treble Winner", color = Color3.fromRGB(255, 160, 40) },
+	{ name = "Club Legend", color = Color3.fromRGB(255, 110, 60) },
+	{ name = "Hall of Famer", color = Color3.fromRGB(255, 70, 90) },
+	{ name = "Living Legend", color = Color3.fromRGB(255, 60, 200) },
+	{ name = "The GOAT", color = Color3.fromRGB(0, 255, 230) },
+}
+
+-- Title for a number of rebirths: (name, color)
+function Config.RebirthTitle(rebirths: number?): (string, Color3)
+	local n = (rebirths or 0) + 1
+	local list = Config.RebirthTitles
+	if n <= #list then
+		return list[n].name, list[n].color
+	end
+	local last = list[#list]
+	return string.format("%s #%d", last.name, n - #list + 1), last.color
+end
+
 -- Friendlies against AI clubs: cash plus a couple of Coins, no trophies.
 Config.MatchOpponents = {
 	{ name = "Sunday Strollers", ovr = 50, reward = 120, color = Color3.fromRGB(150, 150, 150) },
@@ -230,9 +210,20 @@ Config.PvpRewardSeconds = 90 -- PvP winner gets this many seconds of the richer 
 Config.YouthOvr = 40 -- filler when a squad has fewer than 11 players
 Config.FriendlyWinCoins = 2
 
--- Carry of a full-power (non-PERFECT) kick. Each Kick Power level adds about 10%.
+-- Carry of a full-power (non-PERFECT) kick. Early Kick Power levels add about 13% each;
+-- the gains shrink as the kick nears the far end of the pitch but never stop.
+Config.PowerBase = 380
+Config.PowerGrowth = 1.13
 function Config.MaxDistance(powerLevel: number?): number
-	return math.min(380 * 1.105 ^ (powerLevel or 0), Config.PitchLength - 60)
+	local cap = Config.PitchLength * 0.8
+	local raw = Config.PowerBase * Config.PowerGrowth ^ (powerLevel or 0)
+	return cap * (1 - math.exp(-raw / cap))
+end
+
+-- True when the upgrade can't go higher (only upgrades with a max have one)
+function Config.UpgradeMaxed(name: string, level: number): boolean
+	local u = Config.Upgrades[name]
+	return u.max ~= nil and level >= u.max
 end
 
 function Config.UpgradeCost(name: string, level: number): number
@@ -309,13 +300,13 @@ function Config.WeightsFor(zoneIndex: number, luckMult: number, scoutMult: numbe
 end
 
 -- Golden players: a little more likely with luck.
-function Config.GoldenChanceFor(luckMult: number, goldenLevel: number?): number
-	return (Config.GoldenChance + Config.GoldenStep * (goldenLevel or 0)) * (1 + (luckMult - 1) * 0.5)
+function Config.GoldenChanceFor(luckMult: number): number
+	return Config.GoldenChance * (1 + (luckMult - 1) * 0.5)
 end
 
 function Config.FormatMoney(n: number): string
 	n = math.floor(n)
-	local suffixes = { "", "K", "M", "B", "T", "Qa", "Qi" }
+	local suffixes = { "", "K", "M", "B", "T", "Qa", "Qi", "Sx", "Sp", "Oc", "No", "Dc" }
 	local i = 1
 	local v = n
 	while math.abs(v) >= 1000 and i < #suffixes do

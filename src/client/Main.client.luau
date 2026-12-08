@@ -286,7 +286,7 @@ local function rebuildTicks()
 	end
 	local maxD = Config.MaxDistance(data.power)
 	-- The PERFECT band grows with Sweet Spot
-	perfectBand.Size = UDim2.fromScale(1, 1 - Config.PerfectAt(data.sweet))
+	perfectBand.Size = UDim2.fromScale(1, 1 - Config.PerfectAt())
 	-- Ticks mark the shot power that should stop in each zone after an average roll
 	local rollAvg = 1 + Config.RollFraction(data.bounce)
 	for zi = 2, #Config.Zones do
@@ -1548,9 +1548,14 @@ for i, name in upOrder do
 			if name == "Rebirth" then
 				flashScreen(Color3.fromRGB(255, 220, 80), 0.9, 1.2)
 				confetti({ Color3.fromRGB(255, 220, 80), Color3.new(1, 1, 1) })
+				local title, titleColor = Config.RebirthTitle(data.rebirths)
 				toast(
-					"REBIRTH! Income is now x" .. Config.IncomeMultiplier(data.rebirths),
-					Color3.fromRGB(255, 220, 80)
+					string.format(
+						"REBIRTH! You're now a %s  -  income x%.1f",
+						title,
+						Config.IncomeMultiplier(data.rebirths)
+					),
+					titleColor
 				)
 			else
 				toast(u.display .. " upgraded!", Color3.fromRGB(120, 255, 140))
@@ -1571,7 +1576,7 @@ local pct = function(x)
 end
 local upgradeEffects = {
 	Power = function(lv)
-		return string.format("%d studs", Config.MaxDistance(lv))
+		return string.format("%d studs", math.floor(Config.MaxDistance(lv)))
 	end,
 	Luck = function(lv)
 		return string.format("x%.2f", Config.LuckMultiplier(lv))
@@ -1579,23 +1584,11 @@ local upgradeEffects = {
 	Bounce = function(lv)
 		return "+" .. pct(Config.RollFraction(lv))
 	end,
-	Topspin = function(lv)
-		return "+" .. pct(Config.PerfectBonus + Config.TopspinStep * lv)
-	end,
-	SweetSpot = function(lv)
-		return "top " .. pct(1 - Config.PerfectAt(lv))
-	end,
 	Scout = function(lv)
 		return string.format("x%.2f", Config.ScoutMultiplier(lv))
 	end,
-	Golden = function(lv)
-		return string.format("%.1f%%", (Config.GoldenChance + Config.GoldenStep * lv) * 100)
-	end,
 	Sponsor = function(lv)
 		return string.format("x%.2f", Config.SponsorMultiplier(lv))
-	end,
-	Agent = function(lv)
-		return string.format("x%d", math.floor(Config.SellValueMultiplier(lv) + 0.5))
 	end,
 	Slots = function(lv)
 		return tostring(Config.SlotCount(lv, data and data.passes.VIP))
@@ -1605,12 +1598,8 @@ local upgradeLabels = {
 	Power = "Reach",
 	Luck = "Epic+ odds",
 	Bounce = "Bounce & roll",
-	Topspin = "PERFECT carry",
-	SweetSpot = "PERFECT zone",
 	Scout = "Rare odds",
-	Golden = "Golden chance",
 	Sponsor = "Income",
-	Agent = "Sell value",
 	Slots = "Pads",
 }
 
@@ -1622,7 +1611,9 @@ function refreshUpgrades()
 	for name, row in upRows do
 		if name == "Rebirth" then
 			local cost = Config.RebirthCost(data.rebirths)
-			row.level.Text = string.format("Rebirths: %d  -  Resets cash, upgrades & squad", data.rebirths)
+			local title = Config.RebirthTitle(data.rebirths)
+			local nextTitle = Config.RebirthTitle(data.rebirths + 1)
+			row.level.Text = string.format("%s -> %s  -  Resets cash, upgrades & squad", title, nextTitle)
 			row.effect.Text = string.format(
 				"Income x%.1f -> x%.1f forever",
 				Config.IncomeMultiplier(data.rebirths),
@@ -1636,15 +1627,18 @@ function refreshUpgrades()
 		end
 		local u = Config.Upgrades[name]
 		local lv = data[u.key] or 0
-		row.level.Text = string.format("Level %d / %d   -   %s", lv, u.max, u.desc)
+		local maxed = Config.UpgradeMaxed(name, lv)
+		row.level.Text = if u.max
+			then string.format("Level %d / %d   -   %s", lv, u.max, u.desc)
+			else string.format("Level %d   -   %s", lv, u.desc)
 		local fx = upgradeEffects[name]
-		row.effect.Text = if lv >= u.max
+		row.effect.Text = if maxed
 			then string.format("%s: %s (max)", upgradeLabels[name], fx(lv))
 			else string.format("%s: %s -> %s", upgradeLabels[name], fx(lv), fx(lv + 1))
 		if name == "Slots" and data.passes.VIP then
 			row.effect.Text ..= " (VIP +2)"
 		end
-		if lv >= u.max then
+		if maxed then
 			row.buy.Label.Text = "MAXED"
 			row.buy.BackgroundColor3 = Color3.fromRGB(120, 120, 120)
 		else

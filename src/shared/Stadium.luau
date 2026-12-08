@@ -1,7 +1,17 @@
--- The long pitch and its stands, built one stretch at a time.
--- The server builds the stretch by the plots (BACK_Z to NEAR_END) plus an invisible floor
--- and barriers for the whole length. Clients build everything past NEAR_END in chunks
--- (client/FieldStream.luau): full detail near the camera, a cheap version elsewhere.
+-- The long pitch and its surroundings, built one stretch at a time. Every zone is its own
+-- venue, so kicking farther feels like moving up the football pyramid:
+--   1 Sunday League  a park: white fence, trees, hills
+--   2 Lower Leagues  a covered terrace with terraced houses behind
+--   3 Pro Leagues    red two-tier stands
+--   4 Top Flight     blue two-tier stands with an LED ring
+--   5 Champions      a tall navy arena with star badges
+--   6 Ballon d'Or    a black and gold arena
+--   7 GOAT Zone      a neon cosmic arena with floating rings
+-- A gate arch over the pitch announces each new zone.
+-- The server builds the stretch by the plots (BACK_Z to NEAR_END) plus invisible collision
+-- for the whole length. Clients build the rest in chunks near the camera and the ball
+-- (client/FieldStream.luau): full detail close up, a cheap version a little farther out,
+-- nothing at all beyond that.
 local Config = require(script.Parent.Config)
 
 local Stadium = {}
@@ -14,7 +24,6 @@ Stadium.END_Z = L + 18
 -- Chunk edges sit on the 20-stud mowing grid so stripes line up across chunks
 Stadium.NEAR_END = 490
 Stadium.CHUNK = 260
-local STRIPE = 20
 local MAX_PART = 2000
 
 local BRANDS = { "NIKEE", "ADIBAS", "PUMBA", "BLOX COLA", "KICK FOR PLAYERS", "UMBRO-NOT", "GOOOAL!", "PEPSY" }
@@ -28,12 +37,11 @@ local BRAND_COLORS = {
 	Color3.fromRGB(255, 120, 0),
 	Color3.fromRGB(20, 60, 180),
 }
-local WALL = Color3.fromRGB(28, 45, 100)
-local GRASS_A = Color3.fromRGB(76, 170, 64)
-local GRASS_B = Color3.fromRGB(62, 150, 54)
+local rgb = Color3.fromRGB
 
--- Floodlight towers every LIGHT_EVERY studs, starting behind the plots
-local LIGHT_FIRST, LIGHT_EVERY = -60, 900
+------------------------------------------------------------------------
+-- Helpers
+------------------------------------------------------------------------
 
 -- Anchored smooth part. Splits Z runs longer than Roblox allows (2048) into pieces.
 -- Extra defaults (e.g. CanCollide = false on clients) come from `base`.
@@ -110,42 +118,48 @@ local function inRange(z, z0, z1)
 	return z >= z0 and z < z1
 end
 
--- Stand profile, measured outward from the pitch-side edge (local X) and up (Y).
--- Tall enough, with a roof, that you look into a stadium instead of open sky.
-local LOWER_STEPS, LOWER_DEPTH = 6, 7 -- 10 to 35 studs, with the crowd standing on it
-local CONCOURSE_X, CONCOURSE_DEPTH, CONCOURSE_H = 42, 6, 44
-local UPPER_X, UPPER_STEPS, UPPER_DEPTH = 48, 8, 7 -- 48 to 97 studs
-local BACK_X, BACK_H = 104, 128
-Stadium.STAND_DEPTH = BACK_X + 3
-local CONCRETE = Color3.fromRGB(70, 75, 90)
-local UPPER = Color3.fromRGB(58, 62, 78)
+-- Frame at a sideline: local +X points away from the pitch, local Z runs along it.
+local function sideFrame(side: number, z: number): CFrame
+	local f = CFrame.new(side * (HALF + 2.5), 0, z)
+	return if side > 0 then f else f * CFrame.Angles(0, math.pi, 0)
+end
 
--- One stand of `length` studs. `frame` sits at the pitch-side edge, ground level, middle
--- of the stand, with local +X pointing away from the pitch. Returns nothing; adds parts.
-local function stand(part, frame: CFrame, length: number, lod: boolean, rng, noFans: boolean?)
-	local function block(name, x, depth, h, color, extra)
-		local props = {
+-- A grid position along the pitch that doesn't depend on where the chunk starts
+local function gridFrom(z0, step)
+	return math.ceil(z0 / step) * step
+end
+
+------------------------------------------------------------------------
+-- Two-tier stand (zones 3 to 7, both ends)
+------------------------------------------------------------------------
+
+local LOWER_STEPS, LOWER_DEPTH = 6, 7
+local CONCOURSE_X, CONCOURSE_DEPTH = 42, 6
+local UPPER_X, UPPER_STEPS, UPPER_DEPTH = 48, 8, 7
+local BACK_X = 104
+Stadium.STAND_DEPTH = BACK_X + 3
+
+-- One stand of `length` studs along local Z. `frame` sits at the pitch-side edge, ground
+-- level, middle of the stand. `s` is the style (colors, scale, LED, crowd, roof).
+local function stand(part, frame: CFrame, length: number, lod: boolean, rng, s, noFans: boolean?)
+	local k = s.scale or 1
+	local function block(name, x, depth, h, color)
+		return part({
 			Name = name,
 			Size = Vector3.new(depth, h, length),
 			CFrame = frame * CFrame.new(x + depth / 2, h / 2, 0),
 			Color = color,
 			Material = Enum.Material.Concrete,
-		}
-		if extra then
-			for k, v in extra do
-				props[k] = v
-			end
-		end
-		return part(props)
+		})
 	end
 	-- Lower tier with a blocky crowd
 	for step = 0, LOWER_STEPS - 1 do
 		local x = step * LOWER_DEPTH
-		local h = 10 + step * 5
-		block("Stand", x, LOWER_DEPTH, h, CONCRETE)
+		local h = (10 + step * 5) * k
+		block("Stand", x, LOWER_DEPTH, h, s.lower)
 		if not lod and not noFans then
 			for along = -length / 2 + 4, length / 2 - 4, 14 do
-				if rng:NextNumber() < 0.55 then
+				if rng:NextNumber() < (s.crowd or 0.55) then
 					part({
 						Name = "Fan",
 						Size = Vector3.new(2, 3, 2),
@@ -154,7 +168,8 @@ local function stand(part, frame: CFrame, length: number, lod: boolean, rng, noF
 							h + 1.5,
 							along + rng:NextNumber(-2, 2)
 						),
-						Color = Color3.fromHSV(rng:NextNumber(), 0.6, 0.9),
+						Color = if s.fanColor then s.fanColor(rng) else Color3.fromHSV(rng:NextNumber(), 0.6, 0.9),
+						Material = s.fanMaterial or Enum.Material.SmoothPlastic,
 						CanCollide = false,
 						CastShadow = false,
 					})
@@ -163,46 +178,579 @@ local function stand(part, frame: CFrame, length: number, lod: boolean, rng, noF
 		end
 	end
 	-- Concourse wall between the tiers, with a glowing LED ring
-	block("Concourse", CONCOURSE_X, CONCOURSE_DEPTH, CONCOURSE_H, WALL)
-	block("LedRing", CONCOURSE_X - 0.3, 0.4, 3, Color3.fromRGB(80, 170, 255), {
-		CFrame = frame * CFrame.new(CONCOURSE_X - 0.1, CONCOURSE_H - 4, 0),
-		Material = Enum.Material.Neon,
-		CanCollide = false,
-	})
+	local concourseH = 44 * k
+	block("Concourse", CONCOURSE_X, CONCOURSE_DEPTH, concourseH, s.wall)
+	if s.led then
+		part({
+			Name = "LedRing",
+			Size = Vector3.new(0.4, 3, length),
+			CFrame = frame * CFrame.new(CONCOURSE_X - 0.1, concourseH - 4, 0),
+			Color = s.led,
+			Material = Enum.Material.Neon,
+			CanCollide = false,
+		})
+	end
+	-- Badges on the concourse (Champions stars, gold medals, GOAT emblems)
+	if s.badge and not lod then
+		for along = gridFrom(-length / 2 + 30, 60), length / 2 - 30, 60 do
+			part({
+				Name = "Badge",
+				Shape = Enum.PartType.Cylinder,
+				Size = Vector3.new(0.6, 9, 9),
+				CFrame = frame * CFrame.new(CONCOURSE_X - 0.4, concourseH - 14, along),
+				Color = s.badge,
+				Material = Enum.Material.Neon,
+				CanCollide = false,
+			})
+		end
+	end
 	-- Upper tier: a packed crowd reads as one colorful strip per row from down here
 	for step = 0, UPPER_STEPS - 1 do
 		local x = UPPER_X + step * UPPER_DEPTH
-		local h = 48 + step * 7
-		block("UpperStand", x, UPPER_DEPTH, h, UPPER)
+		local h = (48 + step * 7) * k
+		block("UpperStand", x, UPPER_DEPTH, h, s.upper)
 		if not lod then
-			block("Crowd", x + 1, UPPER_DEPTH - 2, 1.6, Color3.fromHSV(rng:NextNumber(), 0.45, 0.75), {
-				CFrame = frame * CFrame.new(x + UPPER_DEPTH / 2, h + 0.8, 0),
+			part({
+				Name = "Crowd",
 				Size = Vector3.new(UPPER_DEPTH - 2, 1.6, length - 2),
-				Material = Enum.Material.Fabric,
+				CFrame = frame * CFrame.new(x + UPPER_DEPTH / 2, h + 0.8, 0),
+				Color = if s.fanColor then s.fanColor(rng) else Color3.fromHSV(rng:NextNumber(), 0.45, 0.75),
+				Material = s.fanMaterial or Enum.Material.Fabric,
 				CanCollide = false,
 				CastShadow = false,
 			})
 		end
 	end
 	-- Back wall and a roof sloping down toward the pitch
-	block("StandBack", BACK_X, 3, BACK_H, WALL)
-	part({
+	local backH = 150 * k
+	block("StandBack", BACK_X, 3, backH, s.wall)
+	local roof = part({
 		Name = "Roof",
 		Size = Vector3.new(70, 2.5, length),
-		CFrame = frame * CFrame.new(BACK_X + 3 - 35, BACK_H + 1, 0) * CFrame.Angles(0, 0, math.rad(7)),
-		Color = Color3.fromRGB(225, 228, 235),
+		CFrame = frame * CFrame.new(BACK_X + 3 - 35, backH + 1, 0) * CFrame.Angles(0, 0, math.rad(7)),
+		Color = s.roof,
 		Material = Enum.Material.Metal,
+	})
+	if s.roofEdge then
+		part({
+			Name = "RoofEdge",
+			Size = Vector3.new(1.2, 1.2, length),
+			CFrame = roof.CFrame * CFrame.new(-35, -0.6, 0),
+			Color = s.roofEdge,
+			Material = Enum.Material.Neon,
+			CanCollide = false,
+		})
+	end
+end
+
+------------------------------------------------------------------------
+-- Zone themes
+------------------------------------------------------------------------
+
+local function sidelineWall(part, side, z, len, color, height, material)
+	part({
+		Name = "SideWall",
+		Size = Vector3.new(2, height, len),
+		Position = Vector3.new(side * (HALF + 1), height / 2, z),
+		Color = color,
+		Material = material or Enum.Material.SmoothPlastic,
 	})
 end
 
--- Frames for stands. outward: +1 = toward +X (right side), -1 = left side.
-local function sideFrame(side: number, z: number): CFrame
-	local f = CFrame.new(side * (HALF + 2.5), 0, z)
-	return if side > 0 then f else f * CFrame.Angles(0, math.pi, 0)
+local function adBoards(part, side, z0, z1, neon)
+	local first = math.max(0, math.ceil((z0 - 10) / 70))
+	local z = 10 + first * 70
+	while z < z1 and z <= L - 20 do
+		local n = (z - 10) // 70 + 1
+		local bi = (n + (if side > 0 then 3 else 0)) % #BRANDS + 1
+		local len = math.min(42, z1 - z)
+		local color = neon or BRAND_COLORS[bi]
+		local board = part({
+			Name = "AdBoard",
+			Size = Vector3.new(1, 4, len),
+			Position = Vector3.new(side * (HALF - 0.6), 2.2, z + len / 2),
+			Color = color,
+			Material = Enum.Material.Neon,
+		})
+		Stadium.surfaceText(
+			board,
+			if side > 0 then Enum.NormalId.Left else Enum.NormalId.Right,
+			BRANDS[bi],
+			Color3.new(1, 1, 1),
+			color
+		)
+		z += 70
+	end
 end
 
--- Builds [z0, z1) of the stadium into `parent`.
--- opts.lod: cheap version (plain grass, no fans, ad boards, flags or lamps' light)
+-- Floodlight towers on a fixed grid so they don't jump between chunks
+local function towers(part, side, z0, z1, every, x, height, color, lod, beam)
+	local fz = gridFrom(z0 + 60, every) - 60
+	while fz < z1 and fz <= L do
+		local fx = side * (HALF + 2.5 + x)
+		if beam then
+			-- GOAT Zone: a glowing pillar instead of a lamp
+			part({
+				Name = "LightBeam",
+				Size = Vector3.new(4, height, 4),
+				Position = Vector3.new(fx, height / 2, fz),
+				Color = color,
+				Material = Enum.Material.Neon,
+				CanCollide = false,
+			})
+		else
+			part({
+				Name = "LightPole",
+				Size = Vector3.new(3, height, 3),
+				Position = Vector3.new(fx, height / 2, fz),
+				Color = rgb(80, 80, 90),
+			})
+			local panel = part({
+				Name = "LightPanel",
+				Size = Vector3.new(20, 12, 2),
+				CFrame = CFrame.lookAt(Vector3.new(fx, height + 2, fz), Vector3.new(0, 0, fz + 300)),
+				Color = color,
+				Material = Enum.Material.Neon,
+			})
+			if not lod then
+				local sl = Instance.new("SpotLight")
+				sl.Angle = 70
+				sl.Range = 60
+				sl.Brightness = 1
+				sl.Parent = panel
+			end
+		end
+		fz += every
+	end
+end
+
+local Themes = {}
+
+-- 1. Sunday League: a park pitch, white fence, trees and a hill all round
+Themes[1] = {
+	grass = { rgb(98, 170, 74), rgb(90, 158, 68) },
+	stripe = 40,
+	sides = function(part, side, z0, z1, lod, rng)
+		local len, mid = z1 - z0, (z0 + z1) / 2
+		local white = rgb(240, 240, 235)
+		for _, y in { 1.2, 2.6 } do
+			part({
+				Name = "Fence",
+				Size = Vector3.new(0.5, 0.5, len),
+				Position = Vector3.new(side * (HALF + 1), y, mid),
+				Color = white,
+				Material = Enum.Material.WoodPlanks,
+			})
+		end
+		-- Hill behind the trees (stepped, so it reads as rolling banks of grass)
+		for i, h in { 50, 85, 120 } do
+			part({
+				Name = "Hill",
+				Size = Vector3.new(30, h, len),
+				Position = Vector3.new(side * (HALF + 40 + i * 28), h / 2, mid),
+				Color = rgb(70, 130, 60):Lerp(rgb(60, 110, 55), i / 3),
+				Material = Enum.Material.Grass,
+			})
+		end
+		if lod then
+			part({
+				Name = "TreeLine",
+				Size = Vector3.new(40, 46, len),
+				Position = Vector3.new(side * (HALF + 30), 23, mid),
+				Color = rgb(55, 120, 50),
+				Material = Enum.Material.Grass,
+			})
+			return
+		end
+		for z = gridFrom(z0, 10), z1 - 1, 10 do
+			part({
+				Name = "FencePost",
+				Size = Vector3.new(0.7, 3.4, 0.7),
+				Position = Vector3.new(side * (HALF + 1), 1.7, z),
+				Color = white,
+				Material = Enum.Material.Wood,
+			})
+		end
+		for row, x in { 16, 34, 52 } do
+			for z = gridFrom(z0, 22) + row * 7, z1 - 1, 22 do
+				local h = 12 + row * 5 + rng:NextNumber(0, 6)
+				local tx = side * (HALF + x + rng:NextNumber(-3, 3))
+				part({
+					Name = "Trunk",
+					Size = Vector3.new(2.5, h, 2.5),
+					Position = Vector3.new(tx, h / 2, z),
+					Color = rgb(105, 75, 50),
+					Material = Enum.Material.Wood,
+				})
+				local r = 16 + row * 4 + rng:NextNumber(0, 6)
+				part({
+					Name = "Leaves",
+					Shape = Enum.PartType.Ball,
+					Size = Vector3.new(r, r, r),
+					Position = Vector3.new(tx, h + r * 0.35, z),
+					Color = rgb(60, 140, 55):Lerp(rgb(95, 165, 60), rng:NextNumber()),
+					Material = Enum.Material.Grass,
+				})
+			end
+		end
+		-- A few people watching from the touchline
+		for z = gridFrom(z0, 30), z1 - 1, 30 do
+			if rng:NextNumber() < 0.35 then
+				part({
+					Name = "Fan",
+					Size = Vector3.new(2, 5, 2),
+					Position = Vector3.new(side * (HALF + 5 + rng:NextNumber(0, 4)), 2.5, z + rng:NextNumber(-8, 8)),
+					Color = Color3.fromHSV(rng:NextNumber(), 0.5, 0.8),
+					CanCollide = false,
+				})
+			end
+		end
+	end,
+}
+
+-- 2. Lower Leagues: brick wall, a covered terrace, terraced houses behind
+Themes[2] = {
+	grass = { rgb(80, 165, 66), rgb(68, 148, 58) },
+	stripe = 20,
+	ads = true,
+	sides = function(part, side, z0, z1, lod, rng)
+		local len, mid = z1 - z0, (z0 + z1) / 2
+		local brick = rgb(150, 72, 52)
+		sidelineWall(part, side, mid, len, brick, 10, Enum.Material.Brick)
+		local frame = sideFrame(side, mid)
+		for step = 0, 7 do
+			local h = 2 + step * 3
+			part({
+				Name = "Terrace",
+				Size = Vector3.new(4, h, len),
+				CFrame = frame * CFrame.new(2 + step * 4, h / 2, 0),
+				Color = rgb(120, 120, 125),
+				Material = Enum.Material.Concrete,
+			})
+			if not lod then
+				for along = -len / 2 + 5, len / 2 - 5, 12 do
+					if rng:NextNumber() < 0.3 then
+						part({
+							Name = "Fan",
+							Size = Vector3.new(2, 4.5, 2),
+							CFrame = frame * CFrame.new(2 + step * 4, h + 2.25, along + rng:NextNumber(-3, 3)),
+							Color = Color3.fromHSV(rng:NextNumber(), 0.55, 0.85),
+							CanCollide = false,
+							CastShadow = false,
+						})
+					end
+				end
+			end
+		end
+		part({
+			Name = "TerraceBack",
+			Size = Vector3.new(2, 58, len),
+			CFrame = frame * CFrame.new(35, 29, 0),
+			Color = brick,
+			Material = Enum.Material.Brick,
+		})
+		part({
+			Name = "TinRoof",
+			Size = Vector3.new(36, 1, len),
+			CFrame = frame * CFrame.new(18, 58, 0) * CFrame.Angles(0, 0, math.rad(6)),
+			Color = rgb(115, 120, 125),
+			Material = Enum.Material.CorrodedMetal,
+		})
+		if lod then
+			part({
+				Name = "Houses",
+				Size = Vector3.new(50, 80, len),
+				CFrame = frame * CFrame.new(62, 40, 0),
+				Color = rgb(140, 80, 60),
+				Material = Enum.Material.Brick,
+			})
+			return
+		end
+		for along = -len / 2 + 5, len / 2 - 5, 30 do
+			part({
+				Name = "RoofPillar",
+				Size = Vector3.new(1, 56, 1),
+				CFrame = frame * CFrame.new(2, 28, along),
+				Color = rgb(60, 70, 60),
+			})
+		end
+		-- Terraced houses: a row of tall narrow houses with dark roofs
+		local hx = side * (HALF + 2.5 + 62)
+		for z = gridFrom(z0, 24), z1 - 1, 24 do
+			local w = math.min(24, z1 - z)
+			local h = 64 + rng:NextNumber(0, 18)
+			part({
+				Name = "House",
+				Size = Vector3.new(50, h, w),
+				Position = Vector3.new(hx, h / 2, z + w / 2),
+				Color = rgb(150, 85, 62):Lerp(rgb(185, 150, 120), rng:NextNumber()),
+				Material = Enum.Material.Brick,
+			})
+			part({
+				Name = "HouseRoof",
+				Size = Vector3.new(52, 6, w),
+				Position = Vector3.new(hx, h + 3, z + w / 2),
+				Color = rgb(60, 60, 70),
+				Material = Enum.Material.Slate,
+			})
+		end
+		towers(part, side, z0, z1, 450, 40, 70, rgb(255, 245, 210), lod)
+	end,
+}
+
+-- Zones 3 to 7: a two-tier arena in the given style
+local function arena(style, opts)
+	return {
+		style = style,
+		grass = opts.grass,
+		stripe = 20,
+		ads = true,
+		adsNeon = opts.adsNeon,
+		rings = opts.rings,
+		sides = function(part, side, z0, z1, lod, rng)
+			local len, mid = z1 - z0, (z0 + z1) / 2
+			sidelineWall(part, side, mid, len, style.wall, 16)
+			if opts.trim then
+				part({
+					Name = "Trim",
+					Size = Vector3.new(0.4, 0.8, len),
+					Position = Vector3.new(side * (HALF + 0.1), 15.8, mid),
+					Color = opts.trim,
+					Material = Enum.Material.Neon,
+					CanCollide = false,
+				})
+			end
+			stand(part, sideFrame(side, mid), len, lod, rng, style)
+			towers(
+				part,
+				side,
+				z0,
+				z1,
+				opts.lightEvery or 900,
+				Stadium.STAND_DEPTH + 6,
+				160 * (style.scale or 1),
+				opts.lightColor or rgb(255, 250, 220),
+				lod,
+				opts.beams
+			)
+		end,
+	}
+end
+
+-- 3. Pro Leagues: red two-tier stands
+Themes[3] = arena({
+	lower = rgb(150, 50, 52),
+	upper = rgb(125, 40, 44),
+	wall = rgb(70, 30, 34),
+	roof = rgb(210, 210, 215),
+	scale = 0.8,
+	crowd = 0.45,
+}, { grass = { rgb(76, 170, 64), rgb(62, 150, 54) } })
+
+-- 4. Top Flight: blue two-tier stands with an LED ring
+Themes[4] = arena({
+	lower = rgb(70, 75, 90),
+	upper = rgb(58, 62, 78),
+	wall = rgb(28, 45, 100),
+	roof = rgb(225, 228, 235),
+	led = rgb(80, 170, 255),
+}, { grass = { rgb(72, 172, 62), rgb(58, 150, 52) } })
+
+-- 5. Champions: a tall navy arena, white LED, star badges
+Themes[5] = arena({
+	lower = rgb(30, 36, 80),
+	upper = rgb(22, 27, 62),
+	wall = rgb(12, 14, 38),
+	roof = rgb(40, 46, 80),
+	led = rgb(210, 225, 255),
+	badge = rgb(240, 245, 255),
+	scale = 1.15,
+	crowd = 0.7,
+}, {
+	grass = { rgb(60, 160, 70), rgb(48, 140, 60) },
+	lightColor = rgb(210, 225, 255),
+	trim = rgb(120, 160, 255),
+})
+
+-- 6. Ballon d'Or: black and gold
+Themes[6] = arena({
+	lower = rgb(32, 28, 22),
+	upper = rgb(24, 21, 16),
+	wall = rgb(18, 15, 10),
+	roof = rgb(212, 175, 55),
+	led = rgb(255, 205, 70),
+	badge = rgb(255, 215, 90),
+	scale = 1.25,
+	crowd = 0.7,
+	fanColor = function(rng)
+		return Color3.fromHSV(
+			0.1 + rng:NextNumber() * 0.06,
+			0.5 + rng:NextNumber() * 0.4,
+			0.75 + rng:NextNumber() * 0.25
+		)
+	end,
+}, {
+	grass = { rgb(64, 150, 62), rgb(52, 132, 54) },
+	lightColor = rgb(255, 225, 140),
+	trim = rgb(255, 205, 70),
+	adsNeon = rgb(170, 130, 30),
+})
+
+-- 7. GOAT Zone: a neon cosmic arena with floating rings over the pitch
+Themes[7] = arena({
+	lower = rgb(36, 18, 66),
+	upper = rgb(24, 12, 48),
+	wall = rgb(12, 6, 26),
+	roof = rgb(30, 15, 55),
+	roofEdge = rgb(0, 255, 230),
+	led = rgb(0, 255, 230),
+	badge = rgb(255, 60, 220),
+	scale = 1.35,
+	crowd = 0.75,
+	fanMaterial = Enum.Material.Neon,
+	fanColor = function(rng)
+		return if rng:NextNumber() < 0.5 then rgb(0, 230, 220) else rgb(220, 70, 255)
+	end,
+}, {
+	grass = { rgb(36, 120, 78), rgb(28, 102, 68) },
+	lightColor = rgb(0, 255, 230),
+	trim = rgb(0, 255, 230),
+	adsNeon = rgb(90, 20, 140),
+	beams = true,
+	lightEvery = 600,
+	rings = true,
+})
+
+Stadium.Themes = Themes
+
+-- The plots end gets the Top Flight look (it matches the blue back wall); the far end
+-- gets the GOAT arena
+local HOME_STYLE = Themes[4].style
+local END_STYLE = Themes[#Themes].style
+local endLength = 2 * (HALF + 2.5 + Stadium.STAND_DEPTH)
+
+------------------------------------------------------------------------
+-- Building
+------------------------------------------------------------------------
+
+-- Builds [z0, z1) (all within zone zi) in that zone's style.
+local function piece(z0, z1, zi, part, lod, rng)
+	local theme = Themes[zi]
+
+	-- Grass (the plots have their own floor behind z = -10)
+	local grassFrom = math.max(z0, -10)
+	local grassTo = math.min(z1, L + 15)
+	if grassTo > grassFrom then
+		local a, b = theme.grass[1], theme.grass[2]
+		if lod then
+			part({
+				Name = "Grass",
+				Size = Vector3.new(W, 4, grassTo - grassFrom),
+				Position = Vector3.new(0, -2, (grassFrom + grassTo) / 2),
+				Color = a:Lerp(b, 0.5),
+				Material = Enum.Material.Grass,
+			})
+		else
+			local stripe = theme.stripe
+			local z = grassFrom
+			while z < grassTo do
+				local k = math.floor((z + 10) / stripe)
+				local stripeEnd = math.min(-10 + (k + 1) * stripe, grassTo)
+				part({
+					Name = "Grass",
+					Size = Vector3.new(W, 4, stripeEnd - z),
+					Position = Vector3.new(0, -2, (z + stripeEnd) / 2),
+					Color = if k % 2 == 0 then a else b,
+					Material = Enum.Material.Grass,
+				})
+				z = stripeEnd
+			end
+		end
+	end
+
+	-- Surroundings on both sides (only along the pitch, not behind the end walls)
+	local sFrom, sTo = math.max(z0, Stadium.BACK_Z), math.min(z1, Stadium.END_Z)
+	if sTo > sFrom then
+		for _, side in { -1, 1 } do
+			theme.sides(part, side, sFrom, sTo, lod, rng)
+			if theme.ads and not lod then
+				adBoards(part, side, sFrom, sTo, theme.adsNeon)
+			end
+		end
+	end
+
+	-- GOAT Zone: neon orbs and a light bar hanging high over the pitch
+	if theme.rings then
+		for z = gridFrom(z0, 400), z1 - 1, 400 do
+			if z < L - 100 then
+				for _, dx in { -1, 1 } do
+					part({
+						Name = "SkyOrb",
+						Shape = Enum.PartType.Ball,
+						Size = Vector3.new(8, 8, 8),
+						Position = Vector3.new(dx * 62, 150, z),
+						Color = if dx > 0 then rgb(0, 255, 230) else rgb(255, 60, 220),
+						Material = Enum.Material.Neon,
+						CanCollide = false,
+					})
+				end
+				part({
+					Name = "SkyBar",
+					Size = Vector3.new(124, 1.5, 1.5),
+					Position = Vector3.new(0, 150, z),
+					Color = rgb(0, 255, 230),
+					Material = Enum.Material.Neon,
+					CanCollide = false,
+				})
+			end
+		end
+	end
+end
+
+-- Gate arch over the pitch where a zone starts, so you know you've arrived somewhere new
+local function gate(part, zi, z)
+	local zone = Config.Zones[zi]
+	local color = Config.Rarities[math.min(zi, #Config.Rarities)].color
+	local H = 60 + zi * 6
+	local dark = rgb(20, 22, 32)
+	for _, side in { -1, 1 } do
+		part({
+			Name = "GatePillar",
+			Size = Vector3.new(6, H, 6),
+			Position = Vector3.new(side * (HALF - 4), H / 2, z),
+			Color = rgb(30, 32, 45),
+		})
+		part({
+			Name = "GateGlow",
+			Size = Vector3.new(6.4, H, 1),
+			Position = Vector3.new(side * (HALF - 4), H / 2, z - 3),
+			Color = color,
+			Material = Enum.Material.Neon,
+			CanCollide = false,
+		})
+	end
+	local bar = part({
+		Name = "GateBanner",
+		Size = Vector3.new(W - 2, 14, 3),
+		Position = Vector3.new(0, H - 7, z),
+		Color = dark,
+		CanCollide = false,
+	})
+	local text = string.format("ZONE %d  -  %s", zi, string.upper(zone.name))
+	Stadium.surfaceText(bar, Enum.NormalId.Front, text, color, dark)
+	Stadium.surfaceText(bar, Enum.NormalId.Back, text, color, dark)
+	part({
+		Name = "GateTrim",
+		Size = Vector3.new(W - 2, 1, 3.4),
+		Position = Vector3.new(0, H - 14.5, z),
+		Color = color,
+		Material = Enum.Material.Neon,
+		CanCollide = false,
+	})
+end
+
+-- Builds [z0, z1) of the stadium into `parent`, splitting it at zone lines.
+-- opts.lod: cheap version (plain grass, no crowd, ad boards, trees or lamp lights)
 -- opts.base: default part properties (clients pass CanCollide = false etc.)
 function Stadium.Segment(z0: number, z1: number, parent: Instance, opts)
 	opts = opts or {}
@@ -212,39 +760,21 @@ function Stadium.Segment(z0: number, z1: number, parent: Instance, opts)
 		props.Parent = parent
 		return Stadium.part(props, base)
 	end
-	local len = z1 - z0
-	local mid = (z0 + z1) / 2
-	-- Deterministic crowd per chunk, so a chunk looks the same every time it is rebuilt
+	-- Deterministic per chunk, so a chunk looks the same every time it is rebuilt
 	local rng = Random.new(math.floor(z0) + 7919)
 
-	-- Grass
-	-- (the plots have their own floor behind z = -10)
-	local grassFrom = math.max(z0, -10)
-	local grassTo = math.min(z1, L + 15)
-	if grassTo > grassFrom then
-		if lod then
-			part({
-				Name = "Grass",
-				Size = Vector3.new(W, 4, grassTo - grassFrom),
-				Position = Vector3.new(0, -2, (grassFrom + grassTo) / 2),
-				Color = GRASS_A:Lerp(GRASS_B, 0.5),
-				Material = Enum.Material.Grass,
-			})
-		else
-			local z = grassFrom
-			while z < grassTo do
-				local k = math.floor((z + 10) / STRIPE)
-				local stripeEnd = math.min(-10 + (k + 1) * STRIPE, grassTo)
-				part({
-					Name = "Grass",
-					Size = Vector3.new(W, 4, stripeEnd - z),
-					Position = Vector3.new(0, -2, (z + stripeEnd) / 2),
-					Color = if k % 2 == 0 then GRASS_A else GRASS_B,
-					Material = Enum.Material.Grass,
-				})
-				z = stripeEnd
-			end
+	-- One piece per zone the range touches (the bit behind the kick line is zone 1)
+	local from = z0
+	while from < z1 do
+		local zi = Config.ZoneForDistance(math.max(0, from))
+		local to = z1
+		if from < 0 then
+			to = math.min(z1, 0)
+		elseif zi < #Config.Zones then
+			to = math.min(z1, Config.ZoneEnd(zi))
 		end
+		piece(from, to, zi, part, lod, rng)
+		from = to
 	end
 
 	if inRange(0, z0, z1) then
@@ -256,7 +786,7 @@ function Stadium.Segment(z0: number, z1: number, parent: Instance, opts)
 		})
 	end
 
-	-- Zones: line, glowing band, corner flags and a floating sign mid-zone
+	-- Zone lines, glowing bands, gate arches and a floating sign mid-zone
 	for zi, zone in Config.Zones do
 		local zStart = Config.ZoneStart(zi)
 		local zEnd = Config.ZoneEnd(zi)
@@ -276,37 +806,20 @@ function Stadium.Segment(z0: number, z1: number, parent: Instance, opts)
 				Material = Enum.Material.Neon,
 				Transparency = 0.35,
 			})
-			for _, side in { -1, 1 } do
-				local x = side * (HALF - 4)
-				part({
-					Name = "FlagPole",
-					Shape = Enum.PartType.Cylinder,
-					Size = Vector3.new(12, 0.5, 0.5),
-					CFrame = CFrame.new(x, 6, zStart + 0.5) * CFrame.Angles(0, 0, math.pi / 2),
-					Color = Color3.new(1, 1, 1),
-				})
-				if not lod then
-					part({
-						Name = "Flag",
-						Size = Vector3.new(0.2, 3, 4),
-						Position = Vector3.new(x, 10.5, zStart + 2.5),
-						Color = color,
-					})
-				end
-			end
+			gate(part, zi, zStart)
 		end
-		local signZ = (zStart + zEnd) / 2
+		local signZ = math.min((zStart + zEnd) / 2, zStart + 600)
 		if inRange(signZ, z0, z1) then
 			local anchor = part({
 				Name = "ZoneSign" .. zi,
 				Size = Vector3.new(1, 1, 1),
-				Position = Vector3.new(0, 22 + zi * 4, signZ),
+				Position = Vector3.new(0, 40 + zi * 6, signZ),
 				Transparency = 1,
 				CanCollide = false,
 				CanQuery = false,
 			})
 			local bb = Instance.new("BillboardGui")
-			bb.Size = UDim2.fromScale(44 + zi * 6, 14 + zi * 2)
+			bb.Size = UDim2.fromScale(44 + zi * 8, 14 + zi * 2.5)
 			bb.LightInfluence = 0
 			bb.Parent = anchor
 			local t1 = Stadium.label(bb, "ZONE " .. zi, color)
@@ -317,121 +830,46 @@ function Stadium.Segment(z0: number, z1: number, parent: Instance, opts)
 		end
 	end
 
-	-- Penalty-box markings by the goal
-	if not lod and inRange(L - 40, z0, z1) then
-		part({
-			Name = "Box",
-			Size = Vector3.new(80, 0.2, 1),
-			Position = Vector3.new(0, 0, L - 40),
-			Color = Color3.new(1, 1, 1),
-		})
-		for _, side in { -1, 1 } do
-			part({
-				Name = "Box",
-				Size = Vector3.new(1, 0.2, 40),
-				Position = Vector3.new(side * 40, 0, L - 20),
-				Color = Color3.new(1, 1, 1),
-			})
-		end
-	end
-
-	-- Side walls and stands
-	local wallFrom = math.max(z0, Stadium.BACK_Z)
-	local wallTo = math.min(z1, Stadium.END_Z)
-	local wallLen = wallTo - wallFrom
-	for _, side in { -1, 1 } do
-		if wallLen > 0 then
-			local wz = (wallFrom + wallTo) / 2
-			part({
-				Name = "SideWall",
-				Size = Vector3.new(2, 10, wallLen),
-				Position = Vector3.new(side * (HALF + 1), 5, wz),
-				Color = WALL,
-			})
-			stand(part, sideFrame(side, wz), wallLen, lod, rng)
-		end
-		-- LED ad boards on a fixed 70-stud grid
-		if not lod then
-			local first = math.max(0, math.ceil((z0 - 10) / 70))
-			local z = 10 + first * 70
-			while z < z1 and z <= L - 20 do
-				local n = (z - 10) // 70 + 1
-				local bi = (n + (if side > 0 then 3 else 0)) % #BRANDS + 1
-				local board = part({
-					Name = "AdBoard",
-					Size = Vector3.new(1, 4, 42),
-					Position = Vector3.new(side * (HALF - 0.6), 2.2, z + 21),
-					Color = BRAND_COLORS[bi],
-					Material = Enum.Material.Neon,
-				})
-				Stadium.surfaceText(
-					board,
-					if side > 0 then Enum.NormalId.Left else Enum.NormalId.Right,
-					BRANDS[bi],
-					Color3.new(1, 1, 1),
-					BRAND_COLORS[bi]
-				)
-				z += 70
-			end
-		end
-		-- Floodlight towers
-		local k = math.max(0, math.ceil((z0 - LIGHT_FIRST) / LIGHT_EVERY))
-		local fz = LIGHT_FIRST + k * LIGHT_EVERY
-		while fz < z1 and fz <= L do
-			-- Just outside the stand's back wall, towering over its roof
-			local fx = side * (HALF + 2.5 + Stadium.STAND_DEPTH + 6)
-			part({
-				Name = "LightPole",
-				Size = Vector3.new(3, 160, 3),
-				Position = Vector3.new(fx, 80, fz),
-				Color = Color3.fromRGB(80, 80, 90),
-			})
-			local panel = part({
-				Name = "LightPanel",
-				Size = Vector3.new(20, 12, 2),
-				CFrame = CFrame.lookAt(Vector3.new(fx, 162, fz), Vector3.new(0, 0, fz + 300)),
-				Color = Color3.fromRGB(255, 250, 220),
-				Material = Enum.Material.Neon,
-			})
-			if not lod then
-				local sl = Instance.new("SpotLight")
-				sl.Angle = 70
-				sl.Range = 60
-				sl.Brightness = 1
-				sl.Parent = panel
-			end
-			fz += LIGHT_EVERY
-		end
-	end
-
-	-- Across both ends the stands run the full width, corners included
-	local endLength = 2 * (HALF + 2.5 + Stadium.STAND_DEPTH)
-	-- Back wall behind the plots (taller, the leaderboards hang on it) and the home stand
+	-- Back wall behind the plots (the leaderboards hang on it) and the home stand
 	if inRange(Stadium.BACK_Z, z0, z1) then
 		part({
 			Name = "BackWall",
-			Size = Vector3.new(W + 4, 50, 2),
-			Position = Vector3.new(0, 25, Stadium.BACK_Z),
-			Color = WALL,
+			Size = Vector3.new(W + 4, 64, 2),
+			Position = Vector3.new(0, 32, Stadium.BACK_Z),
+			Color = rgb(28, 45, 100),
 		})
-		-- Local +X points to -Z (away from the pitch)
 		-- Local +X points to -Z, away from the pitch. Its lower tier hides behind the back
 		-- wall, so no crowd there.
 		local backFrame = CFrame.new(0, 0, Stadium.BACK_Z - 1) * CFrame.Angles(0, math.pi / 2, 0)
-		stand(part, backFrame, endLength, lod, rng, true)
+		stand(part, backFrame, endLength, lod, rng, HOME_STYLE, true)
 	end
 
-	-- End wall, goal and the giant scoreboard
+	-- Penalty box, end wall, goal, the GOAT end stand and the giant scoreboard
 	if inRange(Stadium.END_Z, z0, z1) then
 		local zTo = Stadium.END_Z
+		if not lod then
+			part({
+				Name = "Box",
+				Size = Vector3.new(80, 0.2, 1),
+				Position = Vector3.new(0, 0, L - 40),
+				Color = Color3.new(1, 1, 1),
+			})
+			for _, side in { -1, 1 } do
+				part({
+					Name = "Box",
+					Size = Vector3.new(1, 0.2, 40),
+					Position = Vector3.new(side * 40, 0, L - 20),
+					Color = Color3.new(1, 1, 1),
+				})
+			end
+		end
 		part({
 			Name = "EndWall",
-			Size = Vector3.new(W + 4, 10, 2),
-			Position = Vector3.new(0, 5, zTo),
-			Color = WALL,
+			Size = Vector3.new(W + 4, 16, 2),
+			Position = Vector3.new(0, 8, zTo),
+			Color = END_STYLE.wall,
 		})
-		-- Far-end stand behind the goal; local +X points to +Z
-		stand(part, CFrame.new(0, 0, zTo + 1) * CFrame.Angles(0, -math.pi / 2, 0), endLength, lod, rng)
+		stand(part, CFrame.new(0, 0, zTo + 1) * CFrame.Angles(0, -math.pi / 2, 0), endLength, lod, rng, END_STYLE)
 		local gz = L + 6
 		local gw, gh = 44, 16
 		local white = Color3.new(1, 1, 1)
@@ -482,25 +920,18 @@ function Stadium.Segment(z0: number, z1: number, parent: Instance, opts)
 			Name = "Scoreboard",
 			Size = Vector3.new(70, 22, 2),
 			Position = Vector3.new(0, 44, zTo + 6),
-			Color = Color3.fromRGB(15, 15, 20),
+			Color = rgb(15, 15, 20),
 		})
 		for _, x in { -25, 25 } do
 			part({
 				Name = "ScoreboardLeg",
 				Size = Vector3.new(3, 34, 3),
 				Position = Vector3.new(x, 17, zTo + 7),
-				Color = Color3.fromRGB(60, 60, 70),
+				Color = rgb(60, 60, 70),
 			})
 		end
-		Stadium.surfaceText(
-			board,
-			Enum.NormalId.Front,
-			"KICK FOR PLAYERS",
-			Color3.fromRGB(255, 220, 60),
-			Color3.fromRGB(15, 15, 20)
-		)
+		Stadium.surfaceText(board, Enum.NormalId.Front, "KICK FOR PLAYERS", rgb(255, 220, 60), rgb(15, 15, 20))
 	end
-	return len, mid
 end
 
 -- Invisible collision for the whole pitch: a floor to walk on and tall barriers round it.
@@ -543,6 +974,11 @@ end
 function Stadium.ChunkRange(i: number): (number, number)
 	local z0 = Stadium.NEAR_END + (i - 1) * Stadium.CHUNK
 	return z0, math.min(z0 + Stadium.CHUNK, Stadium.END_Z + 1)
+end
+
+-- Which chunk holds z (clamped to the streamed range)
+function Stadium.ChunkAt(z: number): number
+	return math.clamp(math.floor((z - Stadium.NEAR_END) / Stadium.CHUNK) + 1, 1, Stadium.ChunkCount())
 end
 
 return Stadium

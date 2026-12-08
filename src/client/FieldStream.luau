@@ -1,8 +1,11 @@
--- Draws the long pitch past the plots, chunk by chunk, only as detailed as it needs to be.
--- Chunks near the camera (or near where a kicked ball is going to stop) get full detail:
--- mowed stripes, ad boards, flags, a crowd, lamps. Everything else gets a cheap version
--- (plain grass, empty stands) so the far end still reads as a stadium through the haze.
--- Rebuilds are spread out, one chunk per frame, closest first.
+-- Draws the long pitch past the plots, chunk by chunk, only where it can be seen.
+-- Each chunk is in one of three states:
+--   detail  near the camera, or near where a kicked ball is about to stop: mowed stripes,
+--           ad boards, crowds, trees, lamps
+--   cheap   farther along the view: plain grass, empty stands, so the stadium still
+--           reads through the haze
+--   none    nothing at all (the 40,000-stud pitch would be far too much to keep drawn)
+-- Rebuilds are spread out, a couple of chunks per frame, the ones that matter most first.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
@@ -12,8 +15,13 @@ local FieldStream = {}
 
 local NEAR = 1000 -- a chunk this close to the camera gets full detail...
 local FAR = 1400 -- ...and drops back to the cheap version past this (no flicker in between)
+local VIEW_AHEAD = 6000 -- cheap chunks this far down the pitch from the camera...
+local VIEW_BEHIND = 2500 -- ...and this far back toward the plots
+local KEEP = 800 -- extra slack before an unseen chunk is destroyed (no flicker)
 local PREFETCH_RANGE = 700 -- detail around a kicked ball's stopping point...
+local PREFETCH_VIEW = 3000 -- ...and cheap chunks around it...
 local PREFETCH_SECONDS = 25 -- ...for this long
+local BUILDS_PER_STEP = 2
 
 -- Client-only scenery: nothing to bump into (the server has invisible collision) or click.
 local BASE = { CanCollide = false, CanTouch = false, CanQuery = false }
@@ -22,7 +30,9 @@ local folder = nil
 local chunks = {} -- [i] = { model = Folder, detail = bool }
 local prefetch = {} -- { z = number, untilTime = number }
 
-local function wantsDetail(i: number, camZ: number, now: number, current: boolean?): boolean
+local DETAIL, CHEAP, NONE = 2, 1, 0
+
+local function wanted(i: number, camZ: number, now: number, current: number): number
 	local z0, z1 = Stadium.ChunkRange(i)
 	local function dist(z)
 		if z < z0 then
@@ -32,60 +42,87 @@ local function wantsDetail(i: number, camZ: number, now: number, current: boolea
 		end
 		return 0
 	end
-	local limit = if current then FAR else NEAR
-	if dist(camZ) <= limit then
-		return true
+	-- Hysteresis: a chunk keeps its state a bit longer than it takes to earn it
+	local detailLimit = if current == DETAIL then FAR else NEAR
+	local slack = if current ~= NONE then KEEP else 0
+	local d = dist(camZ)
+	if d <= detailLimit then
+		return DETAIL
+	end
+	local state = NONE
+	local ahead = z0 >= camZ
+	if d <= (if ahead then VIEW_AHEAD else VIEW_BEHIND) + slack then
+		state = CHEAP
 	end
 	for _, p in prefetch do
-		if now < p.untilTime and dist(p.z) <= PREFETCH_RANGE then
-			return true
+		if now < p.untilTime then
+			local pd = dist(p.z)
+			if pd <= PREFETCH_RANGE then
+				return DETAIL
+			elseif pd <= PREFETCH_VIEW + slack then
+				state = CHEAP
+			end
 		end
 	end
-	return false
+	return state
 end
 
-local function build(i: number, detail: boolean)
+local function stateOf(c): number
+	if not c then
+		return NONE
+	end
+	return if c.detail then DETAIL else CHEAP
+end
+
+local function build(i: number, state: number)
 	local old = chunks[i]
-	local z0, z1 = Stadium.ChunkRange(i)
-	local model = Instance.new("Folder")
-	model.Name = string.format("Chunk%02d%s", i, if detail then "" else "_lod")
-	Stadium.Segment(z0, z1, model, { lod = not detail, base = BASE })
-	model.Parent = folder
-	chunks[i] = { model = model, detail = detail }
+	chunks[i] = nil
+	if state ~= NONE then
+		local z0, z1 = Stadium.ChunkRange(i)
+		local detail = state == DETAIL
+		local model = Instance.new("Folder")
+		model.Name = string.format("Chunk%03d%s", i, if detail then "" else "_lod")
+		Stadium.Segment(z0, z1, model, { lod = not detail, base = BASE })
+		model.Parent = folder
+		chunks[i] = { model = model, detail = detail }
+	end
 	if old then
 		old.model:Destroy()
 	end
 end
 
--- One rebuild per call: the chunk whose wanted detail differs and is closest to the camera.
-function FieldStream.Step(camZ: number, now: number?)
+-- Up to BUILDS_PER_STEP rebuilds per call. Missing chunks near the camera come first, then
+-- detail upgrades, then downgrades and removals. Returns whether anything changed.
+function FieldStream.Step(camZ: number, now: number?): boolean
 	now = now or os.clock()
-	local best, bestDist, bestDetail = nil, math.huge, false
+	local todo = {}
 	for i = 1, Stadium.ChunkCount() do
-		local c = chunks[i]
-		local want = wantsDetail(i, camZ, now, c and c.detail)
-		if not c or c.detail ~= want then
+		local have = stateOf(chunks[i])
+		local want = wanted(i, camZ, now, have)
+		if want ~= have then
 			local z0, z1 = Stadium.ChunkRange(i)
 			local d = math.abs((z0 + z1) / 2 - camZ)
-			-- Missing chunks first, then detail upgrades, then downgrades
-			if not c then
+			if have == NONE then
 				d -= 1e6
-			elseif want then
+			elseif want > have then
 				d -= 1e5
 			end
-			if d < bestDist then
-				best, bestDist, bestDetail = i, d, want
-			end
+			table.insert(todo, { i = i, want = want, d = d })
 		end
 	end
-	if best then
-		build(best, bestDetail)
-		return true
+	if #todo == 0 then
+		return false
 	end
-	return false
+	table.sort(todo, function(a, b)
+		return a.d < b.d
+	end)
+	for n = 1, math.min(BUILDS_PER_STEP, #todo) do
+		build(todo[n].i, todo[n].want)
+	end
+	return true
 end
 
--- Make sure the stretch where a kicked ball will stop is detailed before it gets there.
+-- Make sure the stretch where a kicked ball will stop is drawn before it gets there.
 function FieldStream.Prefetch(z: number)
 	local now = os.clock()
 	for i = #prefetch, 1, -1 do
@@ -96,6 +133,7 @@ function FieldStream.Prefetch(z: number)
 	table.insert(prefetch, { z = z, untilTime = now + PREFETCH_SECONDS })
 end
 
+-- (detailed chunks, drawn chunks)
 function FieldStream.DetailCount(): (number, number)
 	local d, n = 0, 0
 	for _, c in chunks do
