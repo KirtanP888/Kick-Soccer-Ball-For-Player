@@ -1103,6 +1103,14 @@ Remotes.BallKicked.OnClientEvent:Connect(
 		local cutToLanding = false
 		local shownZone = Config.ZoneForDistance(math.max(0, land.Z))
 		FieldStream.Prefetch(restPos.Z)
+		-- The server already knows where this kick stops, so a goal rises there now and the
+		-- ball ends up in the back of the net. (Required here, not at the top: this script
+		-- is at Luau's 200-locals limit.)
+		local GoalFx = require(script.Parent:WaitForChild("GoalFx"))
+		local restZone = Config.ZoneForDistance(math.max(0, restPos.Z))
+		local goalColor = Config.Rarities[math.min(restZone, #Config.Rarities)].color
+		local goal = GoalFx.Spawn(restPos, dir, goalColor, roll)
+		local scored = false
 		if mine then
 			followBall = ball
 			camSpeed = 7
@@ -1165,6 +1173,31 @@ Remotes.BallKicked.OnClientEvent:Connect(
 					spinRate = 14 * (1 - r)
 				end
 				pos = landTop + dir * along + Vector3.new(0, lift, 0)
+				-- Over the line: GOAL!
+				if not scored and along >= goal.lineAlong then
+					scored = true
+					goal:Score(mine)
+					if mine then
+						GoalFx.Banner(goalColor)
+						sound(S.Cheer, 0.9)
+						sound(S.Boom, 0.6)
+						shake(1.3, 0.45)
+						flashScreen(Color3.new(1, 1, 1), 0.45, 0.3)
+						say(nil)
+						-- Cut to a low shot from beside the post, looking across the goal mouth
+						local side = if math.abs((goal.linePos + goal.across * 10).X) < math.abs(goal.linePos.X)
+							then 1
+							else -1
+						local mouth = goal:MouthPoint(3)
+						local eye = goal.linePos
+							+ goal.across * side * (GoalFx.Width * 0.62)
+							- goal.dir * 6
+							+ Vector3.new(0, 2.5, 0)
+						camSnap(CFrame.lookAt(eye, mouth), 40)
+						camSpeed = 1.2
+						camTarget = CFrame.lookAt(eye - goal.dir * 5 + Vector3.new(0, 2, 0), mouth)
+					end
+				end
 				-- Rolled over a zone line: that's a better zone, so celebrate it
 				local nowZone = Config.ZoneForDistance(math.max(0, pos.Z))
 				if nowZone > shownZone then
@@ -1185,6 +1218,8 @@ Remotes.BallKicked.OnClientEvent:Connect(
 					if (waited > 1.5 and not Mystery.HiddenNear(restPos, 6)) or waited > 14 then
 						conn:Disconnect()
 						ball:Destroy()
+						-- Long enough for the knee slide and celebration, then it sinks away
+						goal:Remove(Config.RevealSlide + 5)
 						if mine and followBall == ball then
 							followBall = nil
 						end
@@ -1202,8 +1237,8 @@ Remotes.BallKicked.OnClientEvent:Connect(
 				if t < flight * 0.62 then
 					camTarget = CFrame.lookAt(pos + Vector3.new(4, 9 + height * 0.12, -30), pos)
 				elseif t < flight then
-					-- Waiting at the drop zone, watching it fall out of the sky at us
-					local eye = landTop + dir * 34 + Vector3.new(11, 6, 0)
+					-- Waiting behind the net, watching it fall out of the sky toward the goal
+					local eye = goal.linePos + goal.dir * (GoalFx.Depth + 7) + Vector3.new(0, GoalFx.Height * 0.55, 0)
 					if not cutToLanding then
 						cutToLanding = true
 						speedUntil = 0
@@ -1212,7 +1247,7 @@ Remotes.BallKicked.OnClientEvent:Connect(
 						say("WHO'S DOWN THERE?", Color3.fromRGB(255, 220, 90))
 					end
 					camTarget = CFrame.lookAt(eye, pos)
-				elseif t < flight + rollTime then
+				elseif t < flight + rollTime and not scored then
 					-- Chase the bounce and roll, easing down behind the ball
 					camTarget = CFrame.lookAt(pos + Vector3.new(4, 12, -34), pos)
 				end
@@ -1647,8 +1682,9 @@ local function playMystery(result)
 	local final = math.max(2, result.odds or Roster.Odds(result.id, result.golden))
 	local t0 = os.clock()
 
-	-- Cutscene while the odds climb: a high sweep down onto the silhouette, a slow tilt up
-	-- from the boots, then a push in on the face
+	-- Cutscene while the odds climb: from behind the net onto the silhouette in the goal
+	-- mouth (a high sweep if there's no goal), a slow tilt up from the boots, then a push
+	-- in on the face
 	if kicking and model and model.PrimaryPart then
 		local root = model.PrimaryPart
 		local ext = model:GetExtentsSize()
@@ -1672,12 +1708,26 @@ local function playMystery(result)
 			end
 		end
 		local up = Vector3.new(0, ext.Y, 0)
-		shot(
-			CFrame.lookAt(mid + look * far * 2.2 + side * far + up * 2, mid),
-			CFrame.lookAt(mid + look * far * 1.3 - side * far * 0.3 + up * 0.6, mid),
-			55,
-			1.6
-		)
+		local GoalFx = require(script.Parent:WaitForChild("GoalFx"))
+		local goal = GoalFx.Near(mid, 40)
+		if goal then
+			-- From behind the net: the silhouette stands in the goal mouth, framed by the
+			-- posts, while the camera slides across behind the netting
+			local back = goal.linePos + goal.dir * (GoalFx.Depth + 9) + Vector3.new(0, GoalFx.Height * 0.45, 0)
+			shot(
+				CFrame.lookAt(back + goal.across * 9, mid),
+				CFrame.lookAt(back - goal.across * 7 - goal.dir * 2, mid),
+				48,
+				0.9
+			)
+		else
+			shot(
+				CFrame.lookAt(mid + look * far * 2.2 + side * far + up * 2, mid),
+				CFrame.lookAt(mid + look * far * 1.3 - side * far * 0.3 + up * 0.6, mid),
+				55,
+				1.6
+			)
+		end
 		task.delay(hold * 0.38, function()
 			local eye = feet + look * far * 0.55 + side * far * 0.3
 			shot(CFrame.lookAt(eye, feet), CFrame.lookAt(eye + Vector3.new(0, ext.Y * 0.25, 0), head), 45, 1.8)
@@ -1813,7 +1863,7 @@ end
 
 Remotes.Caught.OnClientEvent:Connect(function(result)
 	if kicking then
-		scheduleEnd((result.hold or 1.5) + 3.9)
+		scheduleEnd((result.hold or 1.5) + Config.RevealSlide + 3.2)
 	end
 	table.insert(revealQueue, result)
 	if revealing then

@@ -45,7 +45,7 @@ Config.Zones = {
 Config.RevealHold = { 1.6, 1.8, 2.3, 3.0, 3.7, 4.5, 5.3, 6.4 }
 -- After the silhouette cracks open, the player knee-slides in for this long before they
 -- celebrate and run home (client/Mystery.luau).
-Config.RevealSlide = 0.9
+Config.RevealSlide = 1.1
 
 -- Upgrades. cost(level) = base * growth ^ level, where level is the current level.
 -- key = the field in the player's save data. No level caps (max = nil): the effects below
