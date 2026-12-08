@@ -28,6 +28,8 @@ fxFolder.Name = "MysteryFx"
 fxFolder.Parent = workspace
 
 local START_SCALE = 0.25
+local SMOKE = "rbxasset://textures/particles/smoke_main.dds"
+local EMBERS = "rbxasset://textures/particles/sparkles_main.dds"
 -- The knee slide starts this far back (into the goal) and this far to one side, and
 -- comes out of the goal mouth to where the player stands
 local SLIDE_BACK = 6
@@ -60,7 +62,8 @@ local function setBody(model, visible)
 	end
 end
 
--- The face on the real model (only used as the silhouette in the fallback below)
+-- The face on the real model. Decals don't follow their part's LocalTransparencyModifier,
+-- so it has to be hidden as well, or it floats over the (smaller) hatching silhouette.
 local function setFace(model, visible)
 	for _, d in model:GetDescendants() do
 		if d:IsA("Decal") then
@@ -187,8 +190,71 @@ local function cover(model)
 		seed = math.random() * 100,
 	}
 	setBody(model, false)
+	setFace(model, false)
 	setBall(model, false)
 	setTags(model, false)
+end
+
+-- Around the silhouette: dark smoke curling off it, embers rising, a pool of light on the
+-- grass and a glow from inside, all taking the colour of the tier the odds have reached
+local function makeAura(c)
+	local torso = c.model:FindFirstChild("Torso") or c.parts[1].part
+	local S = c.S
+	local disc = Instance.new("Part")
+	disc.Name = "AuraPool"
+	disc.Shape = Enum.PartType.Cylinder
+	disc.Anchored = true
+	disc.CanCollide = false
+	disc.CanQuery = false
+	disc.CanTouch = false
+	disc.CastShadow = false
+	disc.Material = Enum.Material.Neon
+	disc.Color = Color3.new(1, 1, 1)
+	disc.Transparency = 0.75
+	disc.Size = Vector3.new(0.1, 4 * S, 4 * S)
+	-- Not in the copy: the silhouette Highlight would paint it black
+	disc.Parent = fxFolder
+	local light = Instance.new("PointLight")
+	light.Range = 9 * S
+	light.Brightness = 0.5
+	light.Color = Color3.new(1, 1, 1)
+	light.Parent = torso
+	local smoke = Instance.new("ParticleEmitter")
+	smoke.Texture = SMOKE
+	smoke.Color = ColorSequence.new(Color3.new(0, 0, 0))
+	smoke.LightEmission = 0
+	smoke.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(0.2, 0.45),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	smoke.Size = NumberSequence.new(1.1 * S, 2.6 * S)
+	smoke.Lifetime = NumberRange.new(0.9, 1.5)
+	smoke.Speed = NumberRange.new(1.2 * S, 2.4 * S)
+	smoke.SpreadAngle = Vector2.new(35, 35)
+	smoke.Acceleration = Vector3.new(0, 2 * S, 0)
+	smoke.Rotation = NumberRange.new(0, 360)
+	smoke.RotSpeed = NumberRange.new(-40, 40)
+	smoke.Rate = 10
+	smoke.Parent = torso
+	local embers = Instance.new("ParticleEmitter")
+	embers.Texture = EMBERS
+	embers.Color = ColorSequence.new(Color3.new(1, 1, 1))
+	embers.LightEmission = 1
+	embers.Size = NumberSequence.new(0.35 * S, 0)
+	embers.Lifetime = NumberRange.new(0.8, 1.4)
+	embers.Speed = NumberRange.new(2 * S, 4 * S)
+	embers.SpreadAngle = Vector2.new(60, 60)
+	embers.Acceleration = Vector3.new(0, 4 * S, 0)
+	embers.Rate = 4
+	embers.Parent = torso
+	return { disc = disc, light = light, smoke = smoke, embers = embers }
+end
+
+local function tintAura(au, color: Color3)
+	au.disc.Color = color
+	au.light.Color = color
+	au.embers.Color = ColorSequence.new(color, Color3.new(1, 1, 1))
 end
 
 local function ensureCopy(model, a): boolean
@@ -203,6 +269,8 @@ local function ensureCopy(model, a): boolean
 	a.highlight.Adornee = c.model
 	a.highlight.Parent = c.model
 	a.copy = c
+	a.aura = makeAura(c)
+	tintAura(a.aura, a.highlight.OutlineColor)
 	return true
 end
 
@@ -229,6 +297,19 @@ local function stepHatch(a, now: number)
 		tilt = CFrame.new((math.random() - 0.5) * j, 0, (math.random() - 0.5) * j) * tilt
 	end
 	poseCopy(c, k, c.rootCf, tilt, { raise = if inBurst then 0.15 * x else 0 })
+	-- The aura builds toward the crack and throbs with each burst
+	local au = a.aura
+	if au then
+		local throb = 1 + 0.12 * math.sin(t * 9) * strength
+		local d = (3 + 4 * k) * c.S * throb
+		au.disc.Size = Vector3.new(0.1, d, d)
+		au.disc.CFrame = CFrame.new(c.rootCf.Position.X, c.ground + 0.08, c.rootCf.Position.Z)
+			* CFrame.Angles(0, 0, math.pi / 2)
+		au.disc.Transparency = 0.78 - 0.33 * x - (if inBurst then 0.12 else 0)
+		au.light.Brightness = 0.4 + 2.6 * x + (if inBurst then 0.8 else 0)
+		au.smoke.Rate = 10 + 22 * x
+		au.embers.Rate = 4 + 30 * x
+	end
 end
 
 -- Crack open now: white flash on the silhouette, then the knee slide begins.
@@ -248,6 +329,24 @@ function Mystery.Reveal(model)
 	end
 	local c = a.copy
 	local h = a.highlight
+	local au = a.aura
+	if au then
+		-- The embers burst, the smoke stops and the pool flashes out across the grass
+		au.smoke.Enabled = false
+		au.embers:Emit(40)
+		au.embers.Rate = 0
+		au.light.Brightness = 6
+		TweenService:Create(au.light, TweenInfo.new(0.5), { Brightness = 0 }):Play()
+		local d = au.disc.Size.Y
+		local pool = TweenService:Create(au.disc, TweenInfo.new(0.45, Enum.EasingStyle.Quad), {
+			Size = Vector3.new(0.1, d * 2.2, d * 2.2),
+			Transparency = 1,
+		})
+		pool:Play()
+		pool.Completed:Connect(function()
+			au.disc:Destroy()
+		end)
+	end
 	h.FillColor = Color3.new(1, 1, 1)
 	h.FillTransparency = 0
 	paint(c, Color3.new(1, 1, 1), Enum.Material.Neon)
@@ -368,6 +467,7 @@ local function finishSlide(model)
 	end
 	if model.Parent then
 		setBody(model, true)
+		setFace(model, true)
 		setTags(model, true)
 		if Mystery.OnReveal then
 			task.spawn(Mystery.OnReveal, model)
@@ -380,6 +480,9 @@ function Mystery.SetOutline(model, color: Color3)
 	local a = active[model]
 	if a then
 		a.highlight.OutlineColor = color
+		if a.aura then
+			tintAura(a.aura, color)
+		end
 	end
 end
 
@@ -424,6 +527,9 @@ function Mystery.Start()
 				if a.copy then
 					a.copy.model:Destroy()
 				end
+				if a.aura then
+					a.aura.disc:Destroy()
+				end
 				a.highlight:Destroy()
 			elseif now >= a.revealAt then
 				Mystery.Reveal(model)
@@ -434,6 +540,7 @@ function Mystery.Start()
 					continue
 				end
 				setBody(model, false)
+				setFace(model, false)
 				if ensureCopy(model, a) then
 					stepHatch(a, now)
 				else

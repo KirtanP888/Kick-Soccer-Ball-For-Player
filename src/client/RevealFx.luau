@@ -242,7 +242,7 @@ function RevealFx.Mystery(model: Model)
 	for i = 1, 6 do
 		local orb = neon({
 			Shape = Enum.PartType.Ball,
-			Size = Vector3.new(0.8, 0.8, 0.8),
+			Size = Vector3.new(0.5, 0.5, 0.5),
 			Color = Color3.new(1, 1, 1),
 			Position = center,
 		})

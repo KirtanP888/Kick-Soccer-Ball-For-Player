@@ -47,6 +47,33 @@ Config.RevealHold = { 1.6, 1.8, 2.3, 3.0, 3.7, 4.5, 5.3, 6.4 }
 -- celebrate and run home (client/Mystery.luau).
 Config.RevealSlide = 1.1
 
+-- The goal each kick ends in (client/GoalFx.luau draws them). The server rolls one per kick
+-- with these weights and sends its index with BallKicked.
+Config.GoalStyles = {
+	{ name = "Classic", weight = 30 },
+	{ name = "Neon", weight = 20 },
+	{ name = "Street", weight = 15 },
+	{ name = "Retro", weight = 15 },
+	{ name = "Ice", weight = 12 },
+	{ name = "Golden", weight = 8 },
+}
+
+-- r in [0, 1) -> index into Config.GoalStyles
+function Config.PickGoalStyle(r: number): number
+	local total = 0
+	for _, s in Config.GoalStyles do
+		total += s.weight
+	end
+	local at = r * total
+	for i, s in Config.GoalStyles do
+		at -= s.weight
+		if at < 0 then
+			return i
+		end
+	end
+	return #Config.GoalStyles
+end
+
 -- Upgrades. cost(level) = base * growth ^ level, where level is the current level.
 -- key = the field in the player's save data. No level caps (max = nil): the effects below
 -- have diminishing returns instead, so every level still helps. Squad Size is the one

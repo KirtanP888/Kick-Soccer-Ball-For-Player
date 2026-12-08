@@ -1499,7 +1499,11 @@ Remotes.KickRequest.OnServerEvent:Connect(function(player, power, aim)
 	local zone = Config.ZoneForDistance(math.max(0, start.Z + distance))
 	local flight = Config.FlightTime(carry)
 	local height = Config.FlightHeight(carry)
-	local style = { ball = st.data.equipped.ball, trail = st.data.equipped.trail }
+	local style = {
+		ball = st.data.equipped.ball,
+		trail = st.data.equipped.trail,
+		goal = Config.PickGoalStyle(rng:NextNumber()),
+	}
 
 	Remotes.BallKicked:FireAllClients(player.UserId, start, land, flight, height, perfect, zone, style, roll)
 	task.delay(flight + Config.RollTime(carry, roll), onLand, st, land, zone, distance, start, roll)
