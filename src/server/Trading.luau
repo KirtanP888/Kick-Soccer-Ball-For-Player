@@ -1,0 +1,339 @@
+-- Player-to-player trading, all decided here on the server.
+--   1. A sends a request to B (Remotes.Trade "request"); B gets a popup for 20 seconds.
+--   2. B accepts: both get a trade window. Each side puts up to MAX_OFFER squad players on
+--      the table ("offer"); any change un-readies both sides.
+--   3. Both press Ready: a 3 second countdown, then the swap. Anything changing during the
+--      countdown (an offer, a Ready, someone leaving) stops it.
+-- The swap re-checks that every player offered is still in that squad and that both squads
+-- have room, then moves them and saves both players straight away.
+-- Remotes.TradeUpdate tells each client what to show: { kind = "request" | "state" | "closed" }.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Roster = require(ReplicatedStorage:WaitForChild("Shared").Roster)
+
+local Remotes = ReplicatedStorage:WaitForChild("Remotes")
+
+local Trading = {}
+
+local MAX_OFFER = 8
+local REQUEST_TIME = 20
+local COUNTDOWN = 3
+
+-- From Main.server (see Trading.Init)
+local api
+
+local requests = {} -- [target Player] = { [from Player] = expires }
+local trades = {} -- [Player] = trade (both players point at the same table)
+
+local function other(t, player)
+	return if t.a == player then t.b else t.a
+end
+
+local function card(st, key: string)
+	local s = st.data.squad[key]
+	if not s then
+		return nil
+	end
+	local e = Roster.ById[s.id]
+	return {
+		key = key,
+		id = s.id,
+		name = e.name,
+		golden = s.golden == true,
+		rarity = e.rarity,
+		ovr = Roster.Ovr(s.id, s.golden),
+		income = Roster.Income(s.id, s.golden),
+	}
+end
+
+local function view(t, player)
+	local them = other(t, player)
+	local function side(p)
+		local st = api.states[p]
+		local cards = {}
+		for _, key in t.offer[p] do
+			local c = st and card(st, key)
+			if c then
+				table.insert(cards, c)
+			end
+		end
+		return cards
+	end
+	return {
+		kind = "state",
+		with = them.DisplayName,
+		withId = them.UserId,
+		mine = side(player),
+		theirs = side(them),
+		ready = t.ready[player] == true,
+		theyReady = t.ready[them] == true,
+		countdown = if t.goAt then math.max(0, t.goAt - os.clock()) else nil,
+		max = MAX_OFFER,
+	}
+end
+
+local function push(t)
+	for _, p in { t.a, t.b } do
+		if p.Parent then
+			Remotes.TradeUpdate:FireClient(p, view(t, p))
+		end
+	end
+end
+
+local function close(t, why: string?)
+	for _, p in { t.a, t.b } do
+		if trades[p] == t then
+			trades[p] = nil
+			if p.Parent then
+				Remotes.TradeUpdate:FireClient(p, { kind = "closed", reason = why })
+			end
+		end
+	end
+	t.closed = true
+end
+
+-- Squad keys that can go on the table: in the squad and not still running home
+local function tradable(st, key): boolean
+	return type(key) == "string" and st.data.squad[key] ~= nil and not st.arriving[tonumber(key)]
+end
+
+local function squadSize(st): number
+	local n = 0
+	for _ in st.data.squad do
+		n += 1
+	end
+	return n
+end
+
+-- Moves the offered players across. Returns an error message if it can't.
+local function swap(t): string?
+	local sa, sb = api.states[t.a], api.states[t.b]
+	if not sa or not sb or not sa.loaded or not sb.loaded then
+		return "Someone left"
+	end
+	local outA, outB = t.offer[t.a], t.offer[t.b]
+	if #outA == 0 and #outB == 0 then
+		return "Nothing to trade"
+	end
+	-- Still the same players that were put on the table (not sold and replaced since)
+	for _, side in { { sa, outA, t.ids[t.a] }, { sb, outB, t.ids[t.b] } } do
+		for _, key in side[2] do
+			if not tradable(side[1], key) or side[1].data.squad[key].id ~= side[3][key] then
+				return "A player in the offer is gone"
+			end
+		end
+	end
+	if squadSize(sa) - #outA + #outB > api.slotCount(sa) then
+		return t.a.DisplayName .. " doesn't have room in their squad"
+	end
+	if squadSize(sb) - #outB + #outA > api.slotCount(sb) then
+		return t.b.DisplayName .. " doesn't have room in their squad"
+	end
+	local function take(st, keys)
+		local out = {}
+		for _, key in keys do
+			table.insert(out, st.data.squad[key])
+			st.data.squad[key] = nil
+			local idx = tonumber(key)
+			local rig = st.rigs[idx]
+			if rig then
+				rig.model:Destroy()
+				st.rigs[idx] = nil
+			end
+		end
+		return out
+	end
+	local function give(st, list)
+		for _, s in list do
+			local pad = api.freePad(st)
+			st.data.squad[tostring(pad)] = { id = s.id, golden = s.golden }
+			st.data.discovered[s.id] = true
+		end
+	end
+	local fromA, fromB = take(sa, outA), take(sb, outB)
+	give(sa, fromB)
+	give(sb, fromA)
+	for _, st in { sa, sb } do
+		api.recomputeIncome(st)
+		api.layoutSquad(st)
+		api.pushData(st)
+		task.spawn(api.saveData, st.player)
+	end
+	return nil
+end
+
+local function unready(t)
+	t.ready[t.a] = false
+	t.ready[t.b] = false
+	t.goAt = nil
+	t.version += 1
+end
+
+local function tryStart(t)
+	if not (t.ready[t.a] and t.ready[t.b]) then
+		return
+	end
+	local version = t.version
+	t.goAt = os.clock() + COUNTDOWN
+	push(t)
+	task.delay(COUNTDOWN, function()
+		if t.closed or t.version ~= version then
+			return
+		end
+		local err = swap(t)
+		if err then
+			unready(t)
+			push(t)
+			for _, p in { t.a, t.b } do
+				api.notify(p, err, Color3.fromRGB(255, 120, 120))
+			end
+			return
+		end
+		local gotA, gotB = #t.offer[t.b], #t.offer[t.a]
+		close(t, "done")
+		api.notify(
+			t.a,
+			string.format("Trade complete! You got %d player%s", gotA, if gotA == 1 then "" else "s"),
+			Color3.fromRGB(120, 255, 140)
+		)
+		api.notify(
+			t.b,
+			string.format("Trade complete! You got %d player%s", gotB, if gotB == 1 then "" else "s"),
+			Color3.fromRGB(120, 255, 140)
+		)
+	end)
+end
+
+local function handle(player, action, arg)
+	local st = api.states[player]
+	if not st or not st.loaded then
+		return false, "Still loading"
+	end
+	if action == "request" then
+		local target = Players:GetPlayerByUserId(tonumber(arg) or 0)
+		if not target or target == player then
+			return false, "Player not found"
+		end
+		local tst = api.states[target]
+		if not tst or not tst.loaded then
+			return false, "They're still loading"
+		end
+		if trades[player] then
+			return false, "Finish your current trade first"
+		end
+		if trades[target] then
+			return false, target.DisplayName .. " is already trading"
+		end
+		if not api.allow(player, "tradeRequest", 3) then
+			return false, "Slow down!"
+		end
+		requests[target] = requests[target] or {}
+		requests[target][player] = os.clock() + REQUEST_TIME
+		Remotes.TradeUpdate:FireClient(target, {
+			kind = "request",
+			from = player.DisplayName,
+			fromId = player.UserId,
+			time = REQUEST_TIME,
+		})
+		return true, "Trade request sent to " .. target.DisplayName
+	elseif action == "accept" or action == "decline" then
+		local from = Players:GetPlayerByUserId(tonumber(arg) or 0)
+		local mine = requests[player]
+		local expires = from and mine and mine[from]
+		if mine and from then
+			mine[from] = nil
+		end
+		if not expires or os.clock() > expires then
+			return false, "That request ran out"
+		end
+		if action == "decline" then
+			api.notify(from, player.DisplayName .. " declined your trade", Color3.fromRGB(255, 160, 120))
+			return true
+		end
+		if trades[player] or trades[from] then
+			return false, "Someone is already trading"
+		end
+		local t = {
+			a = from,
+			b = player,
+			offer = { [from] = {}, [player] = {} },
+			ids = { [from] = {}, [player] = {} },
+			ready = {},
+			version = 0,
+		}
+		trades[from] = t
+		trades[player] = t
+		push(t)
+		return true
+	end
+
+	local t = trades[player]
+	if not t then
+		return false, "You're not trading"
+	end
+	if action == "offer" then
+		if type(arg) ~= "table" then
+			return false
+		end
+		local keys, seen = {}, {}
+		for _, key in arg do
+			if #keys >= MAX_OFFER then
+				break
+			end
+			if tradable(st, key) and not seen[key] then
+				seen[key] = true
+				table.insert(keys, key)
+			end
+		end
+		t.offer[player] = keys
+		t.ids[player] = {}
+		for _, key in keys do
+			t.ids[player][key] = st.data.squad[key].id
+		end
+		unready(t)
+		push(t)
+		return true
+	elseif action == "ready" then
+		t.ready[player] = arg == true
+		if not t.ready[player] then
+			t.goAt = nil
+			t.version += 1
+			push(t)
+		elseif t.ready[other(t, player)] then
+			tryStart(t)
+		else
+			push(t)
+		end
+		return true
+	elseif action == "cancel" then
+		local them = other(t, player)
+		close(t, "cancelled")
+		api.notify(them, player.DisplayName .. " cancelled the trade", Color3.fromRGB(255, 160, 120))
+		return true
+	end
+	return false
+end
+
+-- deps: states, allow, notify, slotCount, freePad, recomputeIncome, layoutSquad, pushData,
+-- saveData (all from Main.server)
+function Trading.Init(deps)
+	api = deps
+	Remotes.Trade.OnServerInvoke = handle
+	Players.PlayerRemoving:Connect(function(player)
+		requests[player] = nil
+		for _, list in requests do
+			list[player] = nil
+		end
+		local t = trades[player]
+		if t then
+			local them = other(t, player)
+			close(t, "left")
+			api.notify(them, player.DisplayName .. " left, trade cancelled", Color3.fromRGB(255, 160, 120))
+		end
+	end)
+end
+
+Trading.MaxOffer = MAX_OFFER
+
+return Trading

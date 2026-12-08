@@ -1227,6 +1227,17 @@ end
 
 Players.PlayerAdded:Connect(onPlayerAdded)
 Players.PlayerRemoving:Connect(onPlayerRemoving)
+require(script.Parent.Trading).Init({
+	states = states,
+	allow = allow,
+	notify = notify,
+	slotCount = slotCount,
+	freePad = freePad,
+	recomputeIncome = recomputeIncome,
+	layoutSquad = layoutSquad,
+	pushData = pushData,
+	saveData = saveData,
+})
 for _, p in Players:GetPlayers() do
 	task.spawn(onPlayerAdded, p)
 end

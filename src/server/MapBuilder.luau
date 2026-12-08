@@ -20,30 +20,44 @@ local surfaceText = Stadium.surfaceText
 
 local function setupLighting()
 	Lighting.ClockTime = 14.5
-	Lighting.Brightness = 2.5
+	Lighting.Brightness = 2.8
 	Lighting.OutdoorAmbient = Color3.fromRGB(150, 150, 160)
 	Lighting.GlobalShadows = true
+	-- Soft shadows and real reflections on the shiny stuff (goal posts, golden kits, trophies).
+	-- Lighting.Technology = Future is set in default.project.json (scripts can't set it).
+	Lighting.ShadowSoftness = 0.25
+	Lighting.EnvironmentDiffuseScale = 1
+	Lighting.EnvironmentSpecularScale = 1
 	-- Thin haze only: the far zones of the long pitch must stay visible
 	local a = Lighting:FindFirstChildOfClass("Atmosphere") or Instance.new("Atmosphere")
 	a.Density = 0.18
 	a.Offset = 0.1
 	a.Color = Color3.fromRGB(214, 214, 208) -- soft grey haze instead of bright blue sky
 	a.Decay = Color3.fromRGB(160, 160, 152)
+	a.Glare = 0.3
 	a.Haze = 1.6
 	a.Parent = Lighting
-	if not Lighting:FindFirstChildOfClass("ColorCorrectionEffect") then
-		local cc = Instance.new("ColorCorrectionEffect")
-		cc.Saturation = 0.18
-		cc.Contrast = 0.05
-		cc.Parent = Lighting
-	end
-	if not Lighting:FindFirstChildOfClass("BloomEffect") then
-		local b = Instance.new("BloomEffect")
-		b.Intensity = 0.6
-		b.Threshold = 1.6
-		b.Size = 24
-		b.Parent = Lighting
-	end
+	local cc = Lighting:FindFirstChildOfClass("ColorCorrectionEffect") or Instance.new("ColorCorrectionEffect")
+	cc.Saturation = 0.24
+	cc.Contrast = 0.09
+	cc.TintColor = Color3.fromRGB(255, 251, 242) -- a touch of warm afternoon sun
+	cc.Parent = Lighting
+	-- Bloom: neon (goal trim, fireworks, rarity glows) glows a bit more
+	local b = Lighting:FindFirstChildOfClass("BloomEffect") or Instance.new("BloomEffect")
+	b.Intensity = 0.8
+	b.Threshold = 1.35
+	b.Size = 28
+	b.Parent = Lighting
+	local rays = Lighting:FindFirstChildOfClass("SunRaysEffect") or Instance.new("SunRaysEffect")
+	rays.Intensity = 0.07
+	rays.Spread = 0.75
+	rays.Parent = Lighting
+	-- Drifting clouds over the stadium
+	local clouds = workspace.Terrain:FindFirstChildOfClass("Clouds") or Instance.new("Clouds")
+	clouds.Cover = 0.5
+	clouds.Density = 0.55
+	clouds.Color = Color3.fromRGB(255, 255, 255)
+	clouds.Parent = workspace.Terrain
 end
 
 local PLOT_COLORS = {
