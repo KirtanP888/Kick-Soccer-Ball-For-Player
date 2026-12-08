@@ -13,6 +13,12 @@ local function hideTags(model, hidden)
 			d.Enabled = not hidden
 		end
 	end
+	-- The kicked ball (drawn by Main.client) rests at their feet while they are hidden,
+	-- so the server's ball would be a black blob under the silhouette.
+	local ball = model:FindFirstChild("Ball")
+	if ball then
+		ball.LocalTransparencyModifier = if hidden then 1 else 0
+	end
 end
 
 local function cover(model)
@@ -63,6 +69,20 @@ end
 
 function Mystery.IsHidden(model): boolean
 	return active[model] ~= nil
+end
+
+-- Is a hidden silhouette standing within radius studs (flat distance) of pos?
+function Mystery.HiddenNear(pos: Vector3, radius: number): boolean
+	for model in active do
+		local root = model.PrimaryPart
+		if root then
+			local d = Vector3.new(root.Position.X - pos.X, 0, root.Position.Z - pos.Z)
+			if d.Magnitude <= radius then
+				return true
+			end
+		end
+	end
+	return false
 end
 
 function Mystery.Start()

@@ -581,7 +581,7 @@ local CELEBRATIONS = { "siuu", "kneeslide", "backflip", "airplane", "juggle", "s
 local SIGNATURE =
 	{ Pendaldo = "siuu", Pessi = "skypoint", Mbappy = "airplane", Ronaldinhoo = "juggle", Pelay = "backflip" }
 
-local function onLand(st, landPos: Vector3, zone: number, distance: number)
+local function onLand(st, landPos: Vector3, zone: number, distance: number, start: Vector3)
 	st.kicking = false
 	if not st.player.Parent or not st.plot then
 		return
@@ -615,7 +615,21 @@ local function onLand(st, landPos: Vector3, zone: number, distance: number)
 	local rig = Rig.Build(entry.id, golden, footballersFolder)
 	rig.model:SetAttribute("Owner", st.player.UserId)
 	local h = Rig.RootHeight(rig)
-	Rig.PoseNow(rig, CFrame.lookAt(Vector3.new(landPos.X, h, landPos.Z), Vector3.new(st.plot.x, h, -4)), {})
+	-- The kicked ball bounces on and stops Config.BallRoll studs past the landing spot
+	-- (the client draws that). The player stands just behind it, facing home, ball at their feet.
+	local dir = Vector3.new(landPos.X - start.X, 0, landPos.Z - start.Z).Unit
+	local rest = landPos + dir * Config.BallRoll
+	local face = Vector3.new(st.plot.x - rest.X, 0, -4 - rest.Z).Unit
+	local standAt = rest - face * 1.3 * rig.S
+	landPos = Vector3.new(standAt.X, 0, standAt.Z)
+	do
+		local parts, cfs = {}, {}
+		local root = Vector3.new(landPos.X, h, landPos.Z)
+		Rig.Pose(rig, CFrame.lookAt(root, root + face), {}, parts, cfs)
+		table.insert(parts, rig.ball)
+		table.insert(cfs, CFrame.new(rest.X, 0.9, rest.Z))
+		workspace:BulkMoveTo(parts, cfs, Enum.BulkMoveMode.FireCFrameChanged)
+	end
 	-- Mystery phase: clients show a black silhouette and roll the odds up until RevealAt
 	local hold = Config.RevealHold[entry.rarity] + (if golden then 0.6 else 0)
 	rig.model:SetAttribute("RevealAt", workspace:GetServerTimeNow() + hold)
@@ -633,12 +647,11 @@ local function onLand(st, landPos: Vector3, zone: number, distance: number)
 	end
 
 	local celeb = SIGNATURE[entry.name] or CELEBRATIONS[rng:NextInteger(1, #CELEBRATIONS)]
-	local home = waypoints[1]
 	table.insert(runners, {
 		st = st,
 		rig = rig,
 		pos = Vector3.new(landPos.X, 0, landPos.Z),
-		face = Vector3.new(home.X - landPos.X, 0, home.Z - landPos.Z).Unit,
+		face = face,
 		waypoints = waypoints,
 		pad = pad,
 		celeb = celeb,
@@ -708,7 +721,7 @@ Remotes.KickRequest.OnServerEvent:Connect(function(player, power)
 	local height = 14 + distance * 0.18
 
 	Remotes.BallKicked:FireAllClients(player.UserId, start, land, flight, height, perfect, zone)
-	task.delay(flight, onLand, st, land, zone, distance)
+	task.delay(flight, onLand, st, land, zone, distance, start)
 end)
 
 ------------------------------------------------------------------------

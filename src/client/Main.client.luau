@@ -666,8 +666,83 @@ RunService.RenderStepped:Connect(function()
 	end
 end)
 
+-- After landing the ball takes three slow, clearly visible bounces (a dust puff on each),
+-- then rolls to a stop exactly Config.BallRoll studs on, where the server puts the caught
+-- player's silhouette. It stays there at their feet until the reveal.
 local BOUNCES = 3
-local BOUNCE_TIME = 1.5 -- seconds of bouncing and rolling before the footballer takes the ball
+local BOUNCE_SHARE = 0.8 -- of Config.BallRoll covered while bouncing; the rest is the roll
+local ROLL_TIME = 0.7
+
+local function dust(pos: Vector3, strength: number)
+	local holder = new("Part", {
+		Size = Vector3.new(1, 1, 1),
+		Position = pos,
+		Transparency = 1,
+		Anchored = true,
+		CanCollide = false,
+		CanQuery = false,
+		Parent = effects,
+	})
+	local pe = new("ParticleEmitter", {
+		Texture = "rbxasset://textures/particles/smoke_main.dds",
+		Color = ColorSequence.new(Color3.fromRGB(205, 190, 150)),
+		Size = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.8 + strength),
+			NumberSequenceKeypoint.new(1, 2.5 + strength * 2),
+		}),
+		Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.35), NumberSequenceKeypoint.new(1, 1) }),
+		Lifetime = NumberRange.new(0.5, 0.9),
+		Speed = NumberRange.new(3, 6 + strength * 4),
+		SpreadAngle = Vector2.new(85, 85),
+		EmissionDirection = Enum.NormalId.Top,
+		Drag = 4,
+		Rate = 0,
+		Parent = holder,
+	})
+	pe:Emit(math.floor(6 + strength * 10))
+	local ring = new("Part", {
+		Shape = Enum.PartType.Cylinder,
+		Size = Vector3.new(0.15, 1, 1),
+		CFrame = CFrame.new(pos + Vector3.new(0, 0.1, 0)) * CFrame.Angles(0, 0, math.pi / 2),
+		Color = Color3.fromRGB(225, 215, 180),
+		Material = Enum.Material.SmoothPlastic,
+		Transparency = 0.4,
+		Anchored = true,
+		CanCollide = false,
+		CanQuery = false,
+		Parent = effects,
+	})
+	local size = 4 + strength * 6
+	TweenService:Create(ring, TweenInfo.new(0.4, Enum.EasingStyle.Quad), {
+		Size = Vector3.new(0.15, size, size),
+		Transparency = 1,
+	}):Play()
+	task.delay(1.2, function()
+		holder:Destroy()
+		ring:Destroy()
+	end)
+end
+
+-- Bounce plan: heights, durations and how far along each bounce ends.
+local function bouncePlan(height: number)
+	local plan = {}
+	local h = math.clamp(height * 0.08, 4, 12)
+	local weights, total = {}, 0
+	for b = 1, BOUNCES do
+		local dur = 0.55 * math.sqrt(h / 4)
+		plan[b] = { h = h, dur = dur }
+		weights[b] = dur * (0.7 ^ (b - 1))
+		total += weights[b]
+		h *= 0.45
+	end
+	local along = 0
+	for b = 1, BOUNCES do
+		plan[b].from = along
+		along += Config.BallRoll * BOUNCE_SHARE * weights[b] / total
+		plan[b].to = along
+	end
+	return plan
+end
 
 Remotes.BallKicked.OnClientEvent:Connect(
 	function(userId, start: Vector3, land: Vector3, flight: number, height: number, perfect: boolean, zone: number)
@@ -704,9 +779,17 @@ Remotes.BallKicked.OnClientEvent:Connect(
 		local landTop = land + Vector3.new(0, 1, 0)
 		local dir = Vector3.new(land.X - start.X, 0, land.Z - start.Z).Unit
 		local spinAxis = dir:Cross(Vector3.yAxis)
+		local plan = bouncePlan(height)
+		local bounceEnd = 0
+		for _, b in plan do
+			bounceEnd += b.dur
+		end
+		local restPos = landTop + dir * Config.BallRoll
 		local t0 = os.clock()
 		local landed = false
-		local bounceSounds = 0
+		local bounceFx = 0
+		local spin = 0
+		local lastT = 0
 		if mine then
 			followBall = ball
 			camSpeed = 7
@@ -718,7 +801,10 @@ Remotes.BallKicked.OnClientEvent:Connect(
 		local conn
 		conn = RunService.RenderStepped:Connect(function()
 			local t = os.clock() - t0
+			local dt = t - lastT
+			lastT = t
 			local pos
+			local spinRate = 14
 			if t < flight then
 				local a = t / flight
 				pos = start:Lerp(landTop, a) + Vector3.new(0, 4 * height * a * (1 - a), 0)
@@ -727,53 +813,61 @@ Remotes.BallKicked.OnClientEvent:Connect(
 					landed = true
 					local color = Config.Rarities[math.min(zone, #Config.Rarities)].color
 					burst(land, color, zone >= 5)
+					dust(land, 1)
+					bounceFx = 1
 					if mine then
 						shake(if zone >= 5 then 1.6 else 0.8, 0.35)
 						sound(S.Bounce, 1)
 						fovTarget = baseFov
 					end
 				end
-				-- Bounces: each one lower and shorter, then a short roll to a stop
 				local bt = t - flight
-				local hop, travel = 0, 0
-				local tt, h, along = bt, math.clamp(height * 0.05, 2.5, 9), 0
-				local bounce = 0
-				while bounce < BOUNCES do
-					local dur = 0.32 * (0.62 ^ bounce) * math.sqrt(h / 2.5)
-					if tt < dur then
-						local a = tt / dur
-						hop = 4 * h * a * (1 - a)
-						travel = along + a * dur * 14 * (0.7 ^ bounce)
-						break
+				if bt < bounceEnd then
+					-- Bouncing: each hop lower, shorter and slower to travel
+					local tt = bt
+					for i, b in plan do
+						if tt < b.dur or i == #plan then
+							local a = math.clamp(tt / b.dur, 0, 1)
+							pos = landTop
+								+ dir * (b.from + (b.to - b.from) * a)
+								+ Vector3.new(0, 4 * b.h * a * (1 - a), 0)
+							break
+						end
+						tt -= b.dur
+						if i + 1 > bounceFx then
+							-- Touchdown between hops
+							bounceFx = i + 1
+							dust(landTop + dir * b.to - Vector3.new(0, 1, 0), 0.6 ^ i)
+							if mine then
+								sound(S.Bounce, 0.7 * (0.6 ^ i), 1 + i * 0.05)
+							end
+						end
 					end
-					tt -= dur
-					along += dur * 14 * (0.7 ^ bounce)
-					h *= 0.42
-					bounce += 1
-					if bounce > bounceSounds then
-						bounceSounds = bounce
-						if mine then
-							sound(S.Bounce, 0.6 * (0.55 ^ bounce))
+					spinRate = 10
+				else
+					-- Rolling to a stop at the silhouette's feet
+					local r = math.clamp((bt - bounceEnd) / ROLL_TIME, 0, 1)
+					local eased = 1 - (1 - r) ^ 2
+					local from = Config.BallRoll * BOUNCE_SHARE
+					pos = landTop + dir * (from + (Config.BallRoll - from) * eased)
+					spinRate = 8 * (1 - r)
+					if r >= 1 then
+						pos = restPos
+						-- Wait for the silhouette to arrive and be revealed, then the server ball takes over
+						local waited = bt - bounceEnd - ROLL_TIME
+						if (waited > 1.5 and not Mystery.HiddenNear(restPos, 6)) or waited > 14 then
+							conn:Disconnect()
+							ball:Destroy()
+							if mine and followBall == ball then
+								followBall = nil
+							end
+							return
 						end
 					end
 				end
-				if bounce >= BOUNCES then
-					-- Rolling, slowing to a stop
-					local roll = math.min(tt, 0.6)
-					travel = along + 7 * roll - 5.8 * roll * roll
-				end
-				pos = landTop + dir * travel + Vector3.new(0, hop, 0)
-				if bt > BOUNCE_TIME then
-					-- The footballer has it now (server ball at their feet)
-					conn:Disconnect()
-					ball:Destroy()
-					if mine then
-						followBall = nil
-					end
-					return
-				end
 			end
-			ball.CFrame = CFrame.new(pos) * CFrame.fromAxisAngle(spinAxis, t * 14)
+			spin += dt * spinRate
+			ball.CFrame = CFrame.new(pos) * CFrame.fromAxisAngle(spinAxis, spin)
 
 			if mine then
 				distanceLabel.Text = string.format("%d studs", math.max(0, pos.Z - start.Z))
