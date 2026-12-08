@@ -59,6 +59,8 @@ local function neon(props)
 	return p
 end
 
+local lightning -- forward declaration, defined with the reveal effects
+
 ------------------------------------------------------------------------
 -- Screen: letterbox bars
 ------------------------------------------------------------------------
@@ -303,6 +305,17 @@ function RevealFx.Mystery(model: Model)
 		end
 		tween(grade, 0.25, { TintColor = Color3.new(1, 1, 1):Lerp(color, 0.25) })
 		h.radius *= 0.96
+		-- Rare pulls start crackling with lightning before anyone knows who it is
+		if tierIndex >= 4 then
+			local ground = h.center - Vector3.new(0, h.ext.Y / 2, 0)
+			for i = 1, tierIndex - 3 do
+				local a = math.random() * math.pi * 2
+				lightning(ground + Vector3.new(math.cos(a) * 9, 0, math.sin(a) * 9), color, i * 0.08)
+			end
+		end
+		if tierIndex >= 6 then
+			tween(grade, 0.3, { Brightness = -0.25, Contrast = 0.35 })
+		end
 	end
 
 	function h.Stop(_)
@@ -403,6 +416,93 @@ local function firework(origin: Vector3, color: Color3, delay: number)
 			rocket:Destroy()
 		end)
 	end)
+end
+
+-- Jagged lightning bolt from the sky to a point on the ground
+function lightning(target: Vector3, color: Color3, delay: number)
+	task.delay(delay, function()
+		local top = target + Vector3.new(math.random(-6, 6), 70, math.random(-6, 6))
+		local segs = {}
+		local prev = top
+		for i = 1, 8 do
+			local a = i / 8
+			local p = top:Lerp(target, a)
+			if i < 8 then
+				p += Vector3.new(math.random() * 5 - 2.5, 0, math.random() * 5 - 2.5)
+			end
+			local len = (p - prev).Magnitude
+			table.insert(
+				segs,
+				neon({
+					Size = Vector3.new(0.6, 0.6, len),
+					CFrame = CFrame.lookAt((prev + p) / 2, p),
+					Color = color:Lerp(Color3.new(1, 1, 1), 0.5),
+				})
+			)
+			prev = p
+		end
+		sparks(target, color, 18, 18)
+		Ui.sound(Ui.Sounds.Boom, 0.22, 1.6 + math.random() * 0.3, 1)
+		for _, seg in segs do
+			tween(seg, 0.35, { Transparency = 1, Size = seg.Size * Vector3.new(0.2, 0.2, 1) })
+		end
+		task.delay(0.4, function()
+			for _, seg in segs do
+				seg:Destroy()
+			end
+		end)
+	end)
+end
+
+-- Glowing rings that rise up around the player (Icons and GOATs)
+local function haloRings(ground: Vector3, color: Color3, count: number)
+	for i = 1, count do
+		task.delay(i * 0.22, function()
+			local ring = neon({
+				Shape = Enum.PartType.Cylinder,
+				Size = Vector3.new(0.3, 9, 9),
+				CFrame = CFrame.new(ground) * CFrame.Angles(0, 0, math.pi / 2),
+				Color = color,
+				Transparency = 0.2,
+				Material = Enum.Material.ForceField,
+			})
+			tween(ring, 1.6, {
+				CFrame = CFrame.new(ground + Vector3.new(0, 24, 0)) * CFrame.Angles(0, 0, math.pi / 2),
+				Size = Vector3.new(0.3, 3, 3),
+				Transparency = 1,
+			}, Enum.EasingStyle.Sine)
+			task.delay(1.7, function()
+				ring:Destroy()
+			end)
+		end)
+	end
+end
+
+-- Fiery meteors circling overhead then slamming down (Mythic+)
+local function meteorShower(ground: Vector3, color: Color3, count: number)
+	for i = 1, count do
+		local start = ground + Vector3.new(math.random(-40, 40), 90, math.random(-40, 40))
+		local land = ground + Vector3.new(math.random(-18, 18), 0, math.random(-18, 18))
+		task.delay(0.1 + i * 0.15, function()
+			local m = neon({
+				Shape = Enum.PartType.Ball,
+				Size = Vector3.new(1.6, 1.6, 1.6),
+				Position = start,
+				Color = color,
+			})
+			local fire = Instance.new("Fire")
+			fire.Size = 4
+			fire.Heat = 0
+			fire.Color = color
+			fire.SecondaryColor = Color3.new(1, 1, 1)
+			fire.Parent = m
+			local tw = tween(m, 0.55, { Position = land }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+			tw.Completed:Wait()
+			shockwave(land + Vector3.new(0, 0.2, 0), color, 12, 0, 0.4)
+			sparks(land, color, 14, 16)
+			m:Destroy()
+		end)
+	end
 end
 
 -- Big 3D rarity title that slams in over the player's head
@@ -540,8 +640,27 @@ function RevealFx.Explode(model: Model, rarityIndex: number, golden: boolean)
 		if rarityIndex >= 2 or golden then
 			rarityTitle(root, ext.Y * 0.75 + 2, rarity, golden)
 		end
+		-- Escalating set pieces: the rarer the player, the bigger the show
+		if rarityIndex >= 4 then
+			for i = 1, (rarityIndex - 3) * 2 do
+				local a = i / ((rarityIndex - 3) * 2) * math.pi * 2
+				lightning(ground + Vector3.new(math.cos(a) * 12, 0, math.sin(a) * 12), color, 0.05 + i * 0.09)
+			end
+		end
+		if rarityIndex >= 6 then
+			meteorShower(ground, color, if rarityIndex >= 8 then 14 else 7)
+		end
+		if rarityIndex >= 7 or golden then
+			haloRings(ground, if golden then GOLD else Color3.fromRGB(255, 235, 170), if rarityIndex >= 8 then 8 else 5)
+		end
+		if rarityIndex >= #Config.Rarities then
+			-- GOAT: rainbow shockwaves rolling out across the whole pitch
+			for i, kp in RAINBOW.Keypoints do
+				shockwave(ground, kp.Value, 120 + i * 30, 0.1 + i * 0.15, 1.4)
+			end
+		end
 		if rarityIndex >= 5 or golden then
-			local n = math.min(12, 2 + power * 1)
+			local n = math.min(16, 2 + power * (if rarityIndex >= 7 then 2 else 1))
 			for i = 1, n do
 				local ang = i / n * math.pi * 2
 				local c = if rarityIndex >= #Config.Rarities

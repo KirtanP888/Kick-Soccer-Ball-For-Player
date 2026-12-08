@@ -702,8 +702,8 @@ Remotes.KickRequest.OnServerEvent:Connect(function(player, power)
 	local landX = math.clamp(start.X + side, -Config.PitchWidth / 2 + 10, Config.PitchWidth / 2 - 10)
 	local land = Vector3.new(landX, 0, start.Z + distance)
 	local zone = Config.ZoneForDistance(math.max(0, land.Z))
-	local flight = 1.2 + distance / 230
-	local height = 12 + distance * 0.2
+	local flight = 1.4 + distance / 320
+	local height = 14 + distance * 0.18
 
 	Remotes.BallKicked:FireAllClients(player.UserId, start, land, flight, height, perfect, zone)
 	task.delay(flight, onLand, st, land, zone, distance)

@@ -15,7 +15,24 @@ local BACK_Z = -112
 
 local rng = Random.new(42)
 
+local MAX_PART = 2000
+
 local function part(props)
+	-- Parts can't be longer than 2048 studs: split very long Z runs (walls, stands) into pieces
+	local size = props.Size
+	if size and size.Z > MAX_PART and props.Position and not props.CFrame then
+		local count = math.ceil(size.Z / MAX_PART)
+		local seg = size.Z / count
+		local first
+		for i = 1, count do
+			local sub = table.clone(props)
+			sub.Size = Vector3.new(size.X, size.Y, seg)
+			sub.Position = props.Position + Vector3.new(0, 0, -size.Z / 2 + seg * (i - 0.5))
+			local made = part(sub)
+			first = first or made
+		end
+		return first
+	end
 	local p = Instance.new("Part")
 	p.Anchored = true
 	p.TopSurface = Enum.SurfaceType.Smooth
@@ -70,15 +87,14 @@ local function setupLighting()
 	Lighting.Brightness = 2.5
 	Lighting.OutdoorAmbient = Color3.fromRGB(150, 150, 160)
 	Lighting.GlobalShadows = true
-	if not Lighting:FindFirstChildOfClass("Atmosphere") then
-		local a = Instance.new("Atmosphere")
-		a.Density = 0.28
-		a.Offset = 0.2
-		a.Color = Color3.fromRGB(200, 220, 255)
-		a.Decay = Color3.fromRGB(120, 150, 200)
-		a.Haze = 0.6
-		a.Parent = Lighting
-	end
+	-- Thin haze only: the pitch is 2,600 studs long and the far zones must stay visible
+	local a = Lighting:FindFirstChildOfClass("Atmosphere") or Instance.new("Atmosphere")
+	a.Density = 0.18
+	a.Offset = 0.1
+	a.Color = Color3.fromRGB(200, 220, 255)
+	a.Decay = Color3.fromRGB(120, 150, 200)
+	a.Haze = 0.3
+	a.Parent = Lighting
 	if not Lighting:FindFirstChildOfClass("ColorCorrectionEffect") then
 		local cc = Instance.new("ColorCorrectionEffect")
 		cc.Saturation = 0.18
@@ -239,7 +255,7 @@ local function buildWalls(map)
 		})
 		-- LED ad boards along the pitch
 		local n = 0
-		for z = 10, L - 20, 46 do
+		for z = 10, L - 20, 70 do
 			n += 1
 			local bi = (n + (if side > 0 then 3 else 0)) % #BRANDS + 1
 			local board = part({
@@ -270,7 +286,7 @@ local function buildWalls(map)
 				Material = Enum.Material.Concrete,
 				Parent = map,
 			})
-			for cz = zFrom + 4, zTo - 4, 9 do
+			for cz = zFrom + 4, zTo - 4, 14 do
 				if rng:NextNumber() < 0.55 then
 					local c = Color3.fromHSV(rng:NextNumber(), 0.6, 0.9)
 					part({
@@ -286,7 +302,7 @@ local function buildWalls(map)
 			end
 		end
 		-- Floodlight towers
-		for _, fz in { -60, L / 2, L - 20 } do
+		for _, fz in { -60, L / 3, L * 2 / 3, L - 20 } do
 			local fx = side * (HALF + 50)
 			part({
 				Name = "LightPole",

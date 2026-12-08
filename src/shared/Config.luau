@@ -19,23 +19,23 @@ end
 
 -- Pitch layout (studs). Kick line is at Z = 0, the pitch runs toward +Z.
 Config.PitchWidth = 300
-Config.PitchLength = 1100
-Config.ZoneLength = 155
+Config.PitchLength = 2600
+Config.ZoneLength = 370
 
 -- Zones: farther = rarer. Weights are percentage chances per rarity index.
--- A specific GOAT is roughly 1 in a million even in the GOAT Zone.
+-- A specific GOAT is roughly 1 in two million even in the GOAT Zone.
 Config.Zones = {
-	{ name = "Sunday League", weights = { 86, 13, 1, 0, 0, 0, 0, 0 } },
-	{ name = "Lower Leagues", weights = { 56, 34, 9, 1, 0, 0, 0, 0 } },
-	{ name = "Pro Leagues", weights = { 22, 45, 26, 6.5, 0.5, 0, 0, 0 } },
-	{ name = "Top Flight", weights = { 0, 32, 45, 19, 3.8, 0.2, 0, 0 } },
-	{ name = "Champions", weights = { 0, 6, 45, 37.5, 10, 1.45, 0.05, 0.00004 } },
-	{ name = "Ballon d'Or", weights = { 0, 0, 25, 45, 25, 4.8, 0.2, 0.0001 } },
-	{ name = "GOAT Zone", weights = { 0, 0, 0, 40, 45, 14.4, 0.6, 0.0002 } },
+	{ name = "Sunday League", weights = { 90, 9.5, 0.5, 0, 0, 0, 0, 0 } },
+	{ name = "Lower Leagues", weights = { 62, 31, 6.5, 0.5, 0, 0, 0, 0 } },
+	{ name = "Pro Leagues", weights = { 30, 45, 21, 3.8, 0.2, 0, 0, 0 } },
+	{ name = "Top Flight", weights = { 5, 40, 40, 13, 1.9, 0.1, 0, 0 } },
+	{ name = "Champions", weights = { 0, 15, 50, 28, 6, 0.97, 0.03, 0.00002 } },
+	{ name = "Ballon d'Or", weights = { 0, 3, 35, 42, 17, 2.85, 0.15, 0.00005 } },
+	{ name = "GOAT Zone", weights = { 0, 0, 10, 45, 36, 8.6, 0.4, 0.0001 } },
 }
 
 -- Seconds the caught player stays a black silhouette while the odds roll up, per rarity.
-Config.RevealHold = { 1.2, 1.5, 1.9, 2.3, 2.8, 3.3, 3.9, 4.6 }
+Config.RevealHold = { 1.2, 1.5, 2.0, 2.6, 3.3, 4.0, 4.8, 6.0 }
 
 -- Upgrades. cost(level) = base * growth ^ level, where level is the current level.
 Config.Upgrades = {
@@ -51,7 +51,7 @@ Config.GoldenChance = 0.04
 Config.GoldenMultiplier = 3
 Config.GoldenOvrBonus = 3
 Config.KickCooldown = 1.0
-Config.RunnerSpeed = 140
+Config.RunnerSpeed = 260
 
 -- Rebirth: resets cash, upgrades and squad for a permanent income boost.
 Config.RebirthBase = 250000
@@ -83,7 +83,7 @@ Config.PvpRewardSeconds = 90 -- PvP winner gets this many seconds of the richer 
 Config.YouthOvr = 40 -- filler when a squad has fewer than 11 players
 
 function Config.MaxDistance(powerLevel: number): number
-	return math.min(170 + 78 * powerLevel, Config.PitchLength - 15)
+	return math.min(400 + 183 * powerLevel, Config.PitchLength - 15)
 end
 
 function Config.UpgradeCost(name: string, level: number): number

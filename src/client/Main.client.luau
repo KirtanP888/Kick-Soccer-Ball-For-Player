@@ -666,6 +666,9 @@ RunService.RenderStepped:Connect(function()
 	end
 end)
 
+local BOUNCES = 3
+local BOUNCE_TIME = 1.5 -- seconds of bouncing and rolling before the footballer takes the ball
+
 Remotes.BallKicked.OnClientEvent:Connect(
 	function(userId, start: Vector3, land: Vector3, flight: number, height: number, perfect: boolean, zone: number)
 		local mine = userId == player.UserId
@@ -703,6 +706,7 @@ Remotes.BallKicked.OnClientEvent:Connect(
 		local spinAxis = dir:Cross(Vector3.yAxis)
 		local t0 = os.clock()
 		local landed = false
+		local bounceSounds = 0
 		if mine then
 			followBall = ball
 			camSpeed = 7
@@ -729,10 +733,37 @@ Remotes.BallKicked.OnClientEvent:Connect(
 						fovTarget = baseFov
 					end
 				end
+				-- Bounces: each one lower and shorter, then a short roll to a stop
 				local bt = t - flight
-				local hop = if bt < 0.35 then 4 * 2.5 * (bt / 0.35) * (1 - bt / 0.35) else 0
-				pos = landTop + dir * math.min(bt, 0.4) * 8 + Vector3.new(0, hop, 0)
-				if bt > 0.4 then
+				local hop, travel = 0, 0
+				local tt, h, along = bt, math.clamp(height * 0.05, 2.5, 9), 0
+				local bounce = 0
+				while bounce < BOUNCES do
+					local dur = 0.32 * (0.62 ^ bounce) * math.sqrt(h / 2.5)
+					if tt < dur then
+						local a = tt / dur
+						hop = 4 * h * a * (1 - a)
+						travel = along + a * dur * 14 * (0.7 ^ bounce)
+						break
+					end
+					tt -= dur
+					along += dur * 14 * (0.7 ^ bounce)
+					h *= 0.42
+					bounce += 1
+					if bounce > bounceSounds then
+						bounceSounds = bounce
+						if mine then
+							sound(S.Bounce, 0.6 * (0.55 ^ bounce))
+						end
+					end
+				end
+				if bounce >= BOUNCES then
+					-- Rolling, slowing to a stop
+					local roll = math.min(tt, 0.6)
+					travel = along + 7 * roll - 5.8 * roll * roll
+				end
+				pos = landTop + dir * travel + Vector3.new(0, hop, 0)
+				if bt > BOUNCE_TIME then
 					-- The footballer has it now (server ball at their feet)
 					conn:Disconnect()
 					ball:Destroy()
@@ -1173,10 +1204,27 @@ local function revealMoment(result)
 			lightBeam(pos, rarity.color)
 		end
 	end
-	-- Now orbit them while they celebrate
+	-- Epic and up: a low hero shot looking up at them first, then orbit while they celebrate
 	if kicking and model then
-		holdModel = model
-		camSpeed = 3
+		local root = model.PrimaryPart
+		if e.rarity >= 4 and root then
+			local look = root.CFrame.LookVector * Vector3.new(1, 0, 1)
+			look = if look.Magnitude > 0.01 then look.Unit else Vector3.new(0, 0, -1)
+			local ext = model:GetExtentsSize()
+			local base = root.Position - Vector3.new(0, ext.Y * 0.45, 0)
+			camSpeed = 7
+			camTarget = CFrame.lookAt(base + look * (ext.Y * 1.1 + 4), root.Position + Vector3.new(0, ext.Y * 0.3, 0))
+			local heroTime = 0.6 + (e.rarity - 4) * 0.25
+			task.delay(heroTime, function()
+				if kicking then
+					holdModel = model
+					camSpeed = 3
+				end
+			end)
+		else
+			holdModel = model
+			camSpeed = 3
+		end
 	end
 end
 
@@ -1515,9 +1563,26 @@ local tabBar = new("ScrollingFrame", {
 		SortOrder = Enum.SortOrder.LayoutOrder,
 	}),
 })
+-- Second row: filter by rarity
+local rarityBar = new("ScrollingFrame", {
+	Size = UDim2.new(1, -30, 0, 40),
+	Position = UDim2.fromOffset(15, 128),
+	BackgroundTransparency = 1,
+	ScrollBarThickness = 3,
+	ScrollingDirection = Enum.ScrollingDirection.X,
+	AutomaticCanvasSize = Enum.AutomaticSize.X,
+	CanvasSize = UDim2.new(),
+	Parent = idxPanel.frame,
+}, {
+	new("UIListLayout", {
+		FillDirection = Enum.FillDirection.Horizontal,
+		Padding = UDim.new(0, 5),
+		SortOrder = Enum.SortOrder.LayoutOrder,
+	}),
+})
 local scroll = new("ScrollingFrame", {
-	Size = UDim2.new(1, -30, 1, -142),
-	Position = UDim2.fromOffset(15, 130),
+	Size = UDim2.new(1, -30, 1, -182),
+	Position = UDim2.fromOffset(15, 170),
 	BackgroundTransparency = 1,
 	ScrollBarThickness = 8,
 	AutomaticCanvasSize = Enum.AutomaticSize.Y,
@@ -1533,6 +1598,7 @@ local scroll = new("ScrollingFrame", {
 })
 
 local idxFilter = "ALL"
+local idxRarity = 0 -- 0 = every rarity
 local idxCells = {}
 -- Cells are built the first time they need to show (1000+ players is a lot of UI)
 local function getCell(e)
@@ -1610,6 +1676,25 @@ for i, l in Roster.Leagues do
 	addTab(l.id, l.icon, l.color, i)
 end
 
+local rarityButtons = {}
+local function addRarityButton(index, label, color)
+	local b = button(
+		{ Size = UDim2.fromOffset(if index == 0 then 56 else 84, 32), LayoutOrder = index, Parent = rarityBar },
+		label,
+		color
+	)
+	b.Activated:Connect(function()
+		idxRarity = if idxRarity == index then 0 else index
+		sound(S.Click, 0.5)
+		refreshIndex()
+	end)
+	rarityButtons[index] = b
+end
+addRarityButton(0, "ANY", Color3.fromRGB(90, 90, 110))
+for i, r in Config.Rarities do
+	addRarityButton(i, r.name, r.color)
+end
+
 function refreshIndex()
 	if not data or not idxPanel.frame.Visible then
 		return
@@ -1627,6 +1712,9 @@ function refreshIndex()
 		end
 		-- ALL = your collection; league tabs show everyone, with ??? for unknowns
 		local visible = if idxFilter == "ALL" then isFound else e.league == idxFilter
+		if idxRarity ~= 0 and e.rarity ~= idxRarity then
+			visible = false
+		end
 		local c = if visible then getCell(e) else idxCells[id]
 		if not c then
 			continue
@@ -1655,9 +1743,16 @@ function refreshIndex()
 		st.Color = if id == idxFilter then Color3.new(1, 1, 1) else Color3.new(0, 0, 0)
 		st.Thickness = if id == idxFilter then 4 else 3
 	end
+	for index, b in rarityButtons do
+		local st = b:FindFirstChildOfClass("UIStroke")
+		st.Color = if index == idxRarity then Color3.new(1, 1, 1) else Color3.new(0, 0, 0)
+		st.Thickness = if index == idxRarity then 4 else 3
+	end
 	local league = Roster.LeagueById[idxFilter]
+	local rarityName = if idxRarity ~= 0 then Config.Rarities[idxRarity].name .. " " else ""
 	idxCount.Text = if league
-		then string.format("%s %d/%d", league.name, shownFound, shown)
+		then string.format("%s%s %d/%d", rarityName, league.name, shownFound, shown)
+		elseif idxRarity ~= 0 then string.format("%sfound: %d", rarityName, shown)
 		else string.format("Found %d / %d", count, #Roster.List)
 end
 
