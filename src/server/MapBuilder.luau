@@ -533,10 +533,11 @@ local function buildTradingHut(map)
 		end
 		local z0, z1 = pos.Z - d.Size.Z / 2, pos.Z + d.Size.Z / 2
 		local edge = math.abs(pos.X - HALF - 1) < 2
-		if edge and d.Name == "FencePost" and pos.Z > gap0 and pos.Z < gap1 then
+		local post = edge and d.Name == "FencePost" and pos.Z > gap0 and pos.Z < gap1
+		-- (and the park's spectator blocks standing in the nook)
+		local fan = d.Name == "Fan" and pos.X < HUT.X and pos.Z > gap0 - 2 and pos.Z < gap1 + 2
+		if post or fan then
 			d:Destroy()
-		elseif d.Name == "Fan" and pos.X < HUT.X and pos.Z > gap0 - 2 and pos.Z < gap1 + 2 then
-			d:Destroy() -- the park's spectator blocks standing in the nook
 		elseif edge and (d.Name == "Fence" or d.Name == "Barrier") and z0 < gap0 and z1 > gap1 then
 			local after = d:Clone()
 			after.Size = Vector3.new(d.Size.X, d.Size.Y, z1 - gap1)
