@@ -23,6 +23,11 @@ Util.COLORS = {
 	pink = Color3.fromRGB(255, 120, 210),
 	grey = Color3.fromRGB(150, 150, 150),
 	lightning = Color3.fromRGB(150, 220, 255),
+	blood = Color3.fromRGB(255, 28, 38),
+	steel = Color3.fromRGB(165, 172, 190),
+	rust = Color3.fromRGB(190, 95, 45),
+	violet = Color3.fromRGB(150, 60, 255),
+	black = Color3.fromRGB(0, 0, 0),
 }
 
 function Util.color(c): Color3

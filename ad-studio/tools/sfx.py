@@ -186,6 +186,57 @@ def ding():
     return x * np.exp(-3 * t) * 0.5
 
 
+def spin(d=1.6, down=False):
+    """A number racing: ticks that get faster and change pitch (down for a number that falls)."""
+    n = int(d * SR)
+    out = np.zeros(n + SR // 10)
+    tick_n = int(0.025 * SR)
+    t = 0.0
+    while t < d:
+        a = t / d
+        f = (1500 - 1000 * a) if down else (700 + 900 * a)
+        x = np.sign(tone(f, f * 0.8, 0.025)) * adsr(tick_n, 0.0005, 0.008) * 0.4
+        i = int(t * SR)
+        out[i : i + tick_n] += x[:tick_n]
+        t += 0.09 - 0.06 * a
+    return lp_fast(out, 5000)
+
+
+def sad():
+    """Two sinking notes: wah, waaah."""
+    out = np.zeros(int(1.2 * SR))
+    for at, d, f in ((0.0, 0.28, 330), (0.3, 0.8, 277)):
+        x = lp_fast(tone(f, f * 0.9, d, "saw"), 1100) * adsr(int(d * SR), 0.03, d * 1.3)
+        out[int(at * SR) : int(at * SR) + len(x)] += x * 0.5
+    return out
+
+
+def zap(d=0.7):
+    """Crackling electricity with a low hum."""
+    n = int(d * SR)
+    gate = np.repeat(rng.random(n // 300 + 1) > 0.45, 300)[:n]
+    x = hp_fast(noise(d), 1200) * gate * 0.35 + lp_fast(tone(62, 55, d, "saw"), 500) * 0.35
+    t = np.arange(n) / SR
+    return x * np.minimum(1, t / 0.01) * np.minimum(1, (d - t) / 0.2)
+
+
+def rip(d=0.9):
+    """Grass and soil tearing open."""
+    n = int(d * SR)
+    grains = np.repeat(rng.random(n // 180 + 1) ** 3, 180)[:n]
+    x = lp_fast(hp_fast(noise(d), 250), 3500) * grains * 1.6 + lp_fast(noise(d), 160) * 1.2
+    t = np.arange(n) / SR
+    return x * np.minimum(1, t / 0.02) * np.exp(-1.6 * t)
+
+
+def void_suck(d=3.0):
+    """A deep wind that swells and is pulled down, for things falling into a hole."""
+    n = int(d * SR)
+    t = np.arange(n) / SR
+    x = whoosh(d, 150, 1600) * 1.2 + tone(75, 38, d) * 0.5 + tone(113, 52, d) * 0.25
+    return x * (0.25 + 0.75 * t / d) * np.minimum(1, t / 0.1) * np.minimum(1, (d - t) / 0.03)
+
+
 def crowd_laugh(dur=2.4):
     """A crowd laughing: many voices saying ha-ha at different pitches and offsets."""
     voices = ["Fred", "Ralph", "Junior", "Kathy", "Grandpa (English (US))", "Rocko (English (US))",

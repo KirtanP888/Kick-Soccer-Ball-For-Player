@@ -9,6 +9,7 @@ local StarterGui = game:GetService("StarterGui")
 local Actions = require(script.Parent.Actions)
 local Actors = require(script.Parent.Actors)
 local Cam = require(script.Parent.Cam)
+local Meter = require(script.Parent.Meter)
 local Props = require(script.Parent.Props)
 local Sets = require(script.Parent.Sets)
 
@@ -107,6 +108,9 @@ function Ctx:step(dt: number)
 		if not ok then
 			warn("[AdStudio] " .. actor.name .. ":", err)
 		end
+		if actor.meter then
+			actor.meter:update(dt)
+		end
 	end
 	if self.set.tick then
 		self.set.tick(self.t)
@@ -184,6 +188,8 @@ end
 -- Playing
 ------------------------------------------------------------------------
 
+local SETTLE = 2
+
 local blur
 -- hold: seconds to sit on the first frame behind the black cover before the shot starts. A new
 -- avatar's hair takes a moment to show, and the first scene takes about 4 s to draw its lights.
@@ -191,15 +197,31 @@ local function playShot(shot, settings, hold: number?)
 	local set = Sets.get(shot.set)
 	Sets.light(shot.lighting or set.lighting)
 	local ctx = newCtx(set)
+	-- shot.hide: names of set parts to take away for this shot
+	for _, d in if shot.hide then set.folder:GetChildren() else {} do
+		if table.find(shot.hide, d.Name) then
+			d.Parent = nil
+			ctx:keep(function()
+				d.Parent = set.folder
+			end)
+		end
+	end
 	for name, spec in shot.props or {} do
-		ctx.things[name] = Props.ball(ctx, name, spec)
+		ctx.things[name] = Props.new(ctx, name, spec)
 	end
 	for name, spec in shot.actors or {} do
 		local actor = Actors.new(ctx, name, spec)
 		ctx.things[name] = actor
 		table.insert(ctx.actors, actor)
+		if spec.meter then
+			actor.meter = Meter.new(ctx, actor, spec.meter)
+		end
 	end
 	for name, spec in shot.actors or {} do
+		if type(spec.face) == "string" then
+			ctx.things[name]:face(spec.face)
+			ctx.things[name]:update(0)
+		end
 		if spec.aura then
 			Actions.run(ctx, { act = "aura", who = name, kind = spec.aura })
 		end
@@ -334,6 +356,10 @@ function Runner.play(video, settings)
 				local shot = video.shots[i]
 				local ok, err = pcall(playShot, shot, settings, hold)
 				hold = settings.ShotHold
+				-- A place just arrived at takes a moment to draw its lights
+				if hold and video.shots[i + 1] and video.shots[i + 1].set ~= shot.set then
+					hold = math.max(hold, SETTLE)
+				end
 				if not ok then
 					warn("[AdStudio] shot " .. i .. " (" .. tostring(shot.name) .. ") failed:", err)
 				end

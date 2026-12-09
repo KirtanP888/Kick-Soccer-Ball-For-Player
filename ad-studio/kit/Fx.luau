@@ -30,12 +30,13 @@ end
 -- Lightning
 ------------------------------------------------------------------------
 
--- A jagged neon bolt from `from` to `to` that flickers out after `life` seconds
-function Fx.bolt(ctx, from: Vector3, to: Vector3, color, width: number?, life: number?)
+-- A jagged neon bolt from `from` to `to` that flickers out after `life` seconds. "black" is
+-- black with a violet edge on both sides, so it shows at night too.
+function Fx.bolt(ctx, from: Vector3, to: Vector3, color, width: number?, life: number?, kinks: number?)
 	width = width or 0.25
 	life = life or 0.14
 	local c = Util.color(color or "lightning")
-	local n = 7
+	local n = kinks or 7
 	local dir = to - from
 	local len = dir.Magnitude
 	if len < 0.01 then
@@ -54,19 +55,29 @@ function Fx.bolt(ctx, from: Vector3, to: Vector3, color, width: number?, life: n
 	end
 	table.insert(pts, to)
 	local parts = {}
-	for i = 1, n do
-		local a, b = pts[i], pts[i + 1]
-		local seg = (b - a).Magnitude
-		local p = Util.part({
-			Name = "Bolt",
-			Size = Vector3.new(width, width, seg + width),
-			CFrame = CFrame.lookAt((a + b) / 2, b),
-			Color = c,
-			Material = Enum.Material.Neon,
-			CastShadow = false,
-			Parent = ctx.folder,
-		})
-		table.insert(parts, p)
+	local function draw(shift: Vector3, w: number, col: Color3)
+		for i = 1, n do
+			local a, b = pts[i] + shift, pts[i + 1] + shift
+			local seg = (b - a).Magnitude
+			local p = Util.part({
+				Name = "Bolt",
+				Size = Vector3.new(w, w, seg + w),
+				CFrame = CFrame.lookAt((a + b) / 2, b),
+				Color = col,
+				Material = Enum.Material.Neon,
+				CastShadow = false,
+				Parent = ctx.folder,
+			})
+			table.insert(parts, p)
+		end
+	end
+	draw(Vector3.zero, width, c)
+	if color == "black" then
+		-- The edge sits beside the bolt as the camera sees it
+		local edge = dir:Cross(workspace.CurrentCamera.CFrame.LookVector)
+		edge = if edge.Magnitude > 0.01 then edge.Unit * width * 0.62 else side * width * 0.62
+		draw(edge, width * 0.4, Util.COLORS.violet)
+		draw(-edge, width * 0.4, Util.COLORS.violet)
 	end
 	local t0 = ctx.t
 	ctx:every(function()
@@ -88,8 +99,81 @@ end
 function Fx.strike(ctx, at: Vector3, color, height: number?)
 	local top = at + Vector3.new((math.random() - 0.5) * 12, height or 60, (math.random() - 0.5) * 12)
 	Fx.bolt(ctx, top, at, color, 0.6, 0.18)
-	Fx.bolt(ctx, top, at, "white", 0.25, 0.12)
-	Fx.burst(ctx, at, { color = color or "lightning", count = 25, speed = 18 })
+	if color ~= "black" then
+		Fx.bolt(ctx, top, at, "white", 0.25, 0.12)
+	end
+	Fx.burst(ctx, at, { color = if color == "black" then "violet" else color or "lightning", count = 25, speed = 18 })
+end
+
+-- Lightning crawling round someone's boots until the shot ends (or h.stop()). kind: "black"
+-- or any colour. Works on avatars and footballers.
+function Fx.cleats(ctx, actor, kind: string?, size: number?)
+	kind = kind or "black"
+	size = (size or 1) * actor.scale
+	local feet = {}
+	for _, name in { "LeftFoot", "RightFoot", "LeftBoot", "RightBoot" } do
+		local f = actor.model:FindFirstChild(name)
+		if f then
+			table.insert(feet, f)
+		end
+	end
+	local h = { alive = true }
+	local holder = Util.part({ Name = "Cleats", Size = Vector3.new(2.2, 0.4, 1.6) * size, Transparency = 1, CastShadow = false, Parent = ctx.folder })
+	emitter(holder, {
+		Texture = SMOKE,
+		Color = ColorSequence.new(if kind == "black" then Color3.fromRGB(20, 8, 32) else Util.color(kind)),
+		LightEmission = 0,
+		Rate = 22,
+		Lifetime = NumberRange.new(0.5, 1),
+		Speed = NumberRange.new(0.5, 1.5),
+		Size = seq(0.9 * size, 2 * size),
+		Transparency = seq(0.55, 1),
+	})
+	local light = Instance.new("PointLight")
+	light.Color = if kind == "black" then Util.COLORS.violet else Util.color(kind)
+	light.Range = 9 * size
+	light.Brightness = 4
+	light.Parent = holder
+	local nextBolt = 0
+	ctx:every(function()
+		if not h.alive then
+			return true
+		end
+		local mid = Vector3.zero
+		for _, f in feet do
+			mid += f.Position / #feet
+		end
+		holder.CFrame = CFrame.new(mid)
+		light.Brightness = 2 + 4 * math.random()
+		if ctx.t >= nextBolt then
+			nextBolt = ctx.t + 0.07
+			for _, f in feet do
+				-- A jagged coil winding up round the boot, and now and then a spark along the ground
+				local th = math.random() * 6.28
+				local p
+				for i = 0, 7 do
+					local angle = th + i * 1.25
+					local out = 0.78 + math.random() * 0.22
+					local q = f.Position + Vector3.new(math.cos(angle) * out, -0.1 + i * 0.16 + math.random() * 0.15, math.sin(angle) * (out + 0.15)) * size
+					if p then
+						Fx.bolt(ctx, p, q, kind, 0.085 * size, 0.12, 2)
+					end
+					p = q
+				end
+				if math.random() < 0.6 then
+					local a = f.Position + Vector3.new(math.cos(th), -0.05, math.sin(th)) * 0.9 * size
+					Fx.bolt(ctx, a, a + Vector3.new(math.cos(th), 0.1, math.sin(th)) * (1 + math.random()) * size, kind, 0.09 * size, 0.12, 4)
+				end
+			end
+		end
+		return false
+	end)
+	function h.stop()
+		h.alive = false
+		holder:Destroy()
+	end
+	ctx:keep(h.stop)
+	return h
 end
 
 ------------------------------------------------------------------------
@@ -97,7 +181,8 @@ end
 ------------------------------------------------------------------------
 
 -- kind: any colour name ("gold", "purple"...), "rainbow", "lightning", "goat" (rainbow and
--- lightning together) or "grey" (dull dust, no glow).
+-- lightning together), "whitegold" (white flames with gold edges: Penaldo) or "grey" (dull
+-- dust, no glow).
 -- opts.size scales the flames, opts.bolts adds lightning to any kind.
 function Fx.aura(ctx, actor, kind: string, opts)
 	opts = opts or {}
@@ -105,8 +190,9 @@ function Fx.aura(ctx, actor, kind: string, opts)
 	local rainbow = kind == "rainbow" or kind == "goat"
 	local bolts = kind == "lightning" or kind == "goat" or opts.bolts
 	local dull = kind == "grey"
-	local color = if rainbow then Util.COLORS.white elseif kind == "lightning" then Util.COLORS.lightning else Util.color(kind)
-	local cs = if rainbow then Util.RAINBOW else ColorSequence.new(color)
+	local whitegold = kind == "whitegold"
+	local color = if whitegold then Util.COLORS.gold elseif rainbow then Util.COLORS.white elseif kind == "lightning" then Util.COLORS.lightning else Util.color(kind)
+	local cs = if rainbow then Util.RAINBOW elseif whitegold then ColorSequence.new(Util.COLORS.white, color) else ColorSequence.new(color)
 
 	local holder = Util.part({
 		Name = "Aura",
@@ -143,24 +229,27 @@ function Fx.aura(ctx, actor, kind: string, opts)
 		emitter(holder, {
 			Texture = FIRE,
 			Color = cs,
-			Rate = 55,
+			Rate = if whitegold then 30 else 55,
 			Lifetime = NumberRange.new(0.35, 0.7),
 			Speed = NumberRange.new(3, 6),
 			EmissionDirection = Enum.NormalId.Top,
 			SpreadAngle = Vector2.new(12, 12),
 			Size = seq(2.2 * size, 0.6 * size),
-			Transparency = seq(0.35, 1),
+			Transparency = seq(if whitegold then 0.7 else 0.35, 1),
 			LockedToPart = false,
 		})
 		local light = Instance.new("PointLight")
 		light.Color = color
 		light.Range = 16 * (opts.size or 1)
-		light.Brightness = 3
+		light.Brightness = if whitegold then 0.6 else 3
 		light.Parent = holder
 		h.light = light
 	end
 
 	actor:setGlow(if dull then nil elseif rainbow then "rainbow" else color)
+	if whitegold and actor.hl then
+		actor.hl.FillTransparency = 0.88 -- white clothes wash out under more
+	end
 
 	local nextBolt = 0
 	ctx:every(function()

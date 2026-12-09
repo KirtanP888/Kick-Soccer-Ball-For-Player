@@ -17,7 +17,15 @@
 --   auraOff    who
 --   silhouette who, on (default true)        black faceless silhouette
 --   trail      who, kind, width?, life?      trail behind a running actor ("lightning", "rainbow"...)
+--   meter      who, to?, time?, color?, size?, jolt?, pop?, light?
+--                                            the floating number counts to `to` and changes colour
+--                                            (give the actor a `meter` first, see Meter.luau)
+--   meterShake who, amount?, time?           the number rattles but doesn't change
+--   cleats     who, kind?, size?             lightning crawls round the boots (kind: "black" or a colour)
+--   hold       who, ball, time?              carry the ball in both hands (time: seconds to reach them);
+--                                            another hold, a kick or drop ends it. Use with anim "offer"
 -- Ball
+--   drop       ball, to?, time?              let the ball fall to the ground (to: where)
 --   kick       who, ball, to, height, time, trail?, power?, rocket?, shockwave?, flash?, shake?
 --                rocket = direction Vector3: the ball shoots off that way, faster and faster
 --   roll       who, ball, dist, time          a feeble tap; the ball dribbles `dist` studs
@@ -27,6 +35,10 @@
 --   shockwave  where, color, size, time      pillar  where, color, height, radius, time
 --   burst      where, color, count, speed    strike  where, color   (lightning from the sky)
 --   storm      who|where, time, every?, radius?, color?  lightning strikes around a spot
+--   void       where, size, time, grow?      a swirling black hole opens in the ground
+--   sink       ball, time?, depth?           the ball trembles, then goes straight down
+--   swallow    what, time?                   the void eats it. what: "goal", a prop's name, or a
+--                                            list of set part names
 --   flash      color, time                   full-screen flash
 --   shake      amount, time                  camera shake
 --   crowd      height (0 stops)              stadium fans jump
@@ -36,6 +48,7 @@ local Actors = require(script.Parent.Actors)
 local Fx = require(script.Parent.Fx)
 local Sets = require(script.Parent.Sets)
 local Util = require(script.Parent.Util)
+local Void = require(script.Parent.Void)
 
 local Actions = {}
 local A = {}
@@ -262,6 +275,46 @@ function A.appear(ctx, a)
 	end
 end
 
+function A.meter(ctx, a)
+	local m = who(ctx, a).meter
+	assert(m, a.who .. " has no meter")
+	m:set(a)
+end
+
+function A.meterShake(ctx, a)
+	who(ctx, a).meter:shake(a.amount or 0.4, a.time or 0.4)
+end
+
+function A.cleats(ctx, a)
+	Fx.cleats(ctx, who(ctx, a), a.kind, a.size)
+end
+
+function A.hold(ctx, a)
+	local actor = who(ctx, a)
+	local ball = ctx:thing(a.ball or "ball")
+	local from = ball.part.Position
+	local t0 = ctx.t
+	ball.moving = (ball.moving or 0) + 1
+	local id = ball.moving
+	ctx:every(function()
+		if ball.moving ~= id then
+			return true
+		end
+		local l = actor.model:FindFirstChild("LeftHand") or actor.model:FindFirstChild("LeftArm")
+		local r = actor.model:FindFirstChild("RightHand") or actor.model:FindFirstChild("RightArm")
+		local spot = (l.Position + r.Position) / 2 + actor.base.LookVector * ball.size * 0.35
+		ball.part.CFrame = CFrame.new(from:Lerp(spot, Util.ease("inOut", (ctx.t - t0) / (a.time or 0.01))))
+		return false
+	end)
+end
+
+function A.drop(ctx, a)
+	local ball = ctx:thing(a.ball or "ball")
+	local p = ball.part.Position
+	local to = if a.to then ctx:point(a.to) else Vector3.new(p.X, ctx.origin.Y, p.Z)
+	arc(ctx, ball, to, a.height or 0.2, a.time or 0.35, "in")
+end
+
 function A.glowUp(ctx, a)
 	local old = who(ctx, a)
 	local new = ctx:thing(a.into)
@@ -319,6 +372,58 @@ function A.storm(ctx, a)
 		end
 		return false
 	end)
+end
+
+function A.void(ctx, a)
+	ctx.void = Void.open(ctx, ctx:point(a.where), { size = a.size, time = a.time, ease = a.ease, grow = a.grow })
+end
+
+function A.sink(ctx, a)
+	local ball = ctx:thing(a.ball or "ball")
+	local from = ball.part.CFrame
+	local t0 = ctx.t
+	local time = a.time or 0.8
+	ball.moving = (ball.moving or 0) + 1
+	local id = ball.moving
+	ctx:every(function()
+		if ball.moving ~= id then
+			return true
+		end
+		local k = math.clamp((ctx.t - t0) / time, 0, 1)
+		local fall = math.max(0, k - 0.6) / 0.4
+		local rattle = Vector3.new(math.random() - 0.5, math.random() * 0.4, math.random() - 0.5) * 0.25 * k * (1 - fall)
+		ball.part.CFrame = from * CFrame.Angles(0, (k * 5) ^ 2, 0) + rattle - Vector3.new(0, (a.depth or 4) * fall * fall, 0)
+		return k >= 1
+	end)
+end
+
+local GOAL = { GoalPost = true, Crossbar = true, GoalNet = true, GoalNetSide = true, GoalNetTop = true }
+function A.swallow(ctx, a)
+	assert(ctx.void, "swallow needs a void first")
+	local want = GOAL
+	if type(a.what) == "table" then
+		want = {}
+		for _, n in a.what do
+			want[n] = true
+		end
+	end
+	local parts = {}
+	local prop = type(a.what) == "string" and ctx.things[a.what]
+	if prop then
+		for _, d in (prop.model or prop.part.Parent):GetDescendants() do
+			if d:IsA("BasePart") and (prop.model or d == prop.part) then
+				table.insert(parts, d)
+			end
+		end
+		Void.swallow(ctx, ctx.void, parts, a.time)
+		return
+	end
+	for _, d in ctx.set.folder:GetChildren() do
+		if want[d.Name] and d:IsA("BasePart") then
+			table.insert(parts, d)
+		end
+	end
+	Void.swallow(ctx, ctx.void, parts, a.time)
 end
 
 function A.flash(_ctx, a)

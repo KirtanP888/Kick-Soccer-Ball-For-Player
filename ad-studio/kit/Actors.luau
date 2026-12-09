@@ -5,6 +5,7 @@
 --
 -- Moves any actor understands (actor:play(name)):
 --   idle, walk, run, wave, point, laugh, laughPoint, cheer, celebrate, dance, sad, charge,
+--   offer (both hands held out, for handing over a ball),
 --   jumpSpin (jump, full spin, land arms-out), siu (the landing pose)
 -- One-off overlays on top of any move: actor:kick(power)
 local ContentProvider = game:GetService("ContentProvider")
@@ -49,6 +50,7 @@ local AVATAR_ANIM = {
 	dance3 = "dance3",
 	sad = "idle",
 	charge = "idle",
+	offer = "idle",
 	jumpSpin = "cheer",
 	siu = "cheer",
 }
@@ -127,6 +129,9 @@ function RIG_POSES.siu()
 end
 function RIG_POSES.charge(t)
 	return { side = 0.55, lean = 0.08, nod = -0.05, bob = 0.03 * math.sin(t * 40) }
+end
+function RIG_POSES.offer(t)
+	return { armL = 1.25, armR = 1.25, bob = 0.02 * math.sin(t * 2) }
 end
 function RIG_POSES.jumpSpin()
 	return { raise = 0.7, legL = 0.5, legR = -0.3 }
@@ -363,7 +368,8 @@ function Actors.new(ctx, name: string, spec)
 		self:buildAvatar(Outfits.Avatars[spec.as] or {})
 	end
 	self.base = CFrame.new(ctx:at(spec.at or Vector3.zero))
-	self:face(spec.face or 0)
+	-- (someone's name: Runner turns them once everybody is there)
+	self:face(if type(spec.face) == "string" then 0 else spec.face or 0)
 	self.model.Parent = ctx.folder
 	self:play(spec.anim or "idle")
 	if spec.hidden then
@@ -662,6 +668,9 @@ function Actor:update(_dt)
 			offsets.RightShoulder = CFrame.Angles(0, 0, 0.7 + shake)
 			offsets.LeftShoulder = CFrame.Angles(0, 0, -0.7 - shake)
 			offsets.Neck = CFrame.Angles(-0.1, 0, 0)
+		elseif self.mode == "offer" then
+			offsets.RightShoulder = CFrame.Angles(1.25, 0, -0.12)
+			offsets.LeftShoulder = CFrame.Angles(1.25, 0, 0.12)
 		end
 		for name, set in self.joints do
 			local off = offsets[name]

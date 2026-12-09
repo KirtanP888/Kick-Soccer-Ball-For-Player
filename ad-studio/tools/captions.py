@@ -110,6 +110,11 @@ def main():
     words = [(spell(x["word"], V.CAPITALS), x["start"], x["end"]) for x in tl["words"]]
     words = sorted([(t, a, b + LINGER) for t, a, b in words] + names, key=lambda x: x[1])
     overlays = []
+    black = getattr(V, "BLACK", None)  # (start, end): the picture is black, words and banner still show
+    if black:
+        png = os.path.join(ov, "black.png")
+        Image.new("RGBA", (W, H), BLACK).save(png)
+        overlays.append({"png": png, "start": cut_time(black[0]), "end": cut_time(black[1])})
     for i, (text, a, b) in enumerate(words):
         if i + 1 < len(words):
             b = min(b, words[i + 1][1])

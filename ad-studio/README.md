@@ -107,6 +107,9 @@ Where to look things up:
 - `kit/Outfits.luau`: every character. Avatars (real R15 avatars: shirt, sleeves, pants colours, hair and face ids, height) and rigs (the game's footballers recoloured: Pessi, Penaldo, Mbayype, the grey Noob, three pros). Add a new outfit here.
 - `kit/Actions.luau`: every action (kick, roll, wallKick, walk, run, anim, appear, glowUp, aura, silhouette, trail, shockwave, pillar, storm, flash, shake, crowd, lighting...) and its fields.
 - `kit/Actors.luau`: the moves for `anim` (idle, walk, run, wave, point, laugh, laughPoint, cheer, dance, sad, charge, jumpSpin, siu).
+- `kit/Meter.luau`: the floating number over a head. Give an actor `meter = 310`, then use the `meter` action to make it count to a new number and change colour.
+- `kit/Props.luau`: balls (also `look = "rusted"`), the crossed-out number sign, a school goal, school bleachers, a soft lamp for night shots.
+- `kit/Void.luau`: the swirling hole in the pitch (actions `void`, `sink` and `swallow`).
 - `kit/Cam.luau`: camera moves (static, push, crane, tilt, track, orbit, whip, keys).
 - `kit/Sets.luau`: the four sets and where each one's origin is. All positions in a shot are relative to it.
 - `kit/Fx.luau`: the effects (auras, lightning, rings, trails). `tools/sfx.py`: the sound effects.
@@ -117,6 +120,9 @@ Faces: most avatar heads have the face built in, so a face id in `Outfits.luau` 
 
 ### Work on one shot
 In `settings.luau`, `OnlyShot = 5` (or the shot's name) loops just that shot. `Speed = 0.5` plays at half speed. `FreezeAt = 2` stops 2 seconds into the shot. Set them back before recording.
+
+### Cut to black
+In the edit, `BLACK = (25.2, 28.0)` turns the picture black between those times. Subtitles and the banner still show.
 
 ### Names over heads
 Make the video once, then draw a grid over the frames where the player is on screen:

@@ -5,7 +5,7 @@
 --   stadium  the game's GOAT stadium end with a packed crowd. Origin: the penalty spot,
 --            goal 18 studs ahead (+Z). Side stands from x = +-152 outwards.
 --   space    stars, Earth below and ahead (-Y, -Z), the Moon off to the side.
--- Lighting presets (shot.lighting overrides the set's own): day, night, dusk, space.
+-- Lighting presets (shot.lighting overrides the set's own): day, night, dusk, doom, space.
 local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -91,6 +91,20 @@ local PRESETS = {
 		bloom = { Intensity = 1.2, Size = 30, Threshold = 1.1 },
 		clouds = { Cover = 0.3, Density = 0.3, Color = rgb(60, 65, 90) },
 		celestial = true,
+	},
+	-- Something is very wrong: a purple-black sky over a lit pitch
+	doom = {
+		ClockTime = 17.9,
+		Brightness = 2,
+		Ambient = rgb(140, 115, 180),
+		OutdoorAmbient = rgb(155, 125, 195),
+		FogEnd = 100000,
+		FogColor = rgb(60, 30, 90),
+		atmo = { Density = 0.25, Offset = 0, Color = rgb(90, 50, 130), Decay = rgb(40, 10, 70), Glare = 0, Haze = 2 },
+		cc = { Saturation = 0.1, Contrast = 0.18, Brightness = 0.02, TintColor = rgb(225, 210, 255) },
+		bloom = { Intensity = 1.1, Size = 30, Threshold = 1.2 },
+		clouds = { Cover = 0.85, Density = 0.8, Color = rgb(70, 45, 95) },
+		celestial = false,
 	},
 	space = {
 		ClockTime = 0,
