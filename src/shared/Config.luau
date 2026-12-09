@@ -105,6 +105,15 @@ Config.RevealHold = { 1.6, 1.8, 2.3, 3.0, 3.7, 4.5, 5.3, 6.4 }
 -- celebrate and run home (client/Mystery.luau).
 Config.RevealSlide = 1.1
 
+-- A GOAT gets an entrance of their own between the odds and the result card
+-- (client/GoatEntrance.luau). Seconds; the server waits this long before they celebrate.
+Config.GoatEntrance = 13
+-- They finish this far out in front of the goal (less when the kick was too short for it)
+Config.GoatStage = 45
+function Config.EntranceLength(entry): number
+	return if entry and entry.rarity == #Config.Rarities then Config.GoatEntrance else 0
+end
+
 -- The goal each kick ends in (client/GoalFx.luau draws them). The server rolls one per kick
 -- with these weights and sends its index with BallKicked.
 Config.GoalStyles = {

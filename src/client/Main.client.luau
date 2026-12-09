@@ -628,7 +628,9 @@ local function setDim(on: boolean)
 end
 
 local function setBars(on: boolean)
-	local size = UDim2.fromScale(1, if on then 0.09 else 0)
+	-- (a phone held upright has no room to give away)
+	local vp = camera.ViewportSize
+	local size = UDim2.fromScale(1, if not on then 0 elseif vp.X < vp.Y then 0.03 else 0.09)
 	for _, bar in { topBar, bottomBar } do
 		TweenService:Create(bar, TweenInfo.new(0.35, Enum.EasingStyle.Quad), { Size = size }):Play()
 	end
@@ -989,8 +991,21 @@ RunService.RenderStepped:Connect(function(dt)
 				scheduleEnd(0)
 			end
 		else
-			local ang = (t % 100) * 0.6
-			camTarget = CFrame.lookAt(pos + Vector3.new(math.cos(ang) * 16, 6, math.sin(ang) * 16 - 4), pos)
+			local ang = (t % 100) * 0.6 + (holdModel:GetAttribute("KfpOrbitTurn") or 0)
+			-- The rarest are bigger, so the camera stands further back
+			local far = 16 * math.max(1, (holdModel:GetAttribute("S") or 1.5) / 1.6)
+			-- Upright phones: further out, and looking over them so the result card isn't on their face
+			local vp = camera.ViewportSize
+			local over = if vp.X < vp.Y then far * 0.42 else 0
+			far += over
+			camTarget = CFrame.lookAt(
+				pos + Vector3.new(math.cos(ang) * far, 6 + over * 0.5, math.sin(ang) * far - 4),
+				pos + Vector3.new(0, over * 0.8, 0)
+			)
+			-- A GOAT fills the screen, so on a wide one they stand to the right of the card
+			if over == 0 and holdModel:GetAttribute("KfpOrbitTurn") then
+				camTarget *= CFrame.Angles(0, math.rad(33), 0)
+			end
 		end
 	end
 end)
@@ -1240,16 +1255,16 @@ Remotes.BallKicked.OnClientEvent:Connect(
 						shake(1.3 + 0.2 * restZone, 0.45)
 						flashScreen(Color3.new(1, 1, 1), 0.45, 0.3)
 						say(nil)
-						-- Cut to a shot from wide of the post on the pitch side, looking in through
-						-- the mouth at where the ball slams into the back netting (side on, so the
-						-- netting flying back reads)
+						-- Cut to a shot from the pitch side, inside the near post (any wider and the post
+						-- fills the screen), looking in through the mouth at an angle to where the
+						-- ball slams into the back netting, so the netting flying back reads
 						local side = if math.abs((goal.linePos + goal.across * 10).X) < math.abs(goal.linePos.X)
 							then 1
 							else -1
 						local hit = goal:MouthPoint(2.5) + goal.dir * (GoalFx.Depth * 0.6)
 						local eye = goal.linePos
-							+ goal.across * side * (GoalFx.Width * 0.62)
-							- goal.dir * 4
+							+ goal.across * side * (GoalFx.Width * 0.4)
+							- goal.dir * 11
 							+ Vector3.new(0, 4.5, 0)
 						-- Aimed above the hit, so it happens below the GOAL! banner
 						local over = hit + Vector3.new(0, 3, 0)
@@ -1275,7 +1290,7 @@ Remotes.BallKicked.OnClientEvent:Connect(
 					pos = restPos + dir * goal:Pocket()
 					-- Wait for the silhouette to arrive and be revealed, then the server ball takes over
 					local waited = bt - rollTime
-					if (waited > 1.5 and not Mystery.HiddenNear(restPos, 6)) or waited > 14 then
+					if (waited > 1.5 and not Mystery.HiddenNear(restPos, 6)) or waited > 14 + Config.GoatEntrance then
 						conn:Disconnect()
 						ball:Destroy()
 						-- Long enough for the knee slide and celebration, then it sinks away
@@ -1417,7 +1432,9 @@ celebrateStadium = function(zone: number): boolean
 	sound(S.Cheer, 0.7, 1, 4)
 	local banner = new("Frame", {
 		Size = UDim2.fromOffset(620, 150),
-		Position = UDim2.new(0.5, -310, 0.08, 0),
+		-- (at the bottom: GOAL! and then the odds are up top)
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.fromScale(0.5, 0.93),
 		BackgroundColor3 = Color3.fromRGB(20, 22, 30),
 		BackgroundTransparency = 0.15,
 		ZIndex = 45,
@@ -1930,7 +1947,8 @@ local function playMystery(result)
 		drum:Stop()
 	end
 	mysteryOdds.Text = Config.FormatOdds(final)
-	mysteryTitle.Text = (if result.golden then "GOLDEN " else "") .. e.name
+	-- (a GOAT's entrance is what says who it is)
+	mysteryTitle.Text = if result.entrance then "..." else (if result.golden then "GOLDEN " else "") .. e.name
 	-- The name holds for a beat as the hatch cracks, then the panel shrinks away; the
 	-- Caught handler waits for it to be gone before the result card comes in
 	task.delay(0.5, function()
@@ -1947,10 +1965,46 @@ local function revealMoment(result)
 	local model = result.model
 	local Celebrate = require(script.Parent:WaitForChild("Celebrate"))
 	-- Legendary and up get a cutscene: the HUD stays away until its camera cuts are done
-	local cut = if kicking and model then Celebrate.CutsceneLength(e.rarity) else 0
+	local entrance = kicking and model ~= nil and result.entrance ~= nil
+	local cut = if kicking and model and not entrance then Celebrate.CutsceneLength(e.rarity) else 0
+	if entrance then
+		RevealFx.Cancel()
+		setDim(false)
+		say(nil)
+		-- The ball you kicked: they bring their own
+		if followBall then
+			followBall.LocalTransparencyModifier = 1
+			for _, d in followBall:GetDescendants() do
+				if d:IsA("ParticleEmitter") or d:IsA("Trail") or d:IsA("Light") or d:IsA("Beam") then
+					d.Enabled = false
+				elseif d:IsA("Decal") then
+					d.Transparency = 1
+				end
+			end
+		end
+		require(script.Parent:WaitForChild("GoatEntrance")).Play(result, {
+			cam = function(cf: CFrame, fov: number)
+				camMode = "scripted"
+				camera.CameraType = Enum.CameraType.Scriptable
+				camera.CFrame = cf
+				camTarget = cf
+				camera.FieldOfView = fov
+				fovTarget = fov
+			end,
+			shake = shake,
+			flash = flashScreen,
+			active = function()
+				return kicking
+			end,
+		})
+	end
 	if model then
-		Mystery.Reveal(model)
-		RevealFx.Explode(model, e.rarity, result.golden == true)
+		if entrance then
+			Mystery.Show(model)
+		else
+			Mystery.Reveal(model)
+		end
+		RevealFx.Explode(model, e.rarity, result.golden == true, entrance)
 	end
 	revealSounds(e.rarity, result.golden)
 	-- Lights back up, HUD back for the card and the coins; the bars stay until the kick ends.
@@ -1990,13 +2044,26 @@ local function revealMoment(result)
 	if model and model.PrimaryPart then
 		local pos = model.PrimaryPart.Position * Vector3.new(1, 0, 1)
 		burst(pos, rarity.color, e.rarity >= 4)
-		if e.rarity >= 4 then
+		if e.rarity >= 4 and not entrance then
 			lightBeam(pos, rarity.color)
 		end
 	end
 	-- The celebration scales with rarity (Celebrate.luau): Commons go straight into the
 	-- orbit, Rare/Epic get hit-stop and camera cuts, Legendary and up a full cutscene
-	if kicking and model then
+	if entrance then
+		if kicking and model.PrimaryPart then
+			-- Straight into the orbit, from the front
+			local at = model.PrimaryPart.Position
+			local look = model.PrimaryPart.CFrame.LookVector
+			camSnap(CFrame.lookAt(at + look * 24 + Vector3.new(0, 3, 0), at + Vector3.new(0, 3, 0)), 62)
+			-- (the orbit runs off the clock: turn it so it starts at their face)
+			model:SetAttribute("KfpOrbitTurn", math.atan2(look.Z, look.X) - (os.clock() % 100) * 0.6 - 0.3)
+			model:SetAttribute("KfpOrbitFrom", at)
+			holdModel = model
+			camSpeed = 3
+			scheduleEnd(5.5)
+		end
+	elseif kicking and model then
 		local extra = Celebrate.Play(model, e.rarity, result.golden == true, {
 			snap = camSnap,
 			glide = function(cf: CFrame, speed: number, fov: number?)
@@ -2029,7 +2096,7 @@ end
 
 Remotes.Caught.OnClientEvent:Connect(function(result)
 	if kicking then
-		scheduleEnd((result.hold or 1.5) + Config.RevealSlide + 3.2)
+		scheduleEnd((result.hold or 1.5) + (result.entrance or 0) + Config.RevealSlide + 3.2)
 	end
 	table.insert(revealQueue, result)
 	if revealing then
@@ -2039,7 +2106,9 @@ Remotes.Caught.OnClientEvent:Connect(function(result)
 	while #revealQueue > 0 do
 		local r = table.remove(revealQueue, 1)
 		playMystery(r)
-		local cut = if kicking and r.model
+		local cut = if kicking
+				and r.model
+				and not r.entrance
 			then require(script.Parent:WaitForChild("Celebrate")).CutsceneLength(Roster.ById[r.id].rarity)
 			else 0
 		revealMoment(r)

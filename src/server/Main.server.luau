@@ -273,7 +273,18 @@ local function toSave(data)
 	return out
 end
 
+-- Ad mode, for filming (Studio only): set the Workspace attribute KfpAd to a footballer's
+-- name, then press Play. You start as a brand-new player, the first kick catches them, and
+-- nothing is loaded from or written to your real save or the leaderboards.
+local AD = RunService:IsStudio() and Roster.ByName[workspace:GetAttribute("KfpAd") or ""] or nil
+
 local function loadData(player)
+	if AD then
+		local data = defaultData()
+		data.tutorial = Config.TutorialSteps
+		data.daily.day = os.time() // 86400
+		return data, false
+	end
 	if not store then
 		return defaultData(), false
 	end
@@ -1352,7 +1363,10 @@ local function onLand(st, landPos: Vector3, zone: number, distance: number, star
 	end
 	st.data.bestZone = math.max(st.data.bestZone, zone)
 	local entry = pickFootballer(rarity)
-	local golden = rng:NextNumber() < Config.GoldenChanceFor(mult)
+	if AD and st.data.kicks == 0 then
+		entry, rarity = AD, AD.rarity
+	end
+	local golden = not AD and rng:NextNumber() < Config.GoldenChanceFor(mult)
 	local income = Roster.Income(entry.id, golden)
 
 	local isNew = not st.data.discovered[entry.id]
@@ -1418,7 +1432,27 @@ local function onLand(st, landPos: Vector3, zone: number, distance: number, star
 	end
 	-- Mystery phase: clients show a black silhouette and roll the odds up until RevealAt
 	local hold = Config.RevealHold[entry.rarity] + (if golden then 0.6 else 0)
-	rig.model:SetAttribute("RevealAt", workspace:GetServerTimeNow() + hold)
+	-- A GOAT then gets an entrance (client/GoatEntrance.luau) that ends out in front of the goal
+	local entrance = Config.EntranceLength(entry)
+	rig.model:SetAttribute("RevealAt", workspace:GetServerTimeNow() + hold + entrance)
+	local standing = landPos
+	if entrance > 0 then
+		local stage = landPos + face * math.clamp(landPos.Z - 30, 12, Config.GoatStage)
+		result.entrance = entrance
+		result.stage = stage
+		standing = stage
+		-- Everyone's client is hiding the real rig by now, so it moves out of sight
+		task.delay(hold + 1.5, function()
+			if rig.model.Parent then
+				local parts, cfs = {}, {}
+				local root = Vector3.new(stage.X, h, stage.Z)
+				Rig.Pose(rig, CFrame.lookAt(root, root + face), {}, parts, cfs)
+				table.insert(parts, rig.ball)
+				table.insert(cfs, CFrame.new(stage + face * 1.3 * rig.S + Vector3.new(0, 0.9, 0)))
+				workspace:BulkMoveTo(parts, cfs, Enum.BulkMoveMode.FireCFrameChanged)
+			end
+		end)
+	end
 
 	local waypoints = { Vector3.new(st.plot.x + rng:NextNumber(-6, 6), 0, 6) }
 	if pad then
@@ -1442,12 +1476,13 @@ local function onLand(st, landPos: Vector3, zone: number, distance: number, star
 	table.insert(runners, {
 		st = st,
 		rig = rig,
-		pos = Vector3.new(landPos.X, 0, landPos.Z),
+		pos = Vector3.new(standing.X, 0, standing.Z),
 		face = face,
 		waypoints = waypoints,
 		pad = pad,
 		celeb = celeb,
-		hold = hold + Config.RevealSlide, -- hatch, then the knee slide in (client/Mystery.luau)
+		-- Hatch, then the knee slide in (client/Mystery.luau), or a GOAT's whole entrance
+		hold = hold + (if entrance > 0 then entrance + 0.6 else Config.RevealSlide),
 		celebTime = 0,
 		trapTime = 0,
 		celebDur = CELEB_DUR[celeb] or (if entry.rarity >= 5 then 2.2 else 1.6),
@@ -1463,7 +1498,7 @@ local function onLand(st, landPos: Vector3, zone: number, distance: number, star
 	Remotes.Caught:FireClient(st.player, result)
 	if isNew then
 		-- After the reveal, so the Coins pop doesn't spoil it
-		task.delay(hold + 0.5, function()
+		task.delay(hold + entrance + 0.5, function()
 			if states[st.player] == st then
 				checkCollection(st, entry)
 				pushData(st)
@@ -1474,7 +1509,7 @@ local function onLand(st, landPos: Vector3, zone: number, distance: number, star
 
 	if entry.rarity >= Config.RarityIndex.Mythic then
 		local r = Config.Rarities[entry.rarity]
-		task.delay(hold, function()
+		task.delay(hold + entrance, function()
 			for _, p in Players:GetPlayers() do
 				if p ~= st.player then
 					notify(
@@ -2499,7 +2534,8 @@ end)
 
 Leaderboards.Start(function(player)
 	local st = states[player]
-	if not st or not st.loaded then
+	-- (canSave is off when the real save didn't load: those numbers aren't theirs)
+	if not st or not st.loaded or not st.canSave then
 		return nil
 	end
 	return { trophies = st.data.trophies, bestOvr = st.data.bestOvr, discovered = st.discoveredCount }
