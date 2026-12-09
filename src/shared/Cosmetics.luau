@@ -37,8 +37,8 @@ Cosmetics.List = {
 		cat = "ball",
 		name = "Classic",
 		default = true,
-		color = rgb(255, 255, 255),
-		panel = rgb(15, 15, 15),
+		color = rgb(250, 250, 248),
+		panel = rgb(22, 22, 26),
 	},
 	{
 		id = "ball_retro",
@@ -47,6 +47,8 @@ Cosmetics.List = {
 		price = 150,
 		color = rgb(150, 95, 50),
 		panel = rgb(230, 215, 190),
+		material = Enum.Material.Leather,
+		panelMaterial = Enum.Material.Leather,
 	},
 	{
 		id = "ball_street",
@@ -55,6 +57,8 @@ Cosmetics.List = {
 		price = 250,
 		color = rgb(255, 120, 30),
 		panel = rgb(30, 30, 30),
+		material = Enum.Material.Rubber,
+		panelMaterial = Enum.Material.Rubber,
 	},
 	{
 		id = "ball_neon",
@@ -82,6 +86,7 @@ Cosmetics.List = {
 		color = rgb(255, 200, 50),
 		panel = rgb(255, 245, 200),
 		material = Enum.Material.Metal,
+		panelMaterial = Enum.Material.Metal,
 	},
 	{
 		id = "ball_fire",
@@ -380,10 +385,14 @@ function Cosmetics.StyleBall(ball: BasePart, id: string?)
 	end
 	ball.Color = item.color
 	ball.Material = item.material or Enum.Material.SmoothPlastic
+	-- Clients draw the pentagons on squad and runner balls (shared/BallLook) and paint them
+	-- from this
+	ball:SetAttribute("Skin", item.id)
 	for _, c in ball:GetChildren() do
 		if c:IsA("BasePart") then
 			c.Color = item.panel
-			c.Material = if item.material == Enum.Material.Neon then Enum.Material.Neon else Enum.Material.SmoothPlastic
+			c.Material = item.panelMaterial
+				or (if item.material == Enum.Material.Neon then Enum.Material.Neon else Enum.Material.SmoothPlastic)
 		elseif c.Name == "SkinFx" then
 			c:Destroy()
 		end

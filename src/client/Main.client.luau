@@ -396,30 +396,8 @@ local function makeBall()
 		CanTouch = false,
 		CFrame = CFrame.new(),
 	})
-	for _, offset in
-		{
-			Vector3.new(0, 0.8, 0),
-			Vector3.new(0, -0.8, 0),
-			Vector3.new(0.8, 0, 0),
-			Vector3.new(-0.8, 0, 0),
-			Vector3.new(0, 0, 0.8),
-			Vector3.new(0, 0, -0.8),
-		}
-	do
-		local panel = new("Part", {
-			Shape = Enum.PartType.Ball,
-			Size = Vector3.new(0.7, 0.7, 0.7),
-			Color = Color3.new(0.05, 0.05, 0.05),
-			Anchored = false,
-			CanCollide = false,
-			CanQuery = false,
-			CanTouch = false,
-			Massless = true,
-			CFrame = CFrame.new(offset),
-			Parent = ball,
-		})
-		new("WeldConstraint", { Part0 = ball, Part1 = panel, Parent = panel })
-	end
+	-- A real football's 12 pentagons (the camera rides right behind this one)
+	require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("BallLook")).Dress(ball, "full")
 	ball.Parent = effects
 	return ball
 end
