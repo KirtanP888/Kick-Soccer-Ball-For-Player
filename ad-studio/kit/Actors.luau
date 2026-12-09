@@ -285,6 +285,13 @@ function Actor:buildAvatar(o)
 	local model = tpl:Clone()
 	model.Name = self.name
 	local hum = model:FindFirstChildOfClass("Humanoid")
+	-- The copy can come back with the description's whole-limb colours: drop the description
+	-- (so nothing re-applies it) and paint the outfit again (socks, bare knees, shoes).
+	local desc = hum and hum:FindFirstChildOfClass("HumanoidDescription")
+	if desc then
+		desc:Destroy()
+	end
+	Outfits.Paint(model, o)
 	local root = model:FindFirstChild("HumanoidRootPart")
 	root.Anchored = true
 	if self.spec.scale and self.spec.scale ~= 1 then

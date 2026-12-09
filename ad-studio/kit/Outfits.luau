@@ -215,6 +215,52 @@ function Outfits.Paint(model: Model, o)
 			p.Color = color
 		end
 	end
+	-- The default blocky body's upper-arm and upper-leg meshes cover the whole limb, so the
+	-- lower parts' colours never show. Thin covers welded to the lower parts show them:
+	-- { from, to } are fractions of the part's height, from the top.
+	local knee = if o.shorts then { { 0, 0.3, skin }, { 0.3, 1, lowerLeg } } else { { 0, 1, pants } }
+	local covers = {
+		LeftLowerArm = { { 0, 1, colors.LeftLowerArm } },
+		RightLowerArm = { { 0, 1, colors.RightLowerArm } },
+		LeftHand = { { 0, 1, skin } },
+		RightHand = { { 0, 1, skin } },
+		LeftLowerLeg = knee,
+		RightLowerLeg = knee,
+		LeftFoot = { { 0, 1, colors.LeftFoot } },
+		RightFoot = { { 0, 1, colors.RightFoot } },
+	}
+	for name, bands in covers do
+		local p = model:FindFirstChild(name)
+		if not (p and p:IsA("BasePart")) then
+			continue
+		end
+		for _, old in p:GetChildren() do
+			if old.Name == "Cover" then
+				old:Destroy()
+			end
+		end
+		local h = p.Size.Y
+		for _, band in bands do
+			local c = Instance.new("Part")
+			c.Name = "Cover"
+			c.Size = Vector3.new(p.Size.X + 0.04, (band[2] - band[1]) * h + 0.01, p.Size.Z + 0.04)
+			c.CFrame = p.CFrame * CFrame.new(0, h / 2 - (band[1] + band[2]) / 2 * h, 0)
+			c.Color = band[3]
+			c.Material = Enum.Material.SmoothPlastic
+			c.TopSurface = Enum.SurfaceType.Smooth
+			c.BottomSurface = Enum.SurfaceType.Smooth
+			c.CanCollide = false
+			c.CanTouch = false
+			c.CanQuery = false
+			c.Massless = true
+			c.CastShadow = p.CastShadow
+			local w = Instance.new("WeldConstraint")
+			w.Part0 = p
+			w.Part1 = c
+			w.Parent = c
+			c.Parent = p
+		end
+	end
 end
 
 return Outfits

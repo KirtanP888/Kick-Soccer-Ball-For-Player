@@ -4,6 +4,9 @@ return {
 	Video = "PowerKick",
 	-- Set to a shot number (or a shot's name) to play only that shot, on a loop. nil = the whole video.
 	OnlyShot = nil,
+	-- Start the video at this shot (number or name) and play to the end. nil = from shot 1.
+	-- Studio's video capture stops at 30 s, so a long video is recorded in two parts.
+	FromShot = nil,
 	-- Stop the clock this many seconds into each shot (use with OnlyShot to line up a frame).
 	FreezeAt = nil,
 	-- Play the whole video again when it ends.
