@@ -5,8 +5,8 @@
 local Deep = {}
 
 Deep.CLUBS = [[
-angers;Angerz SCO;SCO;stripes;0;111111;F5F5F5
-metz;FC Metzz;FCM;plain;0;8C1C3A;F5F5F5
+angers;Angerz SCO;SOC;stripes;0;111111;F5F5F5
+metz;FC Metzz;FMC;plain;0;8C1C3A;F5F5F5
 ]]
 
 Deep.PLAYERS = [[

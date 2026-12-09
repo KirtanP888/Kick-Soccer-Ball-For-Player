@@ -26,7 +26,7 @@ Stadium.NEAR_END = 490
 Stadium.CHUNK = 260
 local MAX_PART = 2000
 
-local BRANDS = { "NIKEE", "ADIBAS", "PUMBA", "BLOX COLA", "KICK FOR PLAYERS", "UMBRO-NOT", "GOOOAL!", "PEPSY" }
+local BRANDS = { "NYKEE", "ADIBAS", "PUMBA", "BLOX COLA", "POWER KICK", "UMBROKE", "GOOOAL!", "PEPSY" }
 local BRAND_COLORS = {
 	Color3.fromRGB(230, 40, 40),
 	Color3.fromRGB(30, 30, 30),
@@ -1208,7 +1208,7 @@ function Stadium.Segment(z0: number, z1: number, parent: Instance, opts)
 				Color = rgb(60, 60, 70),
 			})
 		end
-		Stadium.surfaceText(board, Enum.NormalId.Front, "KICK FOR PLAYERS", rgb(255, 220, 60), rgb(15, 15, 20))
+		Stadium.surfaceText(board, Enum.NormalId.Front, "POWER KICK", rgb(255, 220, 60), rgb(15, 15, 20))
 	end
 end
 

@@ -16,236 +16,236 @@ More.Leagues = {
 }
 
 More.CLUBS = [[
-huddersfield;Huddersfeld Town;HTFC;stripes;0;1E5AA8;FFFFFF
-barnsley;Barnslee;BFC;plain;0;D71920;FFFFFF
-blackpool;Blackpul;BFC;plain;0;F68712;FFFFFF
-burton;Burtun Albion;BAFC;plain;0;FDB913;111111
-doncaster;Donkaster Rovers;DRFC;hoops;0;D71920;FFFFFF
-exeter;Exeterr City;ECFC;stripes;0;D71920;FFFFFF
-orient;Leighton Orient;LOFC;plain;0;D71920;FFFFFF
-lincoln;Linkoln City;LCFC;stripes;0;D71920;FFFFFF
-mansfield;Mansfeld Town;MTFC;plain;0;F5C800;1E3A8A
-northampton;Northamptun;NTFC;plain;0;7A1E3A;FFFFFF
-peterborough;Peterboro;PUFC;plain;0;1E5AA8;FFFFFF
-portvale;Port Vail;PVFC;plain;0;FFFFFF;111111
-reading;Redding;RFC;hoops;0;1E5AA8;FFFFFF
-rotherham;Rotherum;RUFC;plain;0;D71920;FFFFFF
-stevenage;Stevenidge;SFC;plain;0;D71920;FFFFFF
-wimbledon;AFC Wimbeldon;AFCW;plain;0;1E3A8A;F5C800
-wycombe;Wickombe;WWFC;halves;0;8EC8F0;1E3A8A
-cambridge;Cambrige Utd;CUFC;plain;0;F5A800;111111
-crewe;Crew Alex;CAFC;plain;0;D71920;FFFFFF
-gillingham;Gillinghum;GFC;plain;0;1E3A8A;FFFFFF
-mkdons;MK Donz;MKD;plain;0;FFFFFF;111111
-salford;Salferd City;SCFC;plain;0;D71920;FFFFFF
-swindon;Swindun Town;STFC;plain;0;D71920;FFFFFF
-walsall;Walsal;WFC;plain;0;D71920;FFFFFF
-newport;Newpourt County;NCAFC;plain;0;F5A800;111111
-accrington;Accrinton;ASFC;plain;0;D71920;FFFFFF
-cheltenham;Cheltenam;CTFC;stripes;0;D71920;FFFFFF
-grimsby;Grimbsy Town;GTFC;stripes;0;111111;FFFFFF
-tranmere;Tranmear;TRFC;plain;0;FFFFFF;1E3A8A
-shrewsbury;Shrewsbree;STFC;plain;0;1E3A8A;F5A800
-carlisle;Carlyle Utd;CUFC;plain;0;1E5AA8;FFFFFF
-livingston;Livingstun;LFC;plain;0;F5C800;111111
-dundee;Dundy FC;DFC;plain;0;1E3A8A;FFFFFF
-falkirk;Falkurk;FFC;plain;0;1E3A8A;FFFFFF
-stjohnstone;St Jonstone;SJFC;plain;0;1E5AA8;FFFFFF
-rosscounty;Ross Countee;RCFC;plain;0;1E3A8A;D71920
-racingsantander;Rasing Santander;RSA;plain;0;FFFFFF;1E8A3A
-deportivo;Deportivo La Corunya;RCD;stripes;0;1E5AA8;FFFFFF
-almeria;Almerya;UDA;stripes;0;D71920;FFFFFF
-cadiz;Kadiz CF;CCF;plain;0;F5C800;1E3A8A
-granada;Granadah;GCF;hoops;0;D71920;FFFFFF
-malaga;Malagah;MCF;stripes;0;5AA0E0;FFFFFF
-sporting_gijon;Sporting Hijon;SGI;stripes;0;D71920;FFFFFF
-zaragoza;Real Saragoza;RZA;plain;0;FFFFFF;1E3A8A
-eibar;Eybar;SDE;halves;0;1E3A8A;8C1C3A
-huesca;Wesca;SDH;halves;0;1E3A8A;8C1C3A
-castellon;Kastellon;CDC;stripes;0;111111;FFFFFF
-burgos;Burgoss CF;BCF;plain;0;FFFFFF;111111
-cordoba;Kordoba CF;CCF;stripes;0;FFFFFF;1E8A3A
-albacete;Albaseete;ALB;plain;0;FFFFFF;111111
-mirandes;Mirandess;CDM;plain;0;D71920;111111
-andorra;FC Andorrah;FCA;plain;0;1E3A8A;F5C800
-valladolid;Real Valladolyd;RVA;stripes;0;6A1E8A;FFFFFF
-sampdoria;Sampdoryah;SAM;hoops;0;1E5AA8;FFFFFF
-palermo;Palermoh;PAL;plain;0;F5A0C0;111111
-monza;Monzah;MON;halves;0;D71920;FFFFFF
-venezia;Venetzia;VEN;plain;0;111111;F5A800
-empoli;Empolee;EMP;plain;0;1E5AA8;FFFFFF
-spezia;Spetsia;SPE;plain;0;FFFFFF;111111
-bari;Barri;BAR;plain;0;FFFFFF;D71920
-modena;Modenah;MOD;plain;0;F5C800;1E3A8A
-catanzaro;Katanzaro;CAT;stripes;0;F5C800;D71920
-frosinone;Frosinoneh;FRO;plain;0;F5C800;1E3A8A
-cesena;Chesena;CES;plain;0;FFFFFF;111111
-salernitana;Salernitanah;SAL;plain;0;8C1C3A;FFFFFF
-reggiana;Regiana;REG;plain;0;8C1C3A;FFFFFF
-padova;Padovah;PAD;plain;0;FFFFFF;D71920
-juvestabia;Juve Stabbia;JST;plain;0;F5C800;1E3A8A
-schalke;Shalke 04;S04;plain;0;1E5AA8;FFFFFF
-hertha;Herta BSC;BSC;stripes;0;1E5AA8;FFFFFF
-fortunad;Fortuna Dusseldorf;F95;plain;0;D71920;FFFFFF
-hannover;Hanover 96;H96;plain;0;D71920;111111
-kaiserslautern;Kaiserslauturn;FCK;plain;0;D71920;FFFFFF
-nurnberg;Nurnburg;FCN;plain;0;8C1C3A;111111
-karlsruhe;Karlsroo;KSC;plain;0;1E5AA8;FFFFFF
-paderborn;Paderburn;SCP;plain;0;1E3A8A;111111
-darmstadt;Darmstat;SVD;plain;0;1E5AA8;FFFFFF
-magdeburg;Magdeburgh;FCM;plain;0;1E5AA8;FFFFFF
-elversberg;Elversburg;SVE;plain;0;111111;FFFFFF
-bochum;Bokum;VFL;plain;0;1E5AA8;FFFFFF
-kiel;Holstein Keel;KSV;plain;0;1E3A8A;FFFFFF
-greuther;Greuther Furt;SGF;plain;0;1E8A3A;FFFFFF
-braunschweig;Braunshweig;EBS;plain;0;F5C800;1E3A8A
-bielefeld;Bielefelt;DSC;plain;0;1E5AA8;111111
-dresden;Dynamo Dresdun;SGD;plain;0;F5C800;111111
-munster;Preussen Munsta;SCP;plain;0;111111;1E8A3A
-saintetienne;Saint-Etyenne;ASSE;plain;0;1E8A3A;FFFFFF
-montpellier;Montpelyer;MHSC;plain;0;1E3A8A;F5A800
-reims;Reimz;SDR;plain;0;D71920;FFFFFF
-bordeaux;Bordoh;FCGB;plain;0;1E3A8A;FFFFFF
-guingamp;Guingam;EAG;stripes;0;D71920;111111
-troyes;Troya;ESTAC;plain;0;1E5AA8;FFFFFF
-caen;Kaen;SMC;stripes;0;1E3A8A;D71920
-bastia;Bastyah;SCB;plain;0;1E5AA8;FFFFFF
-amiens;Amienz;ASC;plain;0;FFFFFF;111111
-grenoble;Grenobel;GF38;plain;0;1E5AA8;FFFFFF
-pau;Pau FCC;PFC;plain;0;F5C800;1E3A8A
-laval;Lavall;SL;plain;0;F5A800;111111
-annecy;Anecy;FCA;plain;0;D71920;FFFFFF
-dunkerque;Dunkurk;USLD;plain;0;1E5AA8;FFFFFF
-clermont;Klermont;CF63;halves;0;D71920;1E3A8A
-rodez;Rodezz;RAF;plain;0;D71920;F5C800
-redstarfr;Red Starr;RSFC;plain;0;1E8A3A;FFFFFF
-fortuna;Fortunah Sittard;FOR;plain;0;F5C800;1E8A3A
-groningen;Groninghen;FCG;plain;0;1E8A3A;FFFFFF
-heracles;Herakles;HER;stripes;0;111111;FFFFFF
-nac;NAC Bredah;NAC;plain;0;F5C800;111111
-pec;PEC Swolle;PEC;plain;0;1E5AA8;1E8A3A
-telstar;Telstarr;TEL;plain;0;FFFFFF;D71920
-volendam;Volendamm;VOL;plain;0;F5A800;111111
-excelsior;Excelsyor;EXC;stripes;0;D71920;111111
-gilvicente;Gil Visente;GVFC;plain;0;D71920;1E3A8A
-moreirense;Moreyrense;MFC;plain;0;1E8A3A;FFFFFF
-arouca;Arowca;FCA;plain;0;F5C800;1E3A8A
-casapia;Casa Pya;CPAC;plain;0;111111;FFFFFF
-santaclara;Santa Klara;CDSC;plain;0;D71920;FFFFFF
-nacional;Nasional;CDN;stripes;0;111111;FFFFFF
-alverca;Alverka;FCA;plain;0;D71920;FFFFFF
-tondela;Tondelah;CDT;stripes;0;1E8A3A;F5C800
-estrela;Estrella Amadora;CFEA;plain;0;D71920;1E8A3A
-avs;AVS Futebol;AVS;plain;0;D71920;FFFFFF
-gent;KAA Gentt;GNT;plain;0;1E3A8A;FFFFFF
-antwerp;Antwurp;RAFC;plain;0;D71920;FFFFFF
-standard;Standerd Liege;SCL;plain;0;D71920;FFFFFF
-mechelen;Mekelen;KVM;stripes;0;F5C800;D71920
-westerlo;Westurlo;KVCW;plain;0;1E5AA8;F5C800
-charleroi;Sharleroi;RCSC;stripes;0;111111;FFFFFF
-cercle;Sircle Brugge;CER;stripes;0;1E8A3A;111111
-stvv;Sint-Truydense;STVV;plain;0;F5C800;1E5AA8
-leuven;OH Loovain;OHL;plain;0;1E8A3A;FFFFFF
-dender;Dendurr;FCV;plain;0;D71920;111111
-kasimpasa;Kasympasa;KAS;plain;0;1E3A8A;FFFFFF
-antalyaspor;Antaliaspor;ANT;stripes;0;D71920;FFFFFF
-konyaspor;Konyaspur;KON;plain;0;1E8A3A;FFFFFF
-alanyaspor;Alanyaspur;ALA;plain;0;F5A800;1E8A3A
-sivasspor;Sivaspor;SIV;plain;0;D71920;FFFFFF
-rizespor;Rizespur;RIZ;stripes;0;1E5AA8;1E8A3A
-kayserispor;Kayserispur;KAY;stripes;0;F5C800;D71920
-eyupspor;Eyupspur;EYP;plain;0;6A1E8A;F5C800
-gaziantep;Gaziantepp;GFK;plain;0;D71920;111111
-karagumruk;Karagumrook;FKG;plain;0;D71920;111111
-genclerbirligi;Genclerbirlighi;GEN;plain;0;D71920;111111
-kocaelispor;Kokaelispor;KOC;stripes;0;1E8A3A;111111
-fcdallas;FC Dalas;DAL;hoops;0;D71920;1E3A8A
-dynamo;Houstun Dynamo;HOU;plain;0;F5A800;111111
-rapids;Kolorado Rapids;COL;plain;0;8C1C3A;5AA0E0
-fire;Chicaggo Fire;CHI;plain;0;D71920;FFFFFF
-revolution;New Ingland Revs;NE;plain;0;1E3A8A;D71920
-skc;Sporting KC;SKC;plain;0;5AA0E0;1E3A8A
-rsl;Real Salt Laik;RSL;plain;0;D71920;1E3A8A
-dcu;DC Younited;DCU;plain;0;111111;D71920
-quakes;San Hose Quakes;SJ;plain;0;1E3A8A;111111
-athleticopr;Atletico Paranaense;CAP;stripes;0;D71920;111111
-bragantino;Bragantinoh;RBB;plain;0;FFFFFF;D71920
-fortaleza;Fortalezza;FOR;stripes;0;1E5AA8;D71920
-vitoria;Vittoria;ECV;stripes;0;D71920;111111
-sport;Sport Resife;SCR;hoops;0;D71920;111111
-juventude;Juventood;JUV;stripes;0;1E8A3A;FFFFFF
-ceara;Seara SC;CSC;stripes;0;111111;FFFFFF
-mirassol;Mirasol;MFC;plain;0;F5C800;1E8A3A
-lanus;Lanoos;LAN;plain;0;8C1C3A;FFFFFF
-huracan;Hurakan;HUR;plain;0;FFFFFF;D71920
-argentinos;Argentinos Junyors;AAJ;plain;0;D71920;FFFFFF
-newells;Newels Old Boys;NOB;halves;0;D71920;111111
-belgrano;Belgranoh;CAB;plain;0;5AA0E0;FFFFFF
-godoycruz;Godoy Kruz;GCR;stripes;0;1E3A8A;FFFFFF
-defensa;Defensa y Justisia;DYJ;halves;0;F5C800;1E8A3A
-tigre;Tigray;CAT;hoops;0;1E3A8A;D71920
-platense;Platensay;CAP;plain;0;FFFFFF;6B3A1E
-banfield;Banfeeld;CAB;plain;0;1E8A3A;FFFFFF
-santoslaguna;Santos Lagoona;SAN;stripes;0;1E8A3A;FFFFFF
-atlas;Atlass FC;ATL;halves;0;D71920;111111
-leonmx;Club Leone;LEO;plain;0;1E8A3A;FFFFFF
-necaxa;Nekaxa;NEC;stripes;0;D71920;FFFFFF
-puebla;Pueblah;PUE;plain;0;FFFFFF;1E3A8A
-queretaro;Keretaro;QRO;stripes;0;1E3A8A;111111
-tijuana;Xolos Tiwana;TIJ;stripes;0;D71920;111111
-juarez;FC Wuarez;JUA;plain;0;D71920;111111
-mazatlan;Masatlan;MAZ;plain;0;6A1E8A;FFFFFF
-sanluis;Atletico San Looiz;ASL;stripes;0;D71920;FFFFFF
-fayha;Al-Faiha;FAI;plain;0;F5A800;1E3A8A
-riyadh;Al-Riyad;RIY;plain;0;D71920;111111
-okhdood;Al-Okdood;OKH;plain;0;1E8A3A;FFFFFF
-kholood;Al-Kolood;KHO;plain;0;F5C800;111111
-wehda;Al-Wedha;WEH;plain;0;D71920;FFFFFF
-gamba;Ganba Osaka;GAM;plain;0;1E5AA8;111111
-cerezo;Cerezzo Osaka;CER;plain;0;F5A0C0;1E3A8A
-sanfrecce;Sanfreche;SAN;plain;0;6A1E8A;FFFFFF
-fctokyo;FC Tokio;FCT;halves;0;1E3A8A;D71920
-nagoya;Nagoya Grampus;NAG;plain;0;D71920;F5A800
-machida;Machidah Zelvia;MAC;plain;0;1E3A8A;F5C800
-pohang;Pohang Steelurs;POH;stripes;0;D71920;111111
-gwangju;Gwangjoo FC;GWJ;plain;0;F5C800;D71920
-suwon;Suwon Bluwings;SUW;plain;0;1E5AA8;FFFFFF
-wanderers;Westurn Sydney;WSW;hoops;0;D71920;111111
-victory;Melbun Victory;MVC;plain;0;1E3A8A;FFFFFF
-adelaide;Adelade United;ADL;plain;0;D71920;F5C800
-shandong;Shandon Taishan;SDT;plain;0;F5A800;FFFFFF
-johor;Johur DT;JDT;stripes;0;D71920;1E3A8A
-aik;AIK Solna;AIK;plain;0;111111;F5C800
-hammarby;Hamarby;HAM;stripes;0;1E8A3A;FFFFFF
-goteborg;IFK Gothenburg;IFK;stripes;0;1E5AA8;FFFFFF
-elfsborg;Elfsburg;IFE;plain;0;F5C800;111111
-hacken;Hakken;BKH;plain;0;F5C800;111111
-brann;Bran Bergen;SKB;plain;0;D71920;FFFFFF
-viking;Vikking FK;VIK;plain;0;1E3A8A;FFFFFF
-nordsjaelland;Nordsjaland;FCN;plain;0;D71920;F5C800
-agf;Arhus GF;AGF;plain;0;FFFFFF;1E3A8A
-kups;KuPS Kuopioh;KUP;plain;0;F5C800;111111
-rapid;Rapid Vienah;RWI;plain;0;1E8A3A;FFFFFF
-lask;LASC Linz;LSK;stripes;0;111111;FFFFFF
-austria;Austrya Wien;FAK;plain;0;6A1E8A;FFFFFF
-zurich;FC Zurik;FCZ;plain;0;FFFFFF;1E5AA8
-servette;Servet;SFC;plain;0;8C1C3A;FFFFFF
-lugano;Luganoh;FCL;plain;0;111111;FFFFFF
-plzen;Viktoria Pilsen;PLZ;halves;0;D71920;1E3A8A
-lech;Lekh Poznan;LPO;plain;0;1E3A8A;FFFFFF
-rakow;Rakuv;RCZ;halves;0;D71920;1E3A8A
-jagiellonia;Jagielonia;JAG;stripes;0;F5C800;D71920
-dinamob;Dinamo Bukarest;DIN;plain;0;D71920;FFFFFF
-fcsb;FCSB Bukarest;FCSB;plain;0;D71920;1E3A8A
-cfr;CFR Kluj;CFR;plain;0;8C1C3A;FFFFFF
-rijeka;Riyeka;HNK;plain;0;FFFFFF;1E5AA8
-celje;Celye;CEL;plain;0;F5C800;1E3A8A
-olimpija;Olympija;OLL;plain;0;1E8A3A;FFFFFF
-apoel;APOAL Nikosia;APO;plain;0;F5C800;1E5AA8
-omonia;Omonya;OMO;plain;0;1E8A3A;FFFFFF
-zenit;Zenitt St Pete;ZEN;plain;0;5AA0E0;FFFFFF
-spartakm;Spartak Moskwa;SPM;plain;0;D71920;FFFFFF
-cskam;CSKA Moskwa;CSK;halves;0;D71920;1E3A8A
+huddersfield;Huddersfeld Town;HTCF;stripes;0;1E5AA8;FFFFFF
+barnsley;Barnslee;FBC;plain;0;D71920;FFFFFF
+blackpool;Blackpul;FBC;plain;0;F68712;FFFFFF
+burton;Burtun Albion;BACF;plain;0;FDB913;111111
+doncaster;Donkaster Rovers;DRCF;hoops;0;D71920;FFFFFF
+exeter;Exeterr City;ECCF;stripes;0;D71920;FFFFFF
+orient;Leighton Orient;LOCF;plain;0;D71920;FFFFFF
+lincoln;Linkoln City;LCCF;stripes;0;D71920;FFFFFF
+mansfield;Mansfeld Town;MTCF;plain;0;F5C800;1E3A8A
+northampton;Northamptun;NTCF;plain;0;7A1E3A;FFFFFF
+peterborough;Peterboro;PUCF;plain;0;1E5AA8;FFFFFF
+portvale;Port Vail;PVCF;plain;0;FFFFFF;111111
+reading;Redding;RCF;hoops;0;1E5AA8;FFFFFF
+rotherham;Rotherum;RUCF;plain;0;D71920;FFFFFF
+stevenage;Stevenidge;FSC;plain;0;D71920;FFFFFF
+wimbledon;AFC Wimbeldon;AFWC;plain;0;1E3A8A;F5C800
+wycombe;Wickombe;WWCF;halves;0;8EC8F0;1E3A8A
+cambridge;Cambrige Utd;CUCF;plain;0;F5A800;111111
+crewe;Crew Alex;CACF;plain;0;D71920;FFFFFF
+gillingham;Gillinghum;FGC;plain;0;1E3A8A;FFFFFF
+mkdons;MK Donz;MDK;plain;0;FFFFFF;111111
+salford;Salferd City;SCCF;plain;0;D71920;FFFFFF
+swindon;Swindun Town;STCF;plain;0;D71920;FFFFFF
+walsall;Walsal;WCF;plain;0;D71920;FFFFFF
+newport;Newpourt County;NCACF;plain;0;F5A800;111111
+accrington;Accrinton;ASCF;plain;0;D71920;FFFFFF
+cheltenham;Cheltenam;CTCF;stripes;0;D71920;FFFFFF
+grimsby;Grimbsy Town;GTCF;stripes;0;111111;FFFFFF
+tranmere;Tranmear;TRCF;plain;0;FFFFFF;1E3A8A
+shrewsbury;Shrewsbree;STCF;plain;0;1E3A8A;F5A800
+carlisle;Carlyle Utd;CUCF;plain;0;1E5AA8;FFFFFF
+livingston;Livingstun;LCF;plain;0;F5C800;111111
+dundee;Dundy FC;DCF;plain;0;1E3A8A;FFFFFF
+falkirk;Falkurk;CFF;plain;0;1E3A8A;FFFFFF
+stjohnstone;St Jonstone;SJCF;plain;0;1E5AA8;FFFFFF
+rosscounty;Ross Countee;RCCF;plain;0;1E3A8A;D71920
+racingsantander;Rasing Santander;RAS;plain;0;FFFFFF;1E8A3A
+deportivo;Deportivo La Corunya;RDC;stripes;0;1E5AA8;FFFFFF
+almeria;Almerya;UAD;stripes;0;D71920;FFFFFF
+cadiz;Kadiz CF;FCC;plain;0;F5C800;1E3A8A
+granada;Granadah;CGF;hoops;0;D71920;FFFFFF
+malaga;Malagah;CMF;stripes;0;5AA0E0;FFFFFF
+sporting_gijon;Sporting Hijon;SIG;stripes;0;D71920;FFFFFF
+zaragoza;Real Saragoza;RAZ;plain;0;FFFFFF;1E3A8A
+eibar;Eybar;SED;halves;0;1E3A8A;8C1C3A
+huesca;Wesca;SHD;halves;0;1E3A8A;8C1C3A
+castellon;Kastellon;CCD;stripes;0;111111;FFFFFF
+burgos;Burgoss CF;CBF;plain;0;FFFFFF;111111
+cordoba;Kordoba CF;FCC;stripes;0;FFFFFF;1E8A3A
+albacete;Albaseete;ABL;plain;0;FFFFFF;111111
+mirandes;Mirandess;CMD;plain;0;D71920;111111
+andorra;FC Andorrah;FAC;plain;0;1E3A8A;F5C800
+valladolid;Real Valladolyd;RAV;stripes;0;6A1E8A;FFFFFF
+sampdoria;Sampdoryah;SMA;hoops;0;1E5AA8;FFFFFF
+palermo;Palermoh;PLA;plain;0;F5A0C0;111111
+monza;Monzah;MNO;halves;0;D71920;FFFFFF
+venezia;Venetzia;VNE;plain;0;111111;F5A800
+empoli;Empolee;EPM;plain;0;1E5AA8;FFFFFF
+spezia;Spetsia;PSE;plain;0;FFFFFF;111111
+bari;Barri;ABR;plain;0;FFFFFF;D71920
+modena;Modenah;MDO;plain;0;F5C800;1E3A8A
+catanzaro;Katanzaro;CTA;stripes;0;F5C800;D71920
+frosinone;Frosinoneh;RFO;plain;0;F5C800;1E3A8A
+cesena;Chesena;CSE;plain;0;FFFFFF;111111
+salernitana;Salernitanah;SLA;plain;0;8C1C3A;FFFFFF
+reggiana;Regiana;RGE;plain;0;8C1C3A;FFFFFF
+padova;Padovah;PDA;plain;0;FFFFFF;D71920
+juvestabia;Juve Stabbia;JTS;plain;0;F5C800;1E3A8A
+schalke;Shalke 04;S40;plain;0;1E5AA8;FFFFFF
+hertha;Herta BSC;BCS;stripes;0;1E5AA8;FFFFFF
+fortunad;Fortuna Dusseldorf;F59;plain;0;D71920;FFFFFF
+hannover;Hanover 96;H99;plain;0;D71920;111111
+kaiserslautern;Kaiserslauturn;FKC;plain;0;D71920;FFFFFF
+nurnberg;Nurnburg;FNC;plain;0;8C1C3A;111111
+karlsruhe;Karlsroo;KCS;plain;0;1E5AA8;FFFFFF
+paderborn;Paderburn;SPC;plain;0;1E3A8A;111111
+darmstadt;Darmstat;SDV;plain;0;1E5AA8;FFFFFF
+magdeburg;Magdeburgh;FMC;plain;0;1E5AA8;FFFFFF
+elversberg;Elversburg;SEV;plain;0;111111;FFFFFF
+bochum;Bokum;VLF;plain;0;1E5AA8;FFFFFF
+kiel;Holstein Keel;KVS;plain;0;1E3A8A;FFFFFF
+greuther;Greuther Furt;SFG;plain;0;1E8A3A;FFFFFF
+braunschweig;Braunshweig;ESB;plain;0;F5C800;1E3A8A
+bielefeld;Bielefelt;DCS;plain;0;1E5AA8;111111
+dresden;Dynamo Dresdun;SDG;plain;0;F5C800;111111
+munster;Preussen Munsta;SPC;plain;0;111111;1E8A3A
+saintetienne;Saint-Etyenne;ASES;plain;0;1E8A3A;FFFFFF
+montpellier;Montpelyer;MHCS;plain;0;1E3A8A;F5A800
+reims;Reimz;SRD;plain;0;D71920;FFFFFF
+bordeaux;Bordoh;FCBG;plain;0;1E3A8A;FFFFFF
+guingamp;Guingam;EGA;stripes;0;D71920;111111
+troyes;Troya;ESTCA;plain;0;1E5AA8;FFFFFF
+caen;Kaen;SCM;stripes;0;1E3A8A;D71920
+bastia;Bastyah;SBC;plain;0;1E5AA8;FFFFFF
+amiens;Amienz;SAC;plain;0;FFFFFF;111111
+grenoble;Grenobel;GF83;plain;0;1E5AA8;FFFFFF
+pau;Pau FCC;PCF;plain;0;F5C800;1E3A8A
+laval;Lavall;LS;plain;0;F5A800;111111
+annecy;Anecy;FAC;plain;0;D71920;FFFFFF
+dunkerque;Dunkurk;USDL;plain;0;1E5AA8;FFFFFF
+clermont;Klermont;CF36;halves;0;D71920;1E3A8A
+rodez;Rodezz;RFA;plain;0;D71920;F5C800
+redstarfr;Red Starr;RSCF;plain;0;1E8A3A;FFFFFF
+fortuna;Fortunah Sittard;OFR;plain;0;F5C800;1E8A3A
+groningen;Groninghen;FGC;plain;0;1E8A3A;FFFFFF
+heracles;Herakles;HRE;stripes;0;111111;FFFFFF
+nac;NAC Bredah;NCA;plain;0;F5C800;111111
+pec;PEC Swolle;PCE;plain;0;1E5AA8;1E8A3A
+telstar;Telstarr;TLE;plain;0;FFFFFF;D71920
+volendam;Volendamm;VLO;plain;0;F5A800;111111
+excelsior;Excelsyor;ECX;stripes;0;D71920;111111
+gilvicente;Gil Visente;GVCF;plain;0;D71920;1E3A8A
+moreirense;Moreyrense;FMC;plain;0;1E8A3A;FFFFFF
+arouca;Arowca;FAC;plain;0;F5C800;1E3A8A
+casapia;Casa Pya;CPCA;plain;0;111111;FFFFFF
+santaclara;Santa Klara;CDCS;plain;0;D71920;FFFFFF
+nacional;Nasional;CND;stripes;0;111111;FFFFFF
+alverca;Alverka;FAC;plain;0;D71920;FFFFFF
+tondela;Tondelah;CTD;stripes;0;1E8A3A;F5C800
+estrela;Estrella Amadora;CFAE;plain;0;D71920;1E8A3A
+avs;AVS Footebol;ASV;plain;0;D71920;FFFFFF
+gent;KAA Gentt;GTN;plain;0;1E3A8A;FFFFFF
+antwerp;Antwurp;RACF;plain;0;D71920;FFFFFF
+standard;Standerd Liege;SLC;plain;0;D71920;FFFFFF
+mechelen;Mekelen;KMV;stripes;0;F5C800;D71920
+westerlo;Westurlo;KVWC;plain;0;1E5AA8;F5C800
+charleroi;Sharleroi;RCCS;stripes;0;111111;FFFFFF
+cercle;Sircle Brugge;CRE;stripes;0;1E8A3A;111111
+stvv;Sint-Truydense;SVTV;plain;0;F5C800;1E5AA8
+leuven;OH Loovain;OLH;plain;0;1E8A3A;FFFFFF
+dender;Dendurr;FVC;plain;0;D71920;111111
+kasimpasa;Kasympasa;AKS;plain;0;1E3A8A;FFFFFF
+antalyaspor;Antaliaspor;ATN;stripes;0;D71920;FFFFFF
+konyaspor;Konyaspur;KNO;plain;0;1E8A3A;FFFFFF
+alanyaspor;Alanyaspur;AAL;plain;0;F5A800;1E8A3A
+sivasspor;Sivaspor;SVI;plain;0;D71920;FFFFFF
+rizespor;Rizespur;RZI;stripes;0;1E5AA8;1E8A3A
+kayserispor;Kayserispur;KYA;stripes;0;F5C800;D71920
+eyupspor;Eyupspur;EPY;plain;0;6A1E8A;F5C800
+gaziantep;Gaziantepp;GKF;plain;0;D71920;111111
+karagumruk;Karagumrook;FGK;plain;0;D71920;111111
+genclerbirligi;Genclerbirlighi;GNE;plain;0;D71920;111111
+kocaelispor;Kokaelispor;KCO;stripes;0;1E8A3A;111111
+fcdallas;FC Dalas;DLA;hoops;0;D71920;1E3A8A
+dynamo;Houstun Dynamo;HUO;plain;0;F5A800;111111
+rapids;Kolorado Rapids;CLO;plain;0;8C1C3A;5AA0E0
+fire;Chicaggo Fire;CIH;plain;0;D71920;FFFFFF
+revolution;New Ingland Revs;EN;plain;0;1E3A8A;D71920
+skc;Sportin KC;SCK;plain;0;5AA0E0;1E3A8A
+rsl;Real Salt Laik;RLS;plain;0;D71920;1E3A8A
+dcu;DC Younited;DUC;plain;0;111111;D71920
+quakes;San Hose Quakes;JS;plain;0;1E3A8A;111111
+athleticopr;Atletico Paranaense;CPA;stripes;0;D71920;111111
+bragantino;Bragantinoh;BRB;plain;0;FFFFFF;D71920
+fortaleza;Fortalezza;OFR;stripes;0;1E5AA8;D71920
+vitoria;Vittoria;EVC;stripes;0;D71920;111111
+sport;Sport Resife;SRC;hoops;0;D71920;111111
+juventude;Juventood;JVU;stripes;0;1E8A3A;FFFFFF
+ceara;Seara SC;CCS;stripes;0;111111;FFFFFF
+mirassol;Mirasol;FMC;plain;0;F5C800;1E8A3A
+lanus;Lanoos;LNA;plain;0;8C1C3A;FFFFFF
+huracan;Hurakan;HRU;plain;0;FFFFFF;D71920
+argentinos;Argentinos Junyors;JAA;plain;0;D71920;FFFFFF
+newells;Newels Old Boys;NBO;halves;0;D71920;111111
+belgrano;Belgranoh;CBA;plain;0;5AA0E0;FFFFFF
+godoycruz;Godoy Kruz;GRC;stripes;0;1E3A8A;FFFFFF
+defensa;Defensa y Justisia;DJY;halves;0;F5C800;1E8A3A
+tigre;Tigray;CTA;hoops;0;1E3A8A;D71920
+platense;Platensay;CPA;plain;0;FFFFFF;6B3A1E
+banfield;Banfeeld;CBA;plain;0;1E8A3A;FFFFFF
+santoslaguna;Santos Lagoona;SNA;stripes;0;1E8A3A;FFFFFF
+atlas;Atlass FC;ALT;halves;0;D71920;111111
+leonmx;Club Leone;LOE;plain;0;1E8A3A;FFFFFF
+necaxa;Nekaxa;NCE;stripes;0;D71920;FFFFFF
+puebla;Pueblah;PEU;plain;0;FFFFFF;1E3A8A
+queretaro;Keretaro;QOR;stripes;0;1E3A8A;111111
+tijuana;Xolos Tiwana;TJI;stripes;0;D71920;111111
+juarez;FC Wuarez;JAU;plain;0;D71920;111111
+mazatlan;Masatlan;MZA;plain;0;6A1E8A;FFFFFF
+sanluis;Atletico San Looiz;ALS;stripes;0;D71920;FFFFFF
+fayha;Al-Faiha;FIA;plain;0;F5A800;1E3A8A
+riyadh;Al-Riyad;RYI;plain;0;D71920;111111
+okhdood;Al-Okdood;OHK;plain;0;1E8A3A;FFFFFF
+kholood;Al-Kolood;KOH;plain;0;F5C800;111111
+wehda;Al-Wedha;WHE;plain;0;D71920;FFFFFF
+gamba;Ganba Osaka;GMA;plain;0;1E5AA8;111111
+cerezo;Cerezzo Osaka;CRE;plain;0;F5A0C0;1E3A8A
+sanfrecce;Sanfreche;SNA;plain;0;6A1E8A;FFFFFF
+fctokyo;FC Tokio;CFT;halves;0;1E3A8A;D71920
+nagoya;Nagoya Grampuss;ANG;plain;0;D71920;F5A800
+machida;Machidah Zelvia;MCA;plain;0;1E3A8A;F5C800
+pohang;Pohang Steelurs;PHO;stripes;0;D71920;111111
+gwangju;Gwangjoo FC;GJW;plain;0;F5C800;D71920
+suwon;Suwon Bluwings;SWU;plain;0;1E5AA8;FFFFFF
+wanderers;Westurn Sydney;WWS;hoops;0;D71920;111111
+victory;Melbun Victory;MCV;plain;0;1E3A8A;FFFFFF
+adelaide;Adelade United;ALD;plain;0;D71920;F5C800
+shandong;Shandon Taishan;DST;plain;0;F5A800;FFFFFF
+johor;Johur DT;JTD;stripes;0;D71920;1E3A8A
+aik;AIK Solna;AKI;plain;0;111111;F5C800
+hammarby;Hamarby;HMA;stripes;0;1E8A3A;FFFFFF
+goteborg;IFK Gothenberg;IKF;stripes;0;1E5AA8;FFFFFF
+elfsborg;Elfsburg;IEF;plain;0;F5C800;111111
+hacken;Hakken;BHK;plain;0;F5C800;111111
+brann;Bran Bergen;SBK;plain;0;D71920;FFFFFF
+viking;Vikking FK;VKI;plain;0;1E3A8A;FFFFFF
+nordsjaelland;Nordsjaland;FNC;plain;0;D71920;F5C800
+agf;Arhus GF;AFG;plain;0;FFFFFF;1E3A8A
+kups;KuPS Kuopioh;KPU;plain;0;F5C800;111111
+rapid;Rapid Vienah;RIW;plain;0;1E8A3A;FFFFFF
+lask;LASC Linz;LKS;stripes;0;111111;FFFFFF
+austria;Austrya Wien;FKA;plain;0;6A1E8A;FFFFFF
+zurich;FC Zurik;FZC;plain;0;FFFFFF;1E5AA8
+servette;Servet;FSC;plain;0;8C1C3A;FFFFFF
+lugano;Luganoh;FLC;plain;0;111111;FFFFFF
+plzen;Viktoria Pilsen;PZL;halves;0;D71920;1E3A8A
+lech;Lekh Poznan;LOP;plain;0;1E3A8A;FFFFFF
+rakow;Rakuv;RZC;halves;0;D71920;1E3A8A
+jagiellonia;Jagielonia;JGA;stripes;0;F5C800;D71920
+dinamob;Dinamo Bukarest;DNI;plain;0;D71920;FFFFFF
+fcsb;FCSB Bukarest;FCBS;plain;0;D71920;1E3A8A
+cfr;CFR Kluj;FCR;plain;0;8C1C3A;FFFFFF
+rijeka;Riyeka;HKN;plain;0;FFFFFF;1E5AA8
+celje;Celye;CLE;plain;0;F5C800;1E3A8A
+olimpija;Olympija;LOL;plain;0;1E8A3A;FFFFFF
+apoel;APOAL Nikosia;AOP;plain;0;F5C800;1E5AA8
+omonia;Omonya;OOM;plain;0;1E8A3A;FFFFFF
+zenit;Zenitt St Pete;ZNE;plain;0;5AA0E0;FFFFFF
+spartakm;Spartak Moskwa;SMP;plain;0;D71920;FFFFFF
+cskam;CSKA Moskwa;CKS;halves;0;D71920;1E3A8A
 uruguay;Urugway;URU;plain;0;5AA0E0;111111
 mexico;Mehico;MEX;plain;0;1E8A3A;FFFFFF
 usa;Yoonited States;USA;plain;0;FFFFFF;1E3A8A
