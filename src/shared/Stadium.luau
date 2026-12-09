@@ -854,9 +854,9 @@ local function distanceMarker(part, z: number)
 	for _, x in { -100, 0, 100 } do
 		local tile = part({
 			Name = "DistanceMark",
-			Size = Vector3.new(48, 0.05, 16),
-			-- turned round so the numbers read the right way from the kick line
-			CFrame = CFrame.new(x, PAINT_Y, z + 11) * CFrame.Angles(0, math.pi, 0),
+			Size = Vector3.new(16, 0.05, 48),
+			-- turned so the numbers read left to right, upright, from the kick line
+			CFrame = CFrame.new(x, PAINT_Y, z + 11) * CFrame.Angles(0, math.pi / 2, 0),
 			Transparency = 1,
 			CanCollide = false,
 			CastShadow = false,
@@ -926,6 +926,12 @@ local function piece(z0, z1, zi, part, lod, rng)
 				Material = Enum.Material.Grass,
 			})
 		else
+			-- Diagonal, argyle and ring cuts are mowed into plain grass: on top of the usual
+			-- stripes they'd break up into dashes
+			local plain = theme.pattern == "diagonal" or theme.pattern == "argyle" or theme.pattern == "rings"
+			if plain then
+				b = a
+			end
 			local stripe = theme.stripe
 			local z = grassFrom
 			while z < grassTo do
