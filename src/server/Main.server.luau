@@ -356,6 +356,7 @@ end
 
 local function incomeMultiplier(st): number
 	return Config.IncomeMultiplier(st.data.rebirths)
+		* Config.ClubIncomeMultiplier(st.data)
 		* (1 + Config.TrophyLeagues[leagueIndex(st)].income)
 		* (if hasPass(st, "DoubleCash") then Config.DoubleCashMultiplier else 1)
 end
@@ -1837,6 +1838,7 @@ Remotes.BuyUpgrade.OnServerInvoke = function(player, name)
 	if name == "Slots" then
 		refreshPads(st)
 	end
+	recomputeIncome(st) -- Club Level raises income with every upgrade
 	pushData(st)
 	return true, snapshot(st)
 end
