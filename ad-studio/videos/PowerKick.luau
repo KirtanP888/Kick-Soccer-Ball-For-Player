@@ -1,6 +1,6 @@
--- "In this town..." ad #1: Power Kick. About 38 seconds, 9 shots (shot 7 is two halves).
--- Shot times follow the voice-over in tools/build_audio.py (times in the comments);
--- README.md, "Make the finished MP4", turns a recording into the final video.
+-- "In this town..." ad #1: Power Kick. 39 seconds, 9 shots (shot 7 is two halves).
+-- Shot times follow the voice-over in edits/PowerKick.py (times in the comments).
+-- README.md says how to record it and turn it into the final video.
 --
 -- Shot fields:
 --   name, set (town | night | stadium | space), lighting (optional preset), duration (s)
@@ -159,12 +159,12 @@ return {
 		},
 
 		------------------------------------------------------------------
-		-- 6 (0:18.2-0:27.4) "What they don't know is... secretly training my power. Working... huss, huss, huss"
+		-- 6 (0:18.2-0:28.0) "What they don't know is... secretly training my power. Working... huss, huss, huss"
 		------------------------------------------------------------------
 		{
 			name = "night training",
 			set = "night",
-			duration = 9.2,
+			duration = 9.8,
 			actors = {
 				me = { as = "me", at = V(0, 0, 0), face = 0 },
 			},
@@ -175,16 +175,16 @@ return {
 				{ at = 0.8, act = "wallKick", who = "me", ball = "ball", to = V(0, 2.2, 12) },
 				{ at = 2.3, act = "wallKick", who = "me", ball = "ball", to = V(-1, 2.6, 12) },
 				{ at = 3.8, act = "wallKick", who = "me", ball = "ball", to = V(1, 2.4, 12) },
-				-- "huss, huss, huss": one kick per breath
+				-- after "Working...": one "huss, huss, huss" per kick
 				{ at = 5.8, act = "wallKick", who = "me", ball = "ball", to = V(0, 3, 12), power = 1.2 },
-				{ at = 6.95, act = "wallKick", who = "me", ball = "ball", to = V(-1, 2.8, 12), power = 1.2 },
-				{ at = 8.1, act = "wallKick", who = "me", ball = "ball", to = V(1, 3, 12), power = 1.3 },
+				{ at = 7.15, act = "wallKick", who = "me", ball = "ball", to = V(-1, 2.8, 12), power = 1.2 },
+				{ at = 8.5, act = "wallKick", who = "me", ball = "ball", to = V(1, 3, 12), power = 1.3 },
 			},
 			camera = { move = "crane", from = V(-16, 11, -14), to = V(-6.5, 4.2, -6.5), look = V(0, 2.6, 5), fov = { 66, 56 } },
 		},
 
 		------------------------------------------------------------------
-		-- 7a (0:27.4-0:29.9) power kick, sonic boom. "As the ball kept flying,"
+		-- 7a (0:28.0-0:30.5) power kick, sonic boom. "As the ball kept flying,"
 		------------------------------------------------------------------
 		{
 			name = "power kick",
@@ -230,7 +230,7 @@ return {
 		},
 
 		------------------------------------------------------------------
-		-- 7b (0:29.9-0:31.4) the ball in space
+		-- 7b (0:30.5-0:32.0) the ball in space
 		------------------------------------------------------------------
 		{
 			name = "ball in space",
@@ -253,7 +253,7 @@ return {
 		},
 
 		------------------------------------------------------------------
-		-- 8 (0:31.4-0:38.4) "the rarest aura in the game finally appeared... GOAT." + call to action
+		-- 8 (0:32.0-0:39.0) "the rarest aura in the game finally appeared... GOAT." + call to action
 		------------------------------------------------------------------
 		{
 			name = "goat reveal",

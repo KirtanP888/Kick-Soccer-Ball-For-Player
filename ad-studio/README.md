@@ -1,50 +1,88 @@
-# Ad studio
+# "In this town..." video kit
 
-A separate Studio place for making vertical "In this town…" shorts that advertise Power Kick. It is not part of the game: nothing here ships, and nothing in `src/` is changed. It borrows the game's footballer rigs and stadium from `src/shared/`.
+Everything needed to make vertical "In this town..." shorts in Roblox Studio: the sets, characters, moves and effects, and one command that adds the voice, husses, sounds, music and subtitles.
 
-Press Play and the whole video plays by itself, hands-free, with no UI. You add the voice, captions and sounds in CapCut.
+**Using Claude?** Open this repo in Claude Code and say:
 
-## Open it
+> Read ad-studio/README.md and ad-studio/CLAUDE.md, then make me a new "In this town" video about ______.
+
+It is a separate Studio place. Nothing here ships in the game, but it borrows the game's footballers and stadium from `src/shared/`, so copy the **whole repo**, not just this folder.
+
+## The look
+| What | Setting |
+|---|---|
+| Size | 1080x1920 (9:16), 30 fps, 35 to 40 seconds |
+| Font | **Arial Rounded Bold** (comes with every Mac: `/System/Library/Fonts/Supplemental/Arial Rounded Bold.ttf`) |
+| Subtitles | **104 px**, white, 11 px black outline, lowercase, **one word at a time**, centred, bottom of the letters at 1500 px from the top |
+| Player names | 76 px, yellow (255, 221, 0), 9 px black outline, 30 px above the head, moving with it |
+| End banner | Yellow rounded box with black text, up to 100 px, 240 px from the top, last 3 seconds |
+| Huss | "huss huss huss", 0.22 s apart, on a kick. Two bursts of three with a short pause, right after "Working..." |
+| Music | Quiet under the voice, dips when it speaks, stops for 0.6 s before the big moment |
+
+In CapCut, use the font "Arial Rounded" and copy the sizes by eye. The numbers live at the top of `tools/captions.py` and `tools/build_vo.py`.
+
+**The story that works:** "In this town, your life is decided by how far you can kick a soccer ball" (the weird rule) → everyone else gets something great → I get the worst one → someone embarrassing beats me → the big day, they laugh → secret night training, *huss huss huss* → the huge moment → cut before the answer, "follow along to see who I unlocked".
+
+## What you need
+- A Mac on macOS 26 or newer (the tools use its speech and video features)
+- [Roblox Studio](https://create.roblox.com) and the [Rojo](https://rojo.space) command. With [Rokit](https://github.com/rojo-rbx/rokit) installed, `rokit install` in this repo gets the right Rojo.
+- Python 3 with two packages, and Apple's command line tools:
+
+```bash
+pip3 install numpy pillow
+```
+```bash
+xcode-select --install
+```
+
+**Audio isn't in this repo**, because the music and huss are other people's recordings. Put your own in `ad-studio/out/in/`:
+
+| File | What it is |
+|---|---|
+| `rant_vo.mp3` | The voice-over. This one is the "Roblox rant" voice from [fish.audio](https://fish.audio). The script is `LINES` in `edits/PowerKick.py`. |
+| `huss.mp3` | One word, then six breaths of "huss" in a row, about 2.4 s |
+| `town_music.mp3` | Search for "In this town roblox background music" |
+
+Anything missing is replaced so you can still try it: the Mac's own voice reads the script, a made-up beat plays, and the huss is left out. Only post music you're allowed to use; the safest choice is adding a sound inside TikTok or YouTube.
+
+## Make the video
+### 1. Open it in Roblox Studio
 From the repo folder:
 
 ```bash
 rojo build ad-studio/ad.project.json -o ad-studio/AdStudio.rbxl
 ```
-
 ```bash
 open ad-studio/AdStudio.rbxl
 ```
 
-To edit shot lists while Studio is open, also run `rojo serve ad-studio/ad.project.json` (port 34875, so it can run next to the game's `rojo serve` on 34874) and connect the Rojo plugin in the ad place. Save the place with Cmd+S now and then; it's a local file, never published.
+Press **Play** (F5). After 10 seconds of black, the whole video plays by itself.
 
-## Record a video
-1. In Studio, open the **Test** tab, click **Device**, and pick a portrait phone (for example iPhone 14 Pro, portrait). The viewport becomes a 9:16 phone screen.
-2. Press **Play** (F5). The screen stays black for about 2 seconds while everything loads, then the video plays.
-3. Press **Cmd+Shift+5**, choose **Record Selected Portion**, drag the box over the phone screen, and click Record. Stop when the screen goes black at the end.
-4. In CapCut: trim the black start and end, add the text-to-speech voice ("classic" TikTok voice), auto captions, and sounds (huss huss huss, whooshes, the crowd).
+To change shots while Studio is open, also run `rojo serve ad-studio/ad.project.json` and connect the Rojo plugin. Press Stop and Play to see a change.
 
-If the Device emulator is awkward, set `Letterbox = true` in `ad-studio/settings.luau`. You get black bars and a 9:16 strip in the middle of the normal window to record. The Roblox menu button may still show in a corner; crop it in CapCut.
+### 2. Record it
+1. In `settings.luau` set `Letterbox = true` and `ShotHold = 1`. The second one puts black between shots, so characters are loaded when each shot starts. The black is cut out later.
+2. Build and open the place again (or let `rojo serve` update it).
+3. Press **Cmd+Shift+5**, choose **Record Selected Portion**, and drag the box tightly around the tall picture between the black bars, full height. (Recording the whole viewport works too, if the picture is exactly in the middle.) Press Play, start recording in the second half of the 10 black seconds, and stop after the last shot.
+4. Put the file in `ad-studio/out/PowerKick/`.
 
-## Make the finished MP4 (voice, sounds, captions)
-Everything goes in `ad-studio/out/` (gitignored). From `ad-studio/`:
+Keep Studio in front the whole time: it stops drawing when it's hidden. If you record in several parts (`FromShot = 6` starts at shot 6), name them in order: `A.mp4`, `B.mp4`.
 
-1. Build the tools once:
+### 3. One command
+From `ad-studio/`:
+
 ```bash
-swiftc -O tools/tts.swift -o out/tts && swiftc -O tools/grab.swift -o out/grab && swiftc -O tools/mux.swift -o out/mux
+python3 tools/make.py PowerKick
 ```
-2. Voice, sound effects and beat: `python3 tools/build_audio.py` writes `out/mix.wav` and `out/timeline.json`. The voice lines and their start times are at the top of that file; the shot times in `videos/PowerKick.luau` follow them.
-3. Record with `Letterbox = true`. Studio's video capture (the MCP `video_capture` tool) stops at 30 s, so record twice: once from the start, once with `FromShot = 6`. Each recording is a 1264×720 file under `~/Library/Roblox/tmp-capture-storage/mcp/`; copy them to `out/partA.mp4` and `out/partB.mp4`.
-4. Find where each part starts (when the black cover lifts): `python3 tools/find_start.py out/partA.mp4` (same for partB).
-5. Captions, name labels, the end banner, and the plan: `python3 tools/captions.py 429.5 0 405 720 out/partA.mp4:<startA>:18.2 out/partB.mp4:<startB>:20.2` (crop x y w h of the 9:16 strip, then each part with its start and length: shots 1–5 last 18.2 s, shots 6–8 last 20.2 s).
-6. `out/mux out/plan.json` writes `out/PowerKick.mp4` (1080×1920, 30 fps, AAC audio). Check frames with `out/grab out/PowerKick.mp4 out/frame 5 12 33`, or `python3 tools/sheet.py` for a contact sheet of a recording.
 
-## Work on one shot
-In `ad-studio/settings.luau`, set `OnlyShot = 5` (or the shot's name). Play then loops just that shot. `Speed = 0.5` plays it at half speed. `FreezeAt = 2` stops the clock 2 seconds into the shot so you can look at one frame. Set `OnlyShot` and `FreezeAt` back to `nil` before recording.
+It writes `output/PowerKick.mp4` and `ad-studio/out/PowerKick/check.png`, one picture with a frame from every second. The first run takes about 3 minutes, later ones about 30 seconds.
 
-## Make the next video
-1. Copy `ad-studio/videos/PowerKick.luau` to a new file in the same folder, for example `videos/Goalkeeper.luau`.
-2. Edit the shots. Each shot is a plain table:
+## Make a new video
+1. **Shots:** copy `videos/PowerKick.luau` to `videos/YourVideo.luau` and change the shots.
+2. **Edit:** copy `edits/PowerKick.py` to `edits/YourVideo.py` and change the script, sound effects, names and banner.
+3. Set `Video = "YourVideo"` in `settings.luau`, record it, put the recording in `out/YourVideo/`, and run `python3 tools/make.py YourVideo`.
 
+### A shot
 ```lua
 {
 	name = "rivals laugh",
@@ -65,16 +103,35 @@ In `ad-studio/settings.luau`, set `OnlyShot = 5` (or the shot's name). Play then
 },
 ```
 
-3. Set `Video = "Goalkeeper"` in `ad-studio/settings.luau` and press Play.
-
 Where to look things up:
 - `kit/Outfits.luau`: every character. Avatars (real R15 avatars: shirt, sleeves, pants colours, hair and face ids, height) and rigs (the game's footballers recoloured: Pessi, Penaldo, Mbayype, the grey Noob, three pros). Add a new outfit here.
-- `kit/Actions.luau`: every action (kick, roll, wallKick, walk, run, anim, appear, glowUp, aura, silhouette, trail, shockwave, pillar, storm, flash, shake, crowd, lighting…) and its fields.
+- `kit/Actions.luau`: every action (kick, roll, wallKick, walk, run, anim, appear, glowUp, aura, silhouette, trail, shockwave, pillar, storm, flash, shake, crowd, lighting...) and its fields.
 - `kit/Actors.luau`: the moves for `anim` (idle, walk, run, wave, point, laugh, laughPoint, cheer, dance, sad, charge, jumpSpin, siu).
 - `kit/Cam.luau`: camera moves (static, push, crane, tilt, track, orbit, whip, keys).
 - `kit/Sets.luau`: the four sets and where each one's origin is. All positions in a shot are relative to it.
-- `kit/Fx.luau`: the effects themselves (auras, lightning, rings, trails).
+- `kit/Fx.luau`: the effects (auras, lightning, rings, trails). `tools/sfx.py`: the sound effects.
 
-Rules of thumb for portrait framing: the frame is narrow, so keep actors within about ±5 studs of the centre line at 15 studs from the camera. Field of view is vertical; 55 to 70 works well.
+Framing: the picture is narrow, so keep actors within about 5 studs of the centre line at 15 studs from the camera. Field of view is vertical; 55 to 70 works well.
 
-Faces: most avatar heads are the new dynamic heads, so the face is part of the head and a catalog face id in `Outfits.luau` may be ignored. Expressions (sad, laugh, cheer…) are made by moving the face, which works on every head. The footballer rigs use the game's faces; `RigFaces` swaps in a decal (the Noob's sad face).
+Faces: most avatar heads have the face built in, so a face id in `Outfits.luau` may be ignored. Expressions (sad, laugh, cheer...) move the face, which works on every head.
+
+### Work on one shot
+In `settings.luau`, `OnlyShot = 5` (or the shot's name) loops just that shot. `Speed = 0.5` plays at half speed. `FreezeAt = 2` stops 2 seconds into the shot. Set them back before recording.
+
+### Names over heads
+Make the video once, then draw a grid over the frames where the player is on screen:
+
+```bash
+python3 tools/look.py ../output/YourVideo.mp4 out/grid.png --grid 11 11.5 12
+```
+
+Read off the middle of the head (x) and its top (y), and put them in the edit: `TAGS = {"Pessi": [[11, 325, 370], [11.5, 300, 270], [12, 290, 250]]}`. The name glides between the points. Times in the edit are before any `CUT`.
+
+## Voice-overs
+Write the script in short lines, paste it into a voice site (fish.audio and ElevenLabs both work), and save the MP3 in `out/in/`. Then:
+
+```bash
+python3 tools/make.py --listen out/in/your_voice.mp3
+```
+
+It prints every stretch of speech, its length and its words. Use that to fill in `LINES`, `RUNS` and the shot lengths. Only copy a real person's voice if they said yes.

@@ -11,8 +11,13 @@ return {
 	FreezeAt = nil,
 	-- Play the whole video again when it ends.
 	Loop = false,
-	-- Seconds of black before shot 1 (time to start the screen recording).
-	PreRoll = 2,
+	-- Seconds of black before shot 1. The first shot is already set up behind it, so its lights
+	-- are on when it starts. Start the screen recording in the second half of it: Studio resizes
+	-- its view just after Play, and that ends a recording.
+	PreRoll = 10,
+	-- Seconds of black before every later shot, so new characters are fully loaded when it starts.
+	-- tools/find_start.py finds each shot in the recording and the black is cut out. nil = no gaps.
+	ShotHold = nil,
 	-- 1 = normal speed. 0.5 = half speed, handy for checking a fast moment.
 	Speed = 1,
 	-- Black bars that leave a 9:16 strip in the middle of a landscape window. Only for
