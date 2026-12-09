@@ -1101,6 +1101,7 @@ Remotes.BallKicked.OnClientEvent:Connect(
 		local bounceFx = 0
 		local spin = 0
 		local lastT = 0
+		local chasePrev: Vector3? = nil
 		local cutToLanding = false
 		local shownZone = Config.ZoneForDistance(math.max(0, land.Z))
 		FieldStream.Prefetch(restPos.Z)
@@ -1257,9 +1258,9 @@ Remotes.BallKicked.OnClientEvent:Connect(
 					burst(pos - Vector3.new(0, 1, 0), color, nowZone >= 5)
 					if mine then
 						sound(S.Bounce, 0.9, 1.4)
-						if not celebrateStadium(nowZone) then
-							toast("Rolled into Zone " .. nowZone .. "!", color)
-						end
+						-- No "Rolled into Zone" text: it landed on the GOAL mark at the top of the
+						-- screen, and the burst, the sound and the reveal card already say it
+						celebrateStadium(nowZone)
 					end
 				end
 				if r >= 1 then
@@ -1293,14 +1294,24 @@ Remotes.BallKicked.OnClientEvent:Connect(
 				local left = flight - t
 				local near = (pos - eye).Magnitude < 70 + height * 0.6
 				if t < flight and not cutToLanding and (left > math.max(0.5, flight * 0.16) or not near) then
-					-- Eased chase: pulls up and wider as the ball climbs, leads it a little
-					-- on the way down so it never slips out of the top of the frame
+					-- Tight chase just behind and above the ball so it reads clearly (a big, spinning
+					-- ball with its trail, not a dot). A far kick moves thousands of studs a second,
+					-- so an eased follow alone trails far behind: the camera is carried along with the
+					-- ball each frame, and the easing only smooths the framing (and the cut from the
+					-- kicker at the start).
 					local a = t / flight
 					local ease = a * a * (3 - 2 * a)
-					local back = 30 + 10 * ease
-					local up = 9 + height * (0.12 + 0.1 * ease)
-					local lead = start:Lerp(landTop, math.min(1, a + 0.08)) - start:Lerp(landTop, a)
-					camTarget = CFrame.lookAt(pos + Vector3.new(4, up, -back), pos + lead)
+					local back = 13 + 5 * ease
+					local up = 3 + math.min(5, height * 0.02)
+					local lead = start:Lerp(landTop, math.min(1, a + 0.04)) - start:Lerp(landTop, a)
+					if chasePrev and camMode ~= "default" then
+						camera.CFrame += pos - chasePrev
+					end
+					chasePrev = pos
+					camSpeed = 3 + 5 * math.min(1, t / 0.6)
+					-- Looks a short way along the flight path, so the ball sits just below the middle
+					local ahead = if lead.Magnitude > 0.01 then lead.Unit * 22 else dir * 22
+					camTarget = CFrame.lookAt(pos + Vector3.new(2.5, up, -back), pos + ahead)
 				elseif t < flight then
 					local aim = pos:Lerp(goal.linePos + Vector3.new(0, 2, 0), 0.3)
 					if not cutToLanding then
