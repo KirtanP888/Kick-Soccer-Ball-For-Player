@@ -569,6 +569,9 @@ function TradeUi.Init(deps)
 		else
 			Ui.toggle(listPanel, drawList)
 		end
+		if frame.Visible or listPanel.frame.Visible then
+			require(script.Parent:WaitForChild("FeatureTips")).Show("trading")
+		end
 	end
 	opener.Activated:Connect(open)
 	-- The Trading Hut by the kick line opens the same window
