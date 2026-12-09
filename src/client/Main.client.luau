@@ -720,6 +720,8 @@ local function endKick()
 		restBall = nil
 	end
 	freeze(player.Character, false)
+	-- Cutscene lighting, slow motion and any cuts still scheduled go back to normal
+	require(script.Parent:WaitForChild("Celebrate")).Stop()
 	restoreCamera()
 	distanceLabel.Visible = false
 	kickButton.Label.Text = "KICK! (E)"
@@ -1910,26 +1912,33 @@ local function revealMoment(result)
 			lightBeam(pos, rarity.color)
 		end
 	end
-	-- Epic and up: a low hero shot looking up at them first, then orbit while they celebrate
+	-- The celebration scales with rarity (Celebrate.luau): Commons go straight into the
+	-- orbit, Rare/Epic get hit-stop and camera cuts, Legendary and up a full cutscene
 	if kicking and model then
-		local root = model.PrimaryPart
-		if e.rarity >= 4 and root then
-			local look = root.CFrame.LookVector * Vector3.new(1, 0, 1)
-			look = if look.Magnitude > 0.01 then look.Unit else Vector3.new(0, 0, -1)
-			local ext = model:GetExtentsSize()
-			local base = root.Position - Vector3.new(0, ext.Y * 0.45, 0)
-			camSpeed = 7
-			camTarget = CFrame.lookAt(base + look * (ext.Y * 1.1 + 4), root.Position + Vector3.new(0, ext.Y * 0.3, 0))
-			local heroTime = 0.6 + (e.rarity - 4) * 0.25
-			task.delay(heroTime, function()
-				if kicking then
-					holdModel = model
-					camSpeed = 3
+		local Celebrate = require(script.Parent:WaitForChild("Celebrate"))
+		local extra = Celebrate.Play(model, e.rarity, result.golden == true, {
+			snap = camSnap,
+			glide = function(cf: CFrame, speed: number, fov: number?)
+				camMode = "scripted"
+				camTarget = cf
+				camSpeed = speed
+				if fov then
+					fovTarget = fov
 				end
-			end)
-		else
-			holdModel = model
-			camSpeed = 3
+			end,
+			orbit = function()
+				holdModel = model
+				camSpeed = 3
+			end,
+			active = function()
+				return kicking
+			end,
+			shake = shake,
+			flash = flashScreen,
+		})
+		if extra > 0 then
+			-- Keep the kick open for the whole cutscene (the card and coins show over it)
+			scheduleEnd(extra)
 		end
 	end
 end
