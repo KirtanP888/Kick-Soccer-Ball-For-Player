@@ -1,21 +1,24 @@
 """Builds the Power Kick mix from a recorded voice-over (not TTS): voice, huss bursts, sound
 effects, music, plus the timeline for captions and the night-montage retime for the muxer.
 
-Run from ad-studio/:  python3 tools/build_vo.py [voice.mp3] [huss.mp3]
-Defaults: out/in/adam_vo.mp3 and out/in/huss.mp3. Writes out/v2/mix.wav and out/v2/timeline.json.
+Run from ad-studio/:  python3 tools/build_vo.py [--voice rant] [--music file.mp3] [--dir out/v3]
+--voice is a name from VOICES, --music a background track (without it, the synthesized beat).
+Writes <dir>/mix.wav and <dir>/timeline.json. The huss sound is out/in/huss.mp3.
 Needs out/tts (swiftc -O tools/tts.swift -o out/tts), used only as an alignment reference.
 
 How it fits the recorded footage (videos/PowerKick.luau, 38.4 s as recorded):
 - The voice is split into lines at its silences, and each line starts at its line's time in
   LINES. The pacing inside a line is the speaker's own; nothing is slowed down.
-- The night montage is re-timed (TIMEMAP) so each of its six wall kicks lands on a full huss
-  burst, KICK_EVERY seconds apart. Everything after the montage moves later by the extra time.
+- The night montage is re-timed (TIMEMAP) so its six wall kicks are KICK_EVERY seconds apart,
+  one full huss burst long. The bursts play only on the kicks after "Working...". Everything after the montage moves later by the extra time.
   The muxer speeds up or slows down each piece of the night footage between kicks.
 - Word timings come from the voice itself (tools/align.py), so captions follow the speech.
 """
+import argparse
 import json
 import os
 import sys
+import wave
 
 import numpy as np
 
@@ -25,15 +28,27 @@ from sfx import (SR, bass_drop, bonk, boing, crowd_laugh, crowd_roar, ding, gym_
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "..", "out")
-V2 = os.path.join(OUT, "v2")
-CACHE = os.path.join(V2, "cache")
-os.makedirs(CACHE, exist_ok=True)
-VOICE = sys.argv[1] if len(sys.argv) > 1 else os.path.join(OUT, "in", "adam_vo.mp3")
-HUSS = sys.argv[2] if len(sys.argv) > 2 else os.path.join(OUT, "in", "huss.mp3")
+
+# Recordings: file, the silence (s) that separates two stretches of speech, and which LINES the
+# speaker ran together in each stretch, in order.
+VOICES = {
+    "adam": ("adam_vo.mp3", 0.12, [[0, 1], [2], [3], [4], [5], [6], [7], [8], [9], [10, 11], [12, 13, 14]]),
+    "rant": ("rant_vo.mp3", 0.25, [[0, 1], [2], [3], [4], [5], [6], [7, 8], [9], [10, 11], [12], [13], [14]]),
+}
+ap = argparse.ArgumentParser()
+ap.add_argument("--voice", default="rant", choices=sorted(VOICES))
+ap.add_argument("--music")
+ap.add_argument("--dir", default=os.path.join(OUT, "v3"))
+args = ap.parse_args()
+VOICE, MIN_GAP, RUNS = VOICES[args.voice]
+VOICE = os.path.join(OUT, "in", VOICE)
+HUSS = os.path.join(OUT, "in", "huss.mp3")
+DIR = args.dir
+CACHE = os.path.join(OUT, "cache")
+os.makedirs(DIR, exist_ok=True)
 
 # Where each line starts, in the recorded video's time (the 38.4 s cut). Lines after the night
-# montage move with TIMEMAP. RUNS groups the lines the way the speaker ran them together
-# (one group per stretch of speech between silences), in order.
+# montage move with TIMEMAP.
 LINES = [
     (0.15, "In this town,"),
     (1.0, "your life is decided by how far you can kick a soccer ball."),
@@ -51,7 +66,6 @@ LINES = [
     (33.9, "Follow along to see who I unlocked,"),
     (35.85, "or try kicking it yourself."),
 ]
-RUNS = [[0, 1], [2], [3], [4], [5], [6], [7], [8], [9], [10, 11], [12, 13, 14]]
 RECORDED = 38.4
 
 # ---------------------------------------------------------------------------- night retime
@@ -88,9 +102,21 @@ def fade(x, a=0.005, b=0.02):
     return x
 
 
-src = align.decode(VOICE, os.path.join(V2, "voice.wav"))
+def pause_near(seg, t, reach=0.35):
+    """The end of the longest quiet stretch within reach of t, or None if there is no pause."""
+    quiet = align.rms_env(seg) < 0.02
+    lo, hi = max(0, int((t - reach) * 100)), min(len(quiet), int((t + reach) * 100))
+    best, run = (0, t), 0
+    for f in range(lo, hi):
+        run = run + 1 if quiet[f] else 0
+        if run > best[0]:
+            best = (run, (f + 1) / 100 - 0.02)
+    return best[1] if best[0] >= 4 else None
+
+
+src = align.decode(VOICE, os.path.join(DIR, "voice.wav"))
 src = src / (np.abs(src).max() + 1e-9) * 0.9
-runs = align.speech_runs(src)
+runs = align.speech_runs(src, min_gap=MIN_GAP)
 if len(runs) != len(RUNS):
     sys.exit("expected %d stretches of speech in %s, found %d: %s" % (len(RUNS), VOICE, len(runs), runs))
 
@@ -113,10 +139,21 @@ for (r0, r1), group in zip(runs, RUNS):
         n = len(LINES[i][1].split())
         bounds.append((i, ws[k : k + n]))
         k += n
+    joined = bounds[:1]
+    for i, lws in bounds[1:]:
+        pause = pause_near(seg, lws[0]["start"])
+        if pause is None:  # run together: keep it attached to the line before
+            joined[-1] = (joined[-1][0], joined[-1][1] + lws)
+        else:  # split inside the pause
+            lws[0]["start"] = joined[-1][1][-1]["end"] = pause
+            joined.append((i, lws))
+    bounds = joined
     for j, (i, lws) in enumerate(bounds):
         s0 = lws[0]["start"] if j > 0 else 0.0
         s1 = bounds[j + 1][1][0]["start"] if j + 1 < len(bounds) else len(seg) / SR
         piece = seg[int(s0 * SR) : int(s1 * SR)]
+        if LINES[i][1] == "GOAT.":
+            piece = piece * 1.35  # it lands on the bass drop
         on = (np.where(np.abs(piece) > 0.02)[0][:1] / SR)[0] if np.any(np.abs(piece) > 0.02) else 0.0
         start = line_time(LINES[i][0])
         at = start - max(0.0, on - 0.01)  # onset lands on the line's time
@@ -125,14 +162,15 @@ for (r0, r1), group in zip(runs, RUNS):
             words.append({"word": w["word"], "start": round(at + w["start"] - s0, 3),
                           "end": round(at + w["end"] - s0, 3), "line": i})
         end = at + len(piece) / SR
-        phrases.append({"text": LINES[i][1], "start": round(start, 3), "end": round(end, 3)})
-        nxt = [line_time(t) for t, _ in LINES[i + 1 :]][:1]
+        phrases.append({"line": i, "text": " ".join(w["word"] for w in lws), "start": round(start, 3), "end": round(end, 3)})
+        last = max(x for x in group if x < (bounds[j + 1][0] if j + 1 < len(bounds) else 99))
+        nxt = [line_time(t) for t, _ in LINES[last + 1 :]][:1]
         if nxt and end > nxt[0] + 0.02:
             print("WARNING: line %d runs %.2fs into the next one" % (i, end - nxt[0]))
 vo = vo[:N]
 
 # ---------------------------------------------------------------------------- huss bursts
-huss = align.decode(HUSS, os.path.join(V2, "huss.wav"))
+huss = align.decode(HUSS, os.path.join(DIR, "huss.wav"))
 env = align.rms_env(huss, 0.002)
 # The file opens with the word "me." and a breath; the burst starts at the first huss
 first = next(i for i in range(int(0.25 / 0.002), len(env)) if env[i] > 0.04)
@@ -152,12 +190,8 @@ hs = np.zeros(N)
 huss_words = []
 for k, c in enumerate(new_kicks):
     t = NIGHT + c - attack
-    one = np.zeros(N)
-    place(one, burst, t)
-    if t < working_end:
-        one *= 1 - 0.8 * vo_env  # under a voice line: duck
-    hs += one
     if t >= working_end:
+        place(hs, burst, t)
         # caption the bursts after "Working": one HUSS per breath, three per caption
         onsets = [i * 0.002 for i in range(1, len(burst_env)) if burst_env[i] > 0.12 and burst_env[i - 1] <= 0.12]
         beats = []
@@ -222,46 +256,70 @@ place(sfx, riser(ev["goat"] - ev["goat_shot"] + 0.1), ev["goat_shot"] - 0.1, 0.6
 place(sfx, bass_drop(), ev["goat"], 1.1)
 place(sfx, sonic_boom(), ev["goat"] + 0.01, 0.5)
 place(sfx, ding(), ev["banner"] + 0.2, 0.3)
-sfx = sfx[:N]
+sfx = sfx[:N] * (1 - 0.6 * vo_env)  # effects give way to the voice
 
-mus = music(N)
 t = np.arange(N) / SR
-duck = 1 - 0.6 * vo_env  # music sits under the voice
-mgain = np.ones(N)
-mgain[(t >= ev["night"]) & (t < ev["charge"])] = 0.45
-mgain[(t >= ev["goat"] - 0.6) & (t < ev["goat"])] = 0
-mus *= duck * mgain * 0.5
 
-mix = vo * 1.0 + hs * 0.9 + sfx * 0.55 + mus
+
+def music_file(path):
+    """N samples of a stereo track at SR, looped if it is shorter, at a steady level."""
+    wav = os.path.join(DIR, "music.wav")
+    align.decode(path, wav)
+    with wave.open(wav) as w:
+        ch = w.getnchannels()
+        x = np.frombuffer(w.readframes(w.getnframes()), dtype=np.int16).astype(np.float32).reshape(-1, ch) / 32768
+    x = np.resize(x[:, [0, -1]], (N, 2))
+    return x / (np.sqrt(np.mean(x**2)) + 1e-9) * MUSIC_RMS
+
+
+MUSIC_RMS = 0.07  # about 10 dB under the voice before ducking
+goat = (t >= ev["goat"] - 0.6) & (t < ev["goat"])  # silence before GOAT
+if args.music:
+    mus = music_file(args.music)
+    mgain = 1 - 0.45 * vo_env
+else:
+    mus = np.stack([music(N)] * 2, axis=1) * 0.5
+    mgain = (1 - 0.6 * vo_env) * np.where((t >= ev["night"]) & (t < ev["charge"]), 0.45, 1)
+gap = np.convolve(np.where(goat, 0.0, 1.0), np.ones(882) / 882, "same")  # 20 ms edges, no clicks
+gap[-882:] = 1
+mus = mus * (mgain * gap)[:, None]
+
+mix = (vo + hs * 0.9 + sfx * 0.55)[:, None] + mus
 mix = np.tanh(mix * 1.05) * 0.95
 fl = int(0.4 * SR)
-mix[-fl:] *= np.linspace(1, 0, fl)
+mix[-fl:] *= np.linspace(1, 0, fl)[:, None]
+
+with wave.open(os.path.join(DIR, "mix.wav"), "wb") as w:
+    w.setnchannels(2)
+    w.setsampwidth(2)
+    w.setframerate(SR)
+    w.writeframes((np.clip(mix, -1, 1) * 32767).astype(np.int16).tobytes())
 
 
-def write(path, x):
-    import wave
-
-    y = (np.clip(x, -1, 1) * 32767).astype(np.int16)
-    with wave.open(path, "wb") as w:
-        w.setnchannels(2)
-        w.setsampwidth(2)
-        w.setframerate(SR)
-        w.writeframes(np.stack([y, y], axis=1).tobytes())
+np.savez_compressed(os.path.join(DIR, "stems.npz"), vo=vo.astype(np.float32), hs=hs.astype(np.float32),
+                    sfx=(sfx * 0.55).astype(np.float32), mus=mus.mean(1).astype(np.float32))
 
 
-write(os.path.join(V2, "mix.wav"), mix)
+def db(x, a, b):
+    return 20 * np.log10(np.sqrt(np.mean(x[int(a * SR) : int(b * SR)] ** 2)) + 1e-9)
+
+
+for p in phrases:
+    a, b = p["start"], p["end"]
+    print("%6.2f-%5.2f voice %5.1f dB, music %5.1f, effects %5.1f  %s" % (
+        a, b, db(vo, a, b), db(mus, a, b), db(sfx * 0.55, a, b), p["text"]))
 huss_phrases = {}
 for w in huss_words:
     p = huss_phrases.setdefault(w["line"], {"text": "huss", "start": w["start"], "end": w["end"]})
     p["end"] = w["end"] + 0.15
 tl = {
     "words": words + huss_words,
-    "phrases": {str(i): p for i, p in enumerate(phrases)} | {str(k): v for k, v in huss_phrases.items()},
+    "phrases": {str(p["line"]): p for p in phrases} | {str(k): v for k, v in huss_phrases.items()},
     "events": ev,
     "duration": DURATION,
     "timemap": [[round(a, 3), round(b, 3)] for a, b in TIMEMAP],
     "shift": round(SHIFT, 3),
 }
-with open(os.path.join(V2, "timeline.json"), "w") as f:
+with open(os.path.join(DIR, "timeline.json"), "w") as f:
     json.dump(tl, f, indent=1)
-print("wrote out/v2/mix.wav (%.2fs, night montage +%.2fs) and out/v2/timeline.json" % (DURATION, SHIFT))
+print("wrote mix.wav (%.2fs) and timeline.json in %s" % (DURATION, DIR))

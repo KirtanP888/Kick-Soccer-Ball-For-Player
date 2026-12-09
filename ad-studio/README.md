@@ -41,13 +41,14 @@ swiftc -O tools/tts.swift -o out/tts && swiftc -O tools/grab.swift -o out/grab &
 ### With a recorded voice-over instead of the TTS voice
 Reuses the same two recordings; nothing is re-recorded. From `ad-studio/`:
 
-1. Put the voice-over and the huss sound in `out/in/` (`adam_vo.mp3`, `huss.mp3`), or pass their paths to the next step.
-2. `python3 tools/build_vo.py` writes `out/v2/mix.wav` and `out/v2/timeline.json`:
-   - It splits the voice into lines at its silences. Each line starts at its time in `LINES`, keeping the speaker's own pace. `RUNS` says which lines the speaker ran together without a pause; if the voice is re-recorded and the pauses change, update it.
+1. Put the voice-over, the huss sound (`huss.mp3`) and the background music in `out/in/`. Each voice-over has an entry in `VOICES` in `tools/build_vo.py`: its file, the pause length that separates two stretches of speech, and which lines the speaker ran together in each stretch.
+2. `python3 tools/build_vo.py --voice rant --music out/in/town_music.mp3 --dir out/v3` writes `mix.wav` and `timeline.json` there (without `--music` it uses the synthesized beat):
+   - It splits the voice at its silences. Each line starts at its time in `LINES`, keeping the speaker's own pace. Lines spoken with no pause between them stay joined.
    - Word times for the captions come from the voice itself (`tools/align.py`), not from the script.
-   - It cuts the huss file down to its first huss. One full burst plays on each of the six night wall kicks, and the kicks are re-spaced `KICK_EVERY` seconds apart. The montage gets longer (`TIMEMAP`) and everything after it moves later. Bursts under a voice line are ducked.
-3. `python3 tools/captions.py --dir out/v2 --out ../output/final_short_v2.mp4 429.5 0 405 720 out/partA2.mp4:1.02:18.2 out/partB2.mp4:0.952:20.2` makes the captions and the plan. It cuts the night footage between kicks and speeds up or slows down each piece to match `TIMEMAP`.
-4. `out/mux out/v2/plan.json` writes `output/final_short_v2.mp4` at the repo root (gitignored).
+   - The six night wall kicks are re-spaced `KICK_EVERY` seconds apart, so the montage gets longer (`TIMEMAP`) and everything after it moves later. A full huss burst plays on each kick after "Working...".
+   - Music and effects are turned down under the voice.
+3. `python3 tools/captions.py --dir out/v3 --out ../output/final_short_v3.mp4 429.5 0 405 720 out/partA2.mp4:1.02:18.2 out/partB2.mp4:0.952:20.2` makes the captions and the plan. It cuts the night footage between kicks and speeds up or slows down each piece to match `TIMEMAP`.
+4. `out/mux out/v3/plan.json` writes `output/final_short_v3.mp4` at the repo root (gitignored).
 
 ## Work on one shot
 In `ad-studio/settings.luau`, set `OnlyShot = 5` (or the shot's name). Play then loops just that shot. `Speed = 0.5` plays it at half speed. `FreezeAt = 2` stops the clock 2 seconds into the shot so you can look at one frame. Set `OnlyShot` and `FreezeAt` back to `nil` before recording.
