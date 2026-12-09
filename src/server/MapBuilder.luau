@@ -522,23 +522,47 @@ local function buildTradingHut(map)
 			end
 		end
 	end
-	-- Open a gap in the park fence (rails at the pitch edge) so you can walk straight in
-	local gap0, gap1 = HUT.Z - 8, HUT.Z + 12
+	-- The park beyond the pitch edge is scenery: an invisible barrier keeps players in and
+	-- there's no floor out there. Open the barrier and the fence rails across the front of
+	-- the booth and lay a walk-in nook: solid floor up to the counter, walls either side.
+	local gap0, gap1 = HUT.Z - 12, HUT.Z + 12
 	for _, d in map:GetDescendants() do
 		local pos = if d:IsA("BasePart") then d.CFrame.Position else nil
-		if pos and pos.X > 0 and math.abs(pos.X - HALF - 1) < 2 then
-			local z0, z1 = pos.Z - d.Size.Z / 2, pos.Z + d.Size.Z / 2
-			if d.Name == "FencePost" and pos.Z > gap0 and pos.Z < gap1 then
-				d:Destroy()
-			elseif d.Name == "Fence" and z0 < gap0 and z1 > gap1 then
-				local after = d:Clone()
-				after.Size = Vector3.new(d.Size.X, d.Size.Y, z1 - gap1)
-				after.CFrame = CFrame.new(pos.X, pos.Y, (gap1 + z1) / 2)
-				after.Parent = d.Parent
-				d.Size = Vector3.new(d.Size.X, d.Size.Y, gap0 - z0)
-				d.CFrame = CFrame.new(pos.X, pos.Y, (z0 + gap0) / 2)
-			end
+		if not pos or pos.X < HALF - 1 then
+			continue
 		end
+		local z0, z1 = pos.Z - d.Size.Z / 2, pos.Z + d.Size.Z / 2
+		local edge = math.abs(pos.X - HALF - 1) < 2
+		if edge and d.Name == "FencePost" and pos.Z > gap0 and pos.Z < gap1 then
+			d:Destroy()
+		elseif d.Name == "Fan" and pos.X < HUT.X and pos.Z > gap0 - 2 and pos.Z < gap1 + 2 then
+			d:Destroy() -- the park's spectator blocks standing in the nook
+		elseif edge and (d.Name == "Fence" or d.Name == "Barrier") and z0 < gap0 and z1 > gap1 then
+			local after = d:Clone()
+			after.Size = Vector3.new(d.Size.X, d.Size.Y, z1 - gap1)
+			after.CFrame = CFrame.new(pos.X, pos.Y, (gap1 + z1) / 2)
+			after.Parent = d.Parent
+			d.Size = Vector3.new(d.Size.X, d.Size.Y, gap0 - z0)
+			d.CFrame = CFrame.new(pos.X, pos.Y, (z0 + gap0) / 2)
+		end
+	end
+	local front = HUT.X - 9 -- the counter's outer face
+	local invisible = {
+		Transparency = 1,
+		Parent = folder,
+	}
+	local function solid(name, size, pos)
+		local p = table.clone(invisible)
+		p.Name, p.Size, p.Position = name, size, pos
+		return part(p)
+	end
+	solid(
+		"NookFloor",
+		Vector3.new(front - HALF + 4, 2, gap1 - gap0 + 2),
+		Vector3.new((HALF - 2 + front + 2) / 2, -1, HUT.Z)
+	)
+	for _, z in { gap0 - 0.5, gap1 + 0.5 } do
+		solid("NookWall", Vector3.new(front - HALF + 2, 40, 1), Vector3.new((HALF + front) / 2 + 1, 20, z))
 	end
 	local wood = Color3.fromRGB(150, 98, 58)
 	local dark = Color3.fromRGB(92, 58, 34)
