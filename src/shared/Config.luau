@@ -27,12 +27,14 @@ Config.ZoneStarts = { 0, 400, 1200, 3000, 6500, 13000, 24000, 40000, 65000, 1000
 
 -- Zones: farther = rarer. Weights are percentage chances per rarity index
 -- (Common, Uncommon, Rare, Epic, Legendary, Mythic, Icon, GOAT), before luck.
--- Pure RNG: every tier can drop from every zone, even Pessi on your very first kick from
--- the Sunday League, at absurdly low odds. Tuned with .claude/plans/lunetest/economy.luau
--- so a normal player finds their first Legendary after a few hours and a Mythic after
--- about a day; an Icon is ~1 in 400K kicks even in the GOAT Zone. With no rebirths a
--- player reaches the World Cup (7) after ~9 h and Club Legends (8) after ~19 h; zones 9
--- to 11 need rebirths.
+-- Pure RNG: every tier can drop from the early zones, even Pessi on your very first kick
+-- from the Sunday League, at absurdly low odds. Farther zones stop handing out Commons
+-- and then Uncommons, and Legendaries and Mythics climb. Tuned with the economy sim
+-- (.claude/plans/lunetest/economy.luau, KFP_FULL=1 for catches by play time): first
+-- Legendary ~45 min, first Mythic ~7 h; from 3 h on Uncommons are ~5% of catches and
+-- fading, Legendaries come a few times an hour and Mythics every few hours. With no
+-- rebirths a player reaches the World Cup (7) after ~9 h and Club Legends (8) after
+-- ~19 h; zones 9 to 11 need rebirths.
 Config.Zones = {
 	{
 		name = "Sunday League",
@@ -47,47 +49,47 @@ Config.Zones = {
 	{
 		name = "Pro Leagues",
 		color = Color3.fromRGB(60, 150, 255),
-		weights = { 45, 40, 13.6, 1.4, 0.006, 0.00003, 0.0000005, 0.00000001 },
+		weights = { 42, 40, 16, 1.98, 0.02, 0.00005, 0.0000005, 0.00000001 },
 	},
 	{
 		name = "Top Flight",
 		color = Color3.fromRGB(180, 80, 255),
-		weights = { 25, 44, 25.4, 5.6, 0.05, 0.0004, 0.000002, 0.00000003 },
+		weights = { 20, 38, 33, 8.85, 0.15, 0.0005, 0.000002, 0.00000003 },
 	},
 	{
 		name = "Champions",
 		color = Color3.fromRGB(255, 195, 40),
-		weights = { 11, 40, 37.6, 11.25, 0.15, 0.0025, 0.00001, 0.0000001 },
+		weights = { 6, 22, 50, 21.49, 0.5, 0.008, 0.00001, 0.0000001 },
 	},
 	{
 		name = "Ballon d'Or",
 		color = Color3.fromRGB(255, 60, 100),
-		weights = { 5, 33, 43, 18.7, 0.33, 0.02, 0.00004, 0.0000002 },
+		weights = { 1, 8, 54, 35.79, 1.15, 0.06, 0.00004, 0.0000002 },
 	},
 	{
 		name = "World Cup",
 		color = Color3.fromRGB(255, 245, 200),
-		weights = { 3.5, 29, 45, 22, 0.42, 0.026, 0.00006, 0.0000004 },
+		weights = { 0, 3, 50, 44.95, 1.9, 0.12, 0.00007, 0.0000004 },
 	},
 	{
 		name = "Club Legends",
 		color = Color3.fromRGB(255, 140, 40),
-		weights = { 2.5, 25.5, 46.5, 25, 0.5, 0.032, 0.00008, 0.0000007 },
+		weights = { 0, 1, 42, 53.95, 2.8, 0.2, 0.0001, 0.0000007 },
 	},
 	{
 		name = "Hall of Fame",
 		color = Color3.fromRGB(215, 165, 95),
-		weights = { 1.5, 22, 48, 27.8, 0.6, 0.04, 0.0001, 0.000001 },
+		weights = { 0, 0, 33, 61.9, 4.6, 0.32, 0.00015, 0.000001 },
 	},
 	{
 		name = "Dream Team",
 		color = Color3.fromRGB(255, 90, 220),
-		weights = { 1, 18, 48, 32, 0.85, 0.06, 0.00016, 0.0000016 },
+		weights = { 0, 0, 22, 69.95, 7.4, 0.6, 0.00025, 0.0000016 },
 	},
 	{
 		name = "GOAT Zone",
 		color = Color3.fromRGB(0, 255, 230),
-		weights = { 0.5, 14, 47, 37, 1.3, 0.09, 0.00025, 0.0000025 },
+		weights = { 0, 0, 12, 75, 11.8, 1, 0.0004, 0.0000025 },
 	},
 }
 
@@ -217,8 +219,11 @@ end
 
 -- Seconds in the air, and seconds bouncing and rolling after that.
 -- Both grow slower and slower so a 30,000-stud kick is a long hang time, not a minute.
+-- Past ~5,000 studs the ball just flies faster: a 150,000-stud GOAT Zone kick hangs for
+-- about 5 s, not 7 (the chase camera rides along with it, so it reads as raw speed).
 function Config.FlightTime(carry: number): number
-	return 1.0 + 0.85 * math.log(1 + carry / 150)
+	local l = math.log(1 + carry / 150)
+	return 1.0 + 0.85 * math.min(l, 3.6) + 0.3 * math.max(0, l - 3.6)
 end
 
 function Config.FlightHeight(carry: number): number
@@ -228,7 +233,7 @@ end
 function Config.RollTime(carry: number, roll: number): number
 	-- Leaves the first bounce at the speed it landed, then slows down evenly
 	local landSpeed = carry / Config.FlightTime(carry)
-	return math.clamp(2 * roll / math.max(landSpeed, 1), 0.7, 3.2)
+	return math.clamp(2 * roll / math.max(landSpeed, 1), 0.7, 2.4)
 end
 
 -- Rebirth: resets cash, upgrades and squad for a permanent income boost.
