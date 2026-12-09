@@ -131,7 +131,9 @@ end
 
 ------------------------------------------------------------------------
 -- Three-tier bowl (zones 3 to 7, both ends): tall enough, with a deep roof, that a kick
--- never shows open sky over the stands
+-- never shows open sky over the stands. The chase camera rides just above the ball, and
+-- the longest kicks peak around 450 studs up (Config.FlightHeight), so the back wall
+-- and roof sit above that in every zone (540 x the zone's scale: 432 to 729 studs).
 ------------------------------------------------------------------------
 
 local LOWER_STEPS, LOWER_DEPTH = 6, 7
@@ -240,7 +242,7 @@ local function stand(part, frame: CFrame, length: number, lod: boolean, rng, s, 
 	-- Top tier, rising steeply
 	for step = 0, TOP_STEPS - 1 do
 		local x = TOP_X + step * TOP_DEPTH
-		local h = (136 + step * 16) * k
+		local h = (136 + step * 36) * k
 		block("TopStand", x, TOP_DEPTH, h, s.upper)
 		if not lod then
 			part({
@@ -256,7 +258,7 @@ local function stand(part, frame: CFrame, length: number, lod: boolean, rng, s, 
 	end
 	-- Back wall and a deep roof sloping down toward the pitch, reaching out over the
 	-- touchline so looking up from a kick shows roof, not sky
-	local backH = 330 * k
+	local backH = 540 * k
 	block("StandBack", BACK_X, 3, backH, s.wall)
 	local roof = part({
 		Name = "Roof",
@@ -364,6 +366,7 @@ local Themes = {}
 Themes[1] = {
 	grass = { rgb(98, 170, 74), rgb(90, 158, 68) },
 	stripe = 40,
+	pattern = "park",
 	sides = function(part, side, z0, z1, lod, rng)
 		local len, mid = z1 - z0, (z0 + z1) / 2
 		local white = rgb(240, 240, 235)
@@ -494,8 +497,8 @@ Themes[2] = {
 		-- Tall blocks of flats behind the houses: a town hemming the ground in
 		part({
 			Name = "Flats",
-			Size = Vector3.new(60, 300, len),
-			CFrame = frame * CFrame.new(130, 150, 0),
+			Size = Vector3.new(60, 420, len),
+			CFrame = frame * CFrame.new(130, 210, 0),
 			Color = rgb(150, 140, 128),
 			Material = Enum.Material.Concrete,
 		})
@@ -538,7 +541,7 @@ Themes[2] = {
 			})
 		end
 		-- Rows of windows on the flats (dark glass, not lit)
-		for y = 30, 280, 22 do
+		for y = 30, 400, 22 do
 			part({
 				Name = "FlatWindows",
 				Size = Vector3.new(0.4, 8, len - 4),
@@ -552,12 +555,13 @@ Themes[2] = {
 	end,
 }
 
--- Zones 3 to 7: a two-tier arena in the given style
+-- Zones 3 to 11: a two-tier arena in the given style
 local function arena(style, opts)
 	return {
 		style = style,
 		grass = opts.grass,
-		stripe = 20,
+		stripe = opts.stripe or 20,
+		pattern = opts.pattern,
 		ads = true,
 		adsColor = opts.adsColor,
 		sides = function(part, side, z0, z1, lod, rng)
@@ -576,7 +580,7 @@ Themes[3] = arena({
 	roof = rgb(210, 210, 215),
 	scale = 0.8,
 	crowd = 0.45,
-}, { grass = { rgb(76, 170, 64), rgb(62, 150, 54) } })
+}, { grass = { rgb(76, 170, 64), rgb(62, 150, 54) }, pattern = "checker" })
 
 -- 4. Top Flight: blue two-tier stands with an LED ring
 Themes[4] = arena({
@@ -585,7 +589,7 @@ Themes[4] = arena({
 	wall = rgb(28, 45, 100),
 	roof = rgb(225, 228, 235),
 	led = rgb(80, 170, 255),
-}, { grass = { rgb(72, 172, 62), rgb(58, 150, 52) } })
+}, { grass = { rgb(72, 172, 62), rgb(58, 150, 52) }, pattern = "diagonal" })
 
 -- 5. Champions: a tall navy arena, white LED, star badges
 Themes[5] = arena({
@@ -599,7 +603,7 @@ Themes[5] = arena({
 	crowd = 0.7,
 }, {
 	grass = { rgb(60, 160, 70), rgb(48, 140, 60) },
-	lightColor = rgb(235, 240, 250),
+	pattern = "rings",
 })
 
 -- 6. Ballon d'Or: black and gold
@@ -621,12 +625,80 @@ Themes[6] = arena({
 	end,
 }, {
 	grass = { rgb(64, 150, 62), rgb(52, 132, 54) },
-	lightColor = rgb(255, 240, 210),
+	pattern = "argyle",
 	adsColor = rgb(120, 98, 45),
 })
 
--- 7. GOAT Zone: a huge white and silver super-stadium with a club crest band
+-- 7. World Cup: deep teal with a gold trophy band, big checks mowed in
 Themes[7] = arena({
+	lower = rgb(22, 92, 110),
+	upper = rgb(17, 76, 94),
+	wall = rgb(8, 40, 52),
+	roof = rgb(238, 238, 242),
+	led = rgb(255, 210, 90),
+	badge = rgb(255, 210, 90),
+	scale = 1.3,
+	crowd = 0.75,
+}, {
+	grass = { rgb(72, 168, 66), rgb(56, 146, 56) },
+	pattern = "checker",
+	stripe = 40,
+})
+
+-- 8. Club Legends: claret and blue, diagonal cut
+Themes[8] = arena({
+	lower = rgb(112, 30, 46),
+	upper = rgb(94, 24, 40),
+	wall = rgb(50, 12, 22),
+	roof = rgb(206, 208, 214),
+	led = rgb(120, 190, 255),
+	badge = rgb(120, 190, 255),
+	scale = 1.32,
+	crowd = 0.75,
+}, {
+	grass = { rgb(68, 162, 62), rgb(54, 142, 54) },
+	pattern = "diagonal",
+	adsColor = rgb(90, 24, 40),
+})
+
+-- 9. Hall of Fame: cream marble and bronze, rings mowed round the centre spots
+Themes[9] = arena({
+	lower = rgb(212, 202, 186),
+	upper = rgb(192, 180, 162),
+	wall = rgb(90, 62, 40),
+	roof = rgb(150, 105, 60),
+	roofEdge = rgb(215, 165, 95),
+	led = rgb(215, 165, 95),
+	badge = rgb(215, 165, 95),
+	scale = 1.36,
+	crowd = 0.78,
+}, {
+	grass = { rgb(74, 160, 66), rgb(60, 140, 58) },
+	pattern = "rings",
+	adsColor = rgb(110, 78, 46),
+})
+
+-- 10. Dream Team: a night-purple arena with neon pink trim and argyle grass
+Themes[10] = arena({
+	lower = rgb(48, 24, 74),
+	upper = rgb(38, 19, 60),
+	wall = rgb(20, 10, 34),
+	roof = rgb(34, 26, 56),
+	led = rgb(255, 90, 220),
+	badge = rgb(255, 90, 220),
+	scale = 1.4,
+	crowd = 0.8,
+	fanColor = function(rng)
+		return Color3.fromHSV(0.75 + rng:NextNumber() * 0.2, 0.5 + rng:NextNumber() * 0.4, 1)
+	end,
+}, {
+	grass = { rgb(62, 152, 70), rgb(46, 128, 60) },
+	pattern = "argyle",
+	adsColor = rgb(70, 30, 100),
+})
+
+-- 11. GOAT Zone: a huge white and silver super-stadium with a club crest band
+Themes[11] = arena({
 	lower = rgb(196, 198, 204),
 	upper = rgb(176, 179, 186),
 	wall = rgb(70, 74, 82),
@@ -634,12 +706,11 @@ Themes[7] = arena({
 	roofEdge = rgb(150, 154, 160),
 	led = rgb(150, 120, 60),
 	badge = rgb(185, 155, 80),
-	scale = 1.35,
-	crowd = 0.8,
+	scale = 1.45,
+	crowd = 0.85,
 }, {
 	grass = { rgb(70, 160, 64), rgb(56, 142, 56) },
-	lightColor = rgb(250, 248, 240),
-	lightEvery = 600,
+	pattern = "checker",
 })
 
 Stadium.Themes = Themes
@@ -649,6 +720,189 @@ Stadium.Themes = Themes
 local HOME_STYLE = Themes[4].style
 local END_STYLE = Themes[#Themes].style
 local endLength = 2 * (HALF + 2.5 + Stadium.STAND_DEPTH)
+
+------------------------------------------------------------------------
+-- Mowing patterns and paint on the grass (full detail only). Everything sits on a
+-- fixed grid along the pitch, so a chunk looks the same every time it is rebuilt and
+-- neighbouring chunks line up. Patterns stay inside their own zone.
+------------------------------------------------------------------------
+
+local MOW_Y = 0.025 -- a pattern piece's centre (0.05 thick, on the grass at y = 0)
+local PAINT_Y = 0.07 -- painted lines sit just above the patterns
+
+local function mow(part, size, cf, color)
+	return part({
+		Name = "Mow",
+		Size = size,
+		CFrame = cf,
+		Color = color,
+		Material = Enum.Material.Grass,
+		CanCollide = false,
+		CastShadow = false,
+	})
+end
+
+-- z0..z1: the piece being built; zs..ze: its whole zone (patterns don't cross zone lines)
+local function pattern(part, theme, z0, z1, zs, ze, rng)
+	local kind = theme.pattern
+	local a, b = theme.grass[1], theme.grass[2]
+	if kind == "checker" then
+		-- Every other column swaps the stripe colours: a chessboard cut
+		local stripe = theme.stripe
+		local cols = math.floor(W / (stripe * 1.5))
+		local cw = W / cols
+		local z = math.max(z0, -10)
+		while z < z1 do
+			local k = math.floor((z + 10) / stripe)
+			local bandEnd = math.min(-10 + (k + 1) * stripe, z1)
+			for c = 1, cols, 2 do
+				local x = -HALF + (c + 0.5) * cw
+				mow(
+					part,
+					Vector3.new(cw, 0.05, bandEnd - z),
+					CFrame.new(x, MOW_Y, (z + bandEnd) / 2),
+					if k % 2 == 0 then b else a
+				)
+			end
+			z = bandEnd
+		end
+	elseif kind == "diagonal" or kind == "argyle" then
+		-- 45 degree bands right across the pitch; argyle crosses both ways into diamonds
+		local period = 60
+		local len = W * math.sqrt(2)
+		local from = math.max(gridFrom(z0, period), zs + HALF + 10)
+		local to = math.min(z1, ze - HALF - 10)
+		local z = from
+		while z < to do
+			for _, dir in (if kind == "argyle" then { 1, -1 } else { 1 }) do
+				mow(
+					part,
+					Vector3.new(16, 0.05, len),
+					CFrame.new(0, MOW_Y + (if dir < 0 then 0.004 else 0), z) * CFrame.Angles(0, dir * math.pi / 4, 0),
+					if dir > 0 then b else a:Lerp(b, 0.5)
+				)
+			end
+			z += period
+		end
+	elseif kind == "rings" then
+		-- Rings mowed round a spot every 700 studs: alternating discs, biggest first
+		local every = 700
+		local z = math.max(gridFrom(z0, every), zs + 150)
+		while z < z1 and z < ze - 150 do
+			for i = 0, 5 do
+				local r = 140 - i * 22
+				part({
+					Name = "Mow",
+					Shape = Enum.PartType.Cylinder,
+					Size = Vector3.new(0.05, r * 2, r * 2),
+					CFrame = CFrame.new(0, MOW_Y + i * 0.003, z) * CFrame.Angles(0, 0, math.pi / 2),
+					Color = if i % 2 == 0 then b else a,
+					Material = Enum.Material.Grass,
+					CanCollide = false,
+					CastShadow = false,
+				})
+			end
+			z += every
+		end
+	elseif kind == "park" then
+		-- A park pitch: worn, bald patches here and there
+		for _ = 1, math.floor((z1 - z0) / 60) do
+			local r = rng:NextNumber(5, 14)
+			local z = rng:NextNumber(z0 + r, math.max(z0 + r, z1 - r))
+			part({
+				Name = "Worn",
+				Shape = Enum.PartType.Cylinder,
+				Size = Vector3.new(0.05, r * 2, r * 2 * rng:NextNumber(0.6, 1)),
+				CFrame = CFrame.new(rng:NextNumber(-HALF + r, HALF - r), MOW_Y, z)
+					* CFrame.Angles(0, rng:NextNumber(0, math.pi), math.pi / 2),
+				Color = rgb(128, 150, 80),
+				Material = Enum.Material.Grass,
+				CanCollide = false,
+				CastShadow = false,
+			})
+		end
+	end
+end
+
+local function paint(part, size, cf)
+	return part({
+		Name = "Paint",
+		Size = size,
+		CFrame = cf,
+		Color = rgb(245, 245, 240),
+		Material = Enum.Material.SmoothPlastic,
+		CanCollide = false,
+		CastShadow = false,
+	})
+end
+
+-- Distance painted on the grass: every 500 studs early on, then more spread out
+local function markerAt(z: number): boolean
+	if z <= 0 then
+		return false
+	elseif z <= 5000 then
+		return z % 500 == 0
+	elseif z <= 30000 then
+		return z % 2500 == 0
+	end
+	return z % 10000 == 0
+end
+
+local function distanceMarker(part, z: number)
+	paint(part, Vector3.new(W - 6, 0.05, 1), CFrame.new(0, PAINT_Y, z))
+	local text = tostring(z):reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", "")
+	for _, x in { -100, 0, 100 } do
+		local tile = part({
+			Name = "DistanceMark",
+			Size = Vector3.new(16, 0.05, 48),
+			-- turned so the numbers read left to right, upright, from the kick line
+			CFrame = CFrame.new(x, PAINT_Y, z + 11) * CFrame.Angles(0, math.pi / 2, 0),
+			Transparency = 1,
+			CanCollide = false,
+			CastShadow = false,
+		})
+		local sg = Instance.new("SurfaceGui")
+		sg.Face = Enum.NormalId.Top
+		sg.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+		sg.PixelsPerStud = 10
+		sg.LightInfluence = 1
+		sg.Parent = tile
+		local t = Instance.new("TextLabel")
+		t.BackgroundTransparency = 1
+		t.Size = UDim2.fromScale(1, 1)
+		t.Font = Enum.Font.FredokaOne
+		t.TextScaled = true
+		t.Text = text
+		t.TextColor3 = rgb(245, 245, 240)
+		t.TextTransparency = 0.1
+		t.Parent = sg
+	end
+end
+
+-- A halfway line and centre circle in the middle of every zone, like a real pitch
+local function centreCircle(part, z: number)
+	paint(part, Vector3.new(W - 6, 0.05, 1), CFrame.new(0, PAINT_Y, z))
+	local r, n = 34, 28
+	local seg = 2 * math.pi * r / n + 0.4
+	for i = 0, n - 1 do
+		local t = (i + 0.5) / n * math.pi * 2
+		paint(
+			part,
+			Vector3.new(1, 0.05, seg),
+			CFrame.new(math.cos(t) * r, PAINT_Y, z + math.sin(t) * r) * CFrame.Angles(0, -t, 0)
+		)
+	end
+	part({
+		Name = "Paint",
+		Shape = Enum.PartType.Cylinder,
+		Size = Vector3.new(0.05, 3, 3),
+		CFrame = CFrame.new(0, PAINT_Y, z) * CFrame.Angles(0, 0, math.pi / 2),
+		Color = rgb(245, 245, 240),
+		Material = Enum.Material.SmoothPlastic,
+		CanCollide = false,
+		CastShadow = false,
+	})
+end
 
 ------------------------------------------------------------------------
 -- Building
@@ -672,6 +926,12 @@ local function piece(z0, z1, zi, part, lod, rng)
 				Material = Enum.Material.Grass,
 			})
 		else
+			-- Diagonal, argyle and ring cuts are mowed into plain grass: on top of the usual
+			-- stripes they'd break up into dashes
+			local plain = theme.pattern == "diagonal" or theme.pattern == "argyle" or theme.pattern == "rings"
+			if plain then
+				b = a
+			end
 			local stripe = theme.stripe
 			local z = grassFrom
 			while z < grassTo do
@@ -685,6 +945,11 @@ local function piece(z0, z1, zi, part, lod, rng)
 					Material = Enum.Material.Grass,
 				})
 				z = stripeEnd
+			end
+			if theme.pattern then
+				local zs = if z0 < 0 then -10 else Config.ZoneStart(zi)
+				local ze = if zi < #Config.Zones then Config.ZoneEnd(zi) else L + 15
+				pattern(part, theme, grassFrom, grassTo, zs, math.min(ze, L + 15), rng)
 			end
 		end
 	end
@@ -705,7 +970,7 @@ end
 local function gate(part, zi, z)
 	local zone = Config.Zones[zi]
 	-- Painted, not glowing: the rarity colour toned down toward grey
-	local color = Config.Rarities[math.min(zi, #Config.Rarities)].color:Lerp(rgb(120, 120, 120), 0.3)
+	local color = Config.ZoneColor(zi):Lerp(rgb(120, 120, 120), 0.3)
 	local H = 60 + zi * 6
 	local dark = rgb(30, 34, 40)
 	for _, side in { -1, 1 } do
@@ -781,11 +1046,29 @@ function Stadium.Segment(z0: number, z1: number, parent: Instance, opts)
 		})
 	end
 
+	-- Paint: distance markers and a centre circle mid-zone (full detail only)
+	if not lod then
+		local step = 500
+		local z = math.max(gridFrom(z0, step), step)
+		while z < z1 and z < L do
+			if markerAt(z) then
+				distanceMarker(part, z)
+			end
+			z += step
+		end
+		for zi = 1, #Config.Zones do
+			local cz = math.floor((Config.ZoneStart(zi) + math.min(Config.ZoneEnd(zi), L)) / 2)
+			if zi > 1 and inRange(cz, z0, z1) then
+				centreCircle(part, cz)
+			end
+		end
+	end
+
 	-- Zone lines, glowing bands, gate arches and a floating sign mid-zone
 	for zi, zone in Config.Zones do
 		local zStart = Config.ZoneStart(zi)
 		local zEnd = Config.ZoneEnd(zi)
-		local color = Config.Rarities[math.min(zi, #Config.Rarities)].color:Lerp(rgb(120, 120, 120), 0.2)
+		local color = Config.ZoneColor(zi):Lerp(rgb(120, 120, 120), 0.2)
 		if zi > 1 and inRange(zStart, z0, z1) then
 			part({
 				Name = "ZoneLine",

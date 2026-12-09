@@ -463,6 +463,9 @@ end
 
 function MatchUi.Toggle()
 	Ui.toggle(panel, rebuild)
+	if f.Visible then
+		require(script.Parent.FeatureTips).Show("matches")
+	end
 end
 
 ------------------------------------------------------------------------

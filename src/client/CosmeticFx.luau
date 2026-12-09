@@ -6,6 +6,7 @@ local TweenService = game:GetService("TweenService")
 local Players = game:GetService("Players")
 
 local Cosmetics = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Cosmetics"))
+local BallLook = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("BallLook"))
 
 local CosmeticFx = {}
 
@@ -217,18 +218,33 @@ function CosmeticFx.Celebrate(model: Model, fxId: string?, folder: Instance)
 	end)
 end
 
+-- Squad and runner balls come from the server as plain spheres tagged with their skin:
+-- draw the pentagons here (no extra parts to replicate) and paint them, again whenever
+-- the owner equips a different ball
+local function dressFootballer(m: Instance)
+	task.spawn(function()
+		local ball = m:WaitForChild("Ball", 10)
+		if not ball or not ball:IsA("BasePart") or ball:GetAttribute("Dressed") then
+			return
+		end
+		-- Your own squad gets the full pentagons (the celebration camera films them up
+		-- close); everyone else's, across the map, the cheap discs
+		local mine = m:GetAttribute("Owner") == Players.LocalPlayer.UserId
+		BallLook.Dress(ball, if mine then "full" else "light")
+		local function paint()
+			CosmeticFx.StyleBall(ball, ball:GetAttribute("Skin"))
+		end
+		paint()
+		ball:GetAttributeChangedSignal("Skin"):Connect(paint)
+	end)
+end
+
 function CosmeticFx.Start()
-	-- Squad and runner balls are skinned by the server; pick up the rainbow ones
 	task.spawn(function()
 		local folder = workspace:WaitForChild("Footballers")
-		while true do
-			for _, m in folder:GetChildren() do
-				local ball = m:FindFirstChild("Ball")
-				if ball and ball:GetAttribute("Rainbow") then
-					rainbowBalls[ball] = true
-				end
-			end
-			task.wait(1.5)
+		folder.ChildAdded:Connect(dressFootballer)
+		for _, m in folder:GetChildren() do
+			dressFootballer(m)
 		end
 	end)
 	RunService.RenderStepped:Connect(function()

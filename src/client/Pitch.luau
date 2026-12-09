@@ -5,10 +5,12 @@
 -- players everyone juggles their own ball in place instead.
 -- Everything here moves local copies only.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Rig = require(Shared:WaitForChild("Rig"))
+local BallLook = require(Shared:WaitForChild("BallLook"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
 
 local Pitch = {}
@@ -95,7 +97,9 @@ local function watch(model)
 	check()
 end
 
-local function makeBall()
+-- owner: whose pitch it is. Your own pitch gets the full pentagons (you see it up close);
+-- other players' pitches across the map get the cheap discs
+local function makeBall(owner: number?)
 	local b = Instance.new("Part")
 	b.Name = "MiniPitchBall"
 	b.Shape = Enum.PartType.Ball
@@ -107,6 +111,7 @@ local function makeBall()
 	b.CanQuery = false
 	b.CanTouch = false
 	b.CastShadow = true
+	BallLook.Dress(b, if owner == Players.LocalPlayer.UserId then "full" else "light")
 	local snd = Instance.new("Sound")
 	snd.Name = "Kick"
 	snd.SoundId = Ui.Sounds.Kick
@@ -500,7 +505,7 @@ local function stepCircle(g, list, t, dt, parts, cfs)
 		g.seg = nil
 	end
 	if not g.ball then
-		g.ball = makeBall()
+		g.ball = makeBall(g.owner)
 	end
 	styleFor(g, g.ball, g.owner)
 	if not g.seg or not members[g.seg.to.model] or (g.seg.by and not members[g.seg.by.model]) then
@@ -572,7 +577,7 @@ local function stepSolo(g, list, t, dt, parts, cfs)
 			m.face = m.face:Lerp(want.Unit, math.clamp(dt * 2, 0, 1)).Unit
 		end
 		if not m.ball then
-			m.ball = makeBall()
+			m.ball = makeBall(m.owner)
 		end
 		styleFor(m, m.ball, m.owner)
 		if not m.trick or t - m.trickStart > m.trickLen then

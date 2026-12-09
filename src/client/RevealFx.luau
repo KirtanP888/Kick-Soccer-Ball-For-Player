@@ -69,7 +69,9 @@ local screen = Instance.new("ScreenGui")
 screen.Name = "RevealFx"
 screen.IgnoreGuiInset = true
 screen.ResetOnSpawn = false
-screen.DisplayOrder = 4
+-- Under KickGui: the bars are background, so the odds panel, the result card and the HUD
+-- that comes back for the card are never covered by them
+screen.DisplayOrder = -1
 screen.Parent = player:WaitForChild("PlayerGui")
 
 local bars = {}
@@ -550,7 +552,8 @@ local function rarityTitle(root: BasePart, height: number, rarity, golden: boole
 	end)
 end
 
-function RevealFx.Explode(model: Model, rarityIndex: number, golden: boolean)
+-- encore: they've just had a whole entrance, so leave the meteors out
+function RevealFx.Explode(model: Model, rarityIndex: number, golden: boolean, encore: boolean?)
 	local rarity = Config.Rarities[rarityIndex]
 	local color = if golden then GOLD else rarity.color
 	local h = active
@@ -596,7 +599,7 @@ function RevealFx.Explode(model: Model, rarityIndex: number, golden: boolean)
 
 		-- Lighting: punch of brightness and bloom, then settle
 		grade.Enabled = true
-		grade.Brightness = 0.25 + power * 0.04
+		grade.Brightness = if encore then 0.2 else 0.25 + power * 0.04
 		grade.Saturation = 0.35
 		grade.Contrast = 0.1
 		grade.TintColor = Color3.new(1, 1, 1):Lerp(color, 0.15)
@@ -647,7 +650,7 @@ function RevealFx.Explode(model: Model, rarityIndex: number, golden: boolean)
 				lightning(ground + Vector3.new(math.cos(a) * 12, 0, math.sin(a) * 12), color, 0.05 + i * 0.09)
 			end
 		end
-		if rarityIndex >= 5 then
+		if rarityIndex >= 5 and not encore then
 			meteorShower(ground, color, if rarityIndex >= 8 then 18 elseif rarityIndex >= 6 then 10 else 5)
 		end
 		if rarityIndex >= 6 or golden then

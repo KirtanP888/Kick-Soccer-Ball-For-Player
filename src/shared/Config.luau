@@ -3,14 +3,14 @@ local Config = {}
 
 -- Rarities, from most common to rarest. minOvr: lowest overall that lands in this tier.
 Config.Rarities = {
-	{ name = "Common", color = Color3.fromRGB(190, 190, 190), income = 1, scale = 1.5, minOvr = 0 },
-	{ name = "Uncommon", color = Color3.fromRGB(90, 220, 90), income = 2.5, scale = 1.5, minOvr = 65 },
-	{ name = "Rare", color = Color3.fromRGB(60, 150, 255), income = 6, scale = 1.55, minOvr = 72 },
-	{ name = "Epic", color = Color3.fromRGB(180, 80, 255), income = 15, scale = 1.6, minOvr = 78 },
-	{ name = "Legendary", color = Color3.fromRGB(255, 195, 40), income = 45, scale = 1.7, minOvr = 83 },
-	{ name = "Mythic", color = Color3.fromRGB(255, 60, 100), income = 150, scale = 1.85, minOvr = 87 },
-	{ name = "Icon", color = Color3.fromRGB(255, 245, 200), income = 400, scale = 1.95, minOvr = 90 },
-	{ name = "GOAT", color = Color3.fromRGB(0, 255, 230), income = 1000, scale = 2.1, minOvr = 99 },
+	{ name = "Common", color = Color3.fromRGB(190, 190, 190), income = 2.5, scale = 1.5, minOvr = 0 },
+	{ name = "Uncommon", color = Color3.fromRGB(90, 220, 90), income = 6, scale = 1.5, minOvr = 65 },
+	{ name = "Rare", color = Color3.fromRGB(60, 150, 255), income = 15, scale = 1.55, minOvr = 72 },
+	{ name = "Epic", color = Color3.fromRGB(180, 80, 255), income = 40, scale = 1.6, minOvr = 78 },
+	{ name = "Legendary", color = Color3.fromRGB(255, 195, 40), income = 250, scale = 1.7, minOvr = 83 },
+	{ name = "Mythic", color = Color3.fromRGB(255, 60, 100), income = 1200, scale = 1.85, minOvr = 87 },
+	{ name = "Icon", color = Color3.fromRGB(255, 245, 200), income = 5000, scale = 1.95, minOvr = 90 },
+	{ name = "GOAT", color = Color3.fromRGB(0, 255, 230), income = 20000, scale = 2.1, minOvr = 99 },
 }
 Config.RarityIndex = {}
 for i, r in Config.Rarities do
@@ -19,33 +19,100 @@ end
 
 -- Pitch layout (studs). Kick line is at Z = 0, the pitch runs toward +Z.
 Config.PitchWidth = 300
-Config.PitchLength = 40000
+Config.PitchLength = 220000
 -- Where each zone starts (studs past the kick line). Zones get longer the farther out
 -- they are, so every Kick Power and Bouncy Ball level keeps paying off. Each zone is its
 -- own stadium, from a Sunday park to the GOAT arena (shared/Stadium.luau).
-Config.ZoneStarts = { 0, 400, 1200, 3000, 6500, 13000, 24000 }
+Config.ZoneStarts = { 0, 400, 1200, 3000, 6500, 13000, 24000, 40000, 65000, 100000, 150000 }
 
 -- Zones: farther = rarer. Weights are percentage chances per rarity index
 -- (Common, Uncommon, Rare, Epic, Legendary, Mythic, Icon, GOAT), before luck.
--- Pure RNG: every tier can drop from every zone, even Pessi on your very first kick from
--- the Sunday League, at absurdly low odds. Tuned with .claude/plans/lunetest/economy.luau
--- so a normal player finds their first Legendary after a few hours and a Mythic after
--- about a day; an Icon is ~1 in a million kicks even in the GOAT Zone.
+-- Pure RNG: every tier can drop from the early zones, even Pessi on your very first kick
+-- from the Sunday League, at absurdly low odds. Farther zones stop handing out Commons
+-- and then Uncommons, and Legendaries and Mythics climb. Tuned with the economy sim
+-- (.claude/plans/lunetest/economy.luau, KFP_FULL=1 for catches by play time): first
+-- Legendary ~45 min, first Mythic ~7 h; from 3 h on Uncommons are ~5% of catches and
+-- fading, Legendaries come a few times an hour and Mythics every few hours. With no
+-- rebirths a player reaches the World Cup (7) after ~9 h and Club Legends (8) after
+-- ~19 h; zones 9 to 11 need rebirths.
 Config.Zones = {
-	{ name = "Sunday League", weights = { 80, 17.5, 2.49, 0.01, 0.00005, 0.000001, 0.00000002, 0.0000000005 } },
-	{ name = "Lower Leagues", weights = { 62, 32, 5.85, 0.15, 0.0004, 0.000005, 0.0000001, 0.000000002 } },
-	{ name = "Pro Leagues", weights = { 45, 40, 13.6, 1.4, 0.006, 0.00003, 0.0000005, 0.00000001 } },
-	{ name = "Top Flight", weights = { 25, 44, 25.4, 5.6, 0.05, 0.0004, 0.000002, 0.00000003 } },
-	{ name = "Champions", weights = { 11, 40, 37.6, 11.25, 0.15, 0.0025, 0.00001, 0.0000001 } },
-	{ name = "Ballon d'Or", weights = { 5, 33, 43, 18.7, 0.33, 0.02, 0.00004, 0.0000002 } },
-	{ name = "GOAT Zone", weights = { 1, 21, 48, 29.4, 0.6, 0.04, 0.0001, 0.000001 } },
+	{
+		name = "Sunday League",
+		color = Color3.fromRGB(190, 190, 190),
+		weights = { 80, 17.5, 2.49, 0.01, 0.00005, 0.000001, 0.00000002, 0.0000000005 },
+	},
+	{
+		name = "Lower Leagues",
+		color = Color3.fromRGB(90, 220, 90),
+		weights = { 62, 32, 5.85, 0.15, 0.0004, 0.000005, 0.0000001, 0.000000002 },
+	},
+	{
+		name = "Pro Leagues",
+		color = Color3.fromRGB(60, 150, 255),
+		weights = { 42, 40, 16, 1.98, 0.02, 0.00005, 0.0000005, 0.00000001 },
+	},
+	{
+		name = "Top Flight",
+		color = Color3.fromRGB(180, 80, 255),
+		weights = { 20, 38, 33, 8.85, 0.15, 0.0005, 0.000002, 0.00000003 },
+	},
+	{
+		name = "Champions",
+		color = Color3.fromRGB(255, 195, 40),
+		weights = { 6, 22, 50, 21.49, 0.5, 0.008, 0.00001, 0.0000001 },
+	},
+	{
+		name = "Ballon d'Or",
+		color = Color3.fromRGB(255, 60, 100),
+		weights = { 1, 8, 54, 35.79, 1.15, 0.06, 0.00004, 0.0000002 },
+	},
+	{
+		name = "World Cup",
+		color = Color3.fromRGB(255, 245, 200),
+		weights = { 0, 3, 50, 44.95, 1.9, 0.12, 0.00007, 0.0000004 },
+	},
+	{
+		name = "Club Legends",
+		color = Color3.fromRGB(255, 140, 40),
+		weights = { 0, 1, 42, 53.95, 2.8, 0.2, 0.0001, 0.0000007 },
+	},
+	{
+		name = "Hall of Fame",
+		color = Color3.fromRGB(215, 165, 95),
+		weights = { 0, 0, 33, 61.9, 4.6, 0.32, 0.00015, 0.000001 },
+	},
+	{
+		name = "Dream Team",
+		color = Color3.fromRGB(255, 90, 220),
+		weights = { 0, 0, 22, 69.95, 7.4, 0.6, 0.00025, 0.0000016 },
+	},
+	{
+		name = "GOAT Zone",
+		color = Color3.fromRGB(0, 255, 230),
+		weights = { 0, 0, 12, 75, 11.8, 1, 0.0004, 0.0000025 },
+	},
 }
+
+-- A zone's signature colour (gates, zone bands, the power bar ticks)
+function Config.ZoneColor(zone: number): Color3
+	local z = Config.Zones[math.clamp(zone, 1, #Config.Zones)]
+	return z.color
+end
 
 -- Seconds the caught player stays a black silhouette while the odds roll up, per rarity.
 Config.RevealHold = { 1.6, 1.8, 2.3, 3.0, 3.7, 4.5, 5.3, 6.4 }
 -- After the silhouette cracks open, the player knee-slides in for this long before they
 -- celebrate and run home (client/Mystery.luau).
 Config.RevealSlide = 1.1
+
+-- A GOAT gets an entrance of their own between the odds and the result card
+-- (client/GoatEntrance.luau). Seconds; the server waits this long before they celebrate.
+Config.GoatEntrance = 13
+-- They finish this far out in front of the goal (less when the kick was too short for it)
+Config.GoatStage = 45
+function Config.EntranceLength(entry): number
+	return if entry and entry.rarity == #Config.Rarities then Config.GoatEntrance else 0
+end
 
 -- The goal each kick ends in (client/GoalFx.luau draws them). The server rolls one per kick
 -- with these weights and sends its index with BallKicked.
@@ -115,6 +182,9 @@ Config.RemovedUpgrades = {
 }
 Config.SellMultiplier = 20 -- sell value = income per second * this
 Config.GoldenChance = 0.03
+-- Every footballer earns this much more than its rarity's base income above (a straight
+-- 1.25x raise across the whole roster)
+Config.PlayerIncomeBoost = 1.25
 Config.GoldenMultiplier = 3
 Config.GoldenOvrBonus = 3
 Config.KickCooldown = 1.0
@@ -158,8 +228,11 @@ end
 
 -- Seconds in the air, and seconds bouncing and rolling after that.
 -- Both grow slower and slower so a 30,000-stud kick is a long hang time, not a minute.
+-- Past ~5,000 studs the ball just flies faster: a 150,000-stud GOAT Zone kick hangs for
+-- about 5 s, not 7 (the chase camera rides along with it, so it reads as raw speed).
 function Config.FlightTime(carry: number): number
-	return 1.0 + 0.85 * math.log(1 + carry / 150)
+	local l = math.log(1 + carry / 150)
+	return 1.0 + 0.85 * math.min(l, 3.6) + 0.3 * math.max(0, l - 3.6)
 end
 
 function Config.FlightHeight(carry: number): number
@@ -169,13 +242,13 @@ end
 function Config.RollTime(carry: number, roll: number): number
 	-- Leaves the first bounce at the speed it landed, then slows down evenly
 	local landSpeed = carry / Config.FlightTime(carry)
-	return math.clamp(2 * roll / math.max(landSpeed, 1), 0.7, 3.2)
+	return math.clamp(2 * roll / math.max(landSpeed, 1), 0.7, 2.4)
 end
 
 -- Rebirth: resets cash, upgrades and squad for a permanent income boost.
-Config.RebirthBase = 25000000
+Config.RebirthBase = 50000000
 Config.RebirthGrowth = 4
-Config.RebirthBonus = 0.5 -- +50% income per rebirth
+Config.RebirthBonus = 1 -- +100% income per rebirth
 
 function Config.RebirthCost(rebirths: number): number
 	return math.floor(Config.RebirthBase * Config.RebirthGrowth ^ rebirths)
@@ -183,6 +256,26 @@ end
 
 function Config.IncomeMultiplier(rebirths: number?): number
 	return 1 + Config.RebirthBonus * (rebirths or 0)
+end
+
+-- Club Level: every upgrade level you've bought (Power, Luck, Bounce, Squad Size) raises
+-- your squad's income once you're past the first ClubLevelFree levels. The bonus grows with
+-- the square of the levels past that, so the early game is untouched but the late game
+-- reaches tens of thousands per second and up. It resets with your upgrades on rebirth.
+Config.ClubLevelFree = 30
+Config.ClubLevelScale = 30 -- this many levels past the free ones doubles income; x5 at twice it
+
+function Config.ClubLevel(data): number
+	local total = 0
+	for _, name in Config.UpgradeOrder do
+		total += (data and data[Config.Upgrades[name].key]) or 0
+	end
+	return total
+end
+
+function Config.ClubIncomeMultiplier(data): number
+	local over = math.max(0, Config.ClubLevel(data) - Config.ClubLevelFree)
+	return 1 + (over / Config.ClubLevelScale) ^ 2
 end
 
 -- Early hook: on these lifetime kicks the catch is at least this rarity, so every new
@@ -208,6 +301,35 @@ Config.Pity = {
 
 -- First-time tutorial: number of steps (saved per player as data.tutorial)
 Config.TutorialSteps = 6
+
+-- Short tips the first time each feature is opened (client/FeatureTips.luau). Seen tips
+-- are saved per player as data.tips[name] = true. Keep each to three short lines.
+Config.FeatureTips = {
+	training = {
+		title = "TRAINING GROUND",
+		lines = {
+			"Pick a shot type, then aim at the goal.",
+			"Stop the power bar in the sweet spot. Top corners pay double!",
+			"Every goal earns cash. Balls come back over time: upgrade for more.",
+		},
+	},
+	trading = {
+		title = "TRADING",
+		lines = {
+			"Pick someone in the server and send them a trade request.",
+			"You both put squad players on the table.",
+			"Happy with the deal? Press Ready. The countdown seals it.",
+		},
+	},
+	matches = {
+		title = "MATCHES",
+		lines = {
+			"Your squad plays for you: the better your players, the higher your team OVR.",
+			"Ranked wins earn trophies. Climb leagues for bonus income, but losses drop you.",
+			"Beat AI clubs for cash and Coins, or challenge someone in the server.",
+		},
+	},
+}
 
 -- Offline earnings: your squad keeps playing while you're away, at a reduced rate.
 Config.OfflineRate = 0.25 -- share of normal income earned while offline
@@ -325,13 +447,16 @@ Config.YouthOvr = 40 -- filler when a squad has fewer than 11 players
 Config.FriendlyWinCoins = 2
 
 -- Carry of a full-power (non-PERFECT) kick. Early Kick Power levels add about 13% each;
--- the gains shrink as the kick nears the far end of the pitch but never stop.
+-- the gains shrink toward PowerSoftCap, then late levels keep adding PowerLateGain of
+-- the raw growth so the far zones (World Cup to the GOAT Zone) are a long climb.
 Config.PowerBase = 380
 Config.PowerGrowth = 1.13
+Config.PowerSoftCap = 32000
+Config.PowerLateGain = 0.5
 function Config.MaxDistance(powerLevel: number?): number
-	local cap = Config.PitchLength * 0.8
+	local cap = Config.PowerSoftCap
 	local raw = Config.PowerBase * Config.PowerGrowth ^ (powerLevel or 0)
-	return cap * (1 - math.exp(-raw / cap))
+	return cap * (1 - math.exp(-raw / cap)) + Config.PowerLateGain * math.max(0, raw - cap)
 end
 
 -- True when the upgrade can't go higher (only upgrades with a max have one)
@@ -719,8 +844,14 @@ function Config.TrophyDelta(mine: number, theirs: number, score: number, ghost: 
 	return math.floor(delta + 0.5)
 end
 
+-- Coins as a bare number ("1.2K"), for labels drawn next to a coin icon (Ui.coinIcon).
+function Config.FormatCoinAmount(n: number): string
+	return string.sub(Config.FormatMoney(n), 2)
+end
+
+-- Coins in plain text ("250 Coins"). Roblox fonts have no coin emoji, so it is spelled out.
 function Config.FormatCoins(n: number): string
-	return "🪙 " .. string.sub(Config.FormatMoney(n), 2)
+	return Config.FormatCoinAmount(n) .. (if math.floor(n) == 1 then " Coin" else " Coins")
 end
 
 return Config

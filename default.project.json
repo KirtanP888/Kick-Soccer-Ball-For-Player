@@ -48,6 +48,12 @@
         "Rebirth": {
           "$className": "RemoteFunction"
         },
+        "Trade": {
+          "$className": "RemoteFunction"
+        },
+        "TradeUpdate": {
+          "$className": "RemoteEvent"
+        },
         "MatchRequest": {
           "$className": "RemoteFunction"
         },
@@ -81,6 +87,13 @@
         "Client": {
           "$path": "src/client"
         }
+      }
+    },
+    "Lighting": {
+      "$className": "Lighting",
+      "$ignoreUnknownInstances": true,
+      "$properties": {
+        "Technology": "Future"
       }
     },
     "Workspace": {

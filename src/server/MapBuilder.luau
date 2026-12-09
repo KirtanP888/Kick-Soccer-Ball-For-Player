@@ -20,30 +20,44 @@ local surfaceText = Stadium.surfaceText
 
 local function setupLighting()
 	Lighting.ClockTime = 14.5
-	Lighting.Brightness = 2.5
+	Lighting.Brightness = 2.8
 	Lighting.OutdoorAmbient = Color3.fromRGB(150, 150, 160)
 	Lighting.GlobalShadows = true
+	-- Soft shadows and real reflections on the shiny stuff (goal posts, golden kits, trophies).
+	-- Lighting.Technology = Future is set in default.project.json (scripts can't set it).
+	Lighting.ShadowSoftness = 0.25
+	Lighting.EnvironmentDiffuseScale = 1
+	Lighting.EnvironmentSpecularScale = 1
 	-- Thin haze only: the far zones of the long pitch must stay visible
 	local a = Lighting:FindFirstChildOfClass("Atmosphere") or Instance.new("Atmosphere")
 	a.Density = 0.18
 	a.Offset = 0.1
 	a.Color = Color3.fromRGB(214, 214, 208) -- soft grey haze instead of bright blue sky
 	a.Decay = Color3.fromRGB(160, 160, 152)
+	a.Glare = 0.3
 	a.Haze = 1.6
 	a.Parent = Lighting
-	if not Lighting:FindFirstChildOfClass("ColorCorrectionEffect") then
-		local cc = Instance.new("ColorCorrectionEffect")
-		cc.Saturation = 0.18
-		cc.Contrast = 0.05
-		cc.Parent = Lighting
-	end
-	if not Lighting:FindFirstChildOfClass("BloomEffect") then
-		local b = Instance.new("BloomEffect")
-		b.Intensity = 0.6
-		b.Threshold = 1.6
-		b.Size = 24
-		b.Parent = Lighting
-	end
+	local cc = Lighting:FindFirstChildOfClass("ColorCorrectionEffect") or Instance.new("ColorCorrectionEffect")
+	cc.Saturation = 0.24
+	cc.Contrast = 0.09
+	cc.TintColor = Color3.fromRGB(255, 251, 242) -- a touch of warm afternoon sun
+	cc.Parent = Lighting
+	-- Bloom: neon (goal trim, fireworks, rarity glows) glows a bit more
+	local b = Lighting:FindFirstChildOfClass("BloomEffect") or Instance.new("BloomEffect")
+	b.Intensity = 0.8
+	b.Threshold = 1.35
+	b.Size = 28
+	b.Parent = Lighting
+	local rays = Lighting:FindFirstChildOfClass("SunRaysEffect") or Instance.new("SunRaysEffect")
+	rays.Intensity = 0.07
+	rays.Spread = 0.75
+	rays.Parent = Lighting
+	-- Drifting clouds over the stadium
+	local clouds = workspace.Terrain:FindFirstChildOfClass("Clouds") or Instance.new("Clouds")
+	clouds.Cover = 0.5
+	clouds.Density = 0.55
+	clouds.Color = Color3.fromRGB(255, 255, 255)
+	clouds.Parent = workspace.Terrain
 end
 
 local PLOT_COLORS = {
@@ -478,15 +492,157 @@ local function buildTraining(map)
 		for _, sx in { -1, 1 } do
 			box("NetSide", Vector3.new(0.2, height, 6), Vector3.new(sx * half, height / 2, 3), white, net)
 		end
-		-- Fences: low at the sides between bays, tall behind the goal to catch wild shots
+		-- Walls all round: tall at the sides and back so each bay feels like its own ground,
+		-- and taller still behind the goal to catch wild shots
 		local dark = Color3.fromRGB(30, 42, 60)
+		local sideH, goalH = 18, 40
 		for _, sx in { -1, 1 } do
-			box("Fence", Vector3.new(1, 6, length), Vector3.new(sx * width / 2, 3, back + length / 2), dark)
+			box("Fence", Vector3.new(1, sideH, length), Vector3.new(sx * width / 2, sideH / 2, back + length / 2), dark)
 		end
-		box("BackFence", Vector3.new(width, 6, 1), Vector3.new(0, 3, back), dark)
-		local wall = box("GoalWall", Vector3.new(width, 22, 1), Vector3.new(0, 11, 24), dark)
+		box("BackFence", Vector3.new(width, sideH, 1), Vector3.new(0, sideH / 2, back), dark)
+		local wall = box("GoalWall", Vector3.new(width, goalH, 1), Vector3.new(0, goalH / 2, 24), dark)
 		surfaceText(wall, Enum.NormalId.Front, "TRAINING GROUND", Color3.fromRGB(255, 220, 80), dark)
 	end
+end
+
+-- Trading Hut: a little wooden booth on the park path by the kick line, where everyone
+-- walks past. Its prompt opens the Trade window (client/TradeUi.luau listens for it).
+-- The park's trees there are cleared to make room.
+local HUT = Vector3.new(181, 0, 28)
+local function buildTradingHut(map)
+	local folder = Instance.new("Model")
+	folder.Name = "TradingHut"
+	folder.Parent = map
+	-- Clear the trees standing where the hut goes (trunk and crown share an x, z)
+	for _, d in map:GetDescendants() do
+		if d:IsA("BasePart") and (d.Name == "Trunk" or d.Name == "Leaves") then
+			local o = d.CFrame.Position - HUT
+			if math.abs(o.X) < 22 and math.abs(o.Z) < 26 then
+				d:Destroy()
+			end
+		end
+	end
+	-- The park beyond the pitch edge is scenery: an invisible barrier keeps players in and
+	-- there's no floor out there. Open the barrier and the fence rails across the front of
+	-- the booth and lay a walk-in nook: solid floor up to the counter, walls either side.
+	local gap0, gap1 = HUT.Z - 12, HUT.Z + 12
+	for _, d in map:GetDescendants() do
+		local pos = if d:IsA("BasePart") then d.CFrame.Position else nil
+		if not pos or pos.X < HALF - 1 then
+			continue
+		end
+		local z0, z1 = pos.Z - d.Size.Z / 2, pos.Z + d.Size.Z / 2
+		local edge = math.abs(pos.X - HALF - 1) < 2
+		local post = edge and d.Name == "FencePost" and pos.Z > gap0 and pos.Z < gap1
+		-- (and the park's spectator blocks standing in the nook)
+		local fan = d.Name == "Fan" and pos.X < HUT.X and pos.Z > gap0 - 2 and pos.Z < gap1 + 2
+		if post or fan then
+			d:Destroy()
+		elseif edge and (d.Name == "Fence" or d.Name == "Barrier") and z0 < gap0 and z1 > gap1 then
+			local after = d:Clone()
+			after.Size = Vector3.new(d.Size.X, d.Size.Y, z1 - gap1)
+			after.CFrame = CFrame.new(pos.X, pos.Y, (gap1 + z1) / 2)
+			after.Parent = d.Parent
+			d.Size = Vector3.new(d.Size.X, d.Size.Y, gap0 - z0)
+			d.CFrame = CFrame.new(pos.X, pos.Y, (z0 + gap0) / 2)
+		end
+	end
+	local front = HUT.X - 9 -- the counter's outer face
+	local invisible = {
+		Transparency = 1,
+		Parent = folder,
+	}
+	local function solid(name, size, pos)
+		local p = table.clone(invisible)
+		p.Name, p.Size, p.Position = name, size, pos
+		return part(p)
+	end
+	solid(
+		"NookFloor",
+		Vector3.new(front - HALF + 4, 2, gap1 - gap0 + 2),
+		Vector3.new((HALF - 2 + front + 2) / 2, -1, HUT.Z)
+	)
+	for _, z in { gap0 - 0.5, gap1 + 0.5 } do
+		solid("NookWall", Vector3.new(front - HALF + 2, 40, 1), Vector3.new((HALF + front) / 2 + 1, 20, z))
+	end
+	local wood = Color3.fromRGB(150, 98, 58)
+	local dark = Color3.fromRGB(92, 58, 34)
+	local cream = Color3.fromRGB(250, 236, 205)
+	local teal = Color3.fromRGB(60, 200, 220)
+	-- Built facing -x (toward the pitch): local x is out of the front
+	local base = CFrame.lookAt(HUT, HUT + Vector3.new(-1, 0, 0))
+	local function box(name, size, offset, color, props)
+		local p = {
+			Name = name,
+			Size = size,
+			CFrame = base * CFrame.new(offset),
+			Color = color,
+			Material = Enum.Material.WoodPlanks,
+			Parent = folder,
+		}
+		for k, v in props or {} do
+			p[k] = v
+		end
+		return part(p)
+	end
+	-- Size/offset below are in hut space: X across the front, Y up, Z out the back
+	box("Floor", Vector3.new(26, 1, 20), Vector3.new(0, 0.5, 0), dark)
+	box("Wall", Vector3.new(26, 12, 1), Vector3.new(0, 7, 9.5), wood)
+	for _, sx in { -1, 1 } do
+		box("Wall", Vector3.new(1, 12, 20), Vector3.new(sx * 12.5, 7, 0), wood)
+		box("Post", Vector3.new(1.6, 14, 1.6), Vector3.new(sx * 12.5, 7, -9.5), dark)
+	end
+	-- Striped awning, tilted down over the counter
+	for i = 0, 6 do
+		local c = if i % 2 == 0 then teal else cream
+		local stripe = box("Awning", Vector3.new(26 / 7, 0.4, 9), Vector3.new(-13 + 26 / 7 * (i + 0.5), 13.2, -12), c, {
+			Material = Enum.Material.Fabric,
+		})
+		stripe.CFrame = stripe.CFrame * CFrame.Angles(math.rad(-18), 0, 0)
+	end
+	box("Roof", Vector3.new(28, 1.2, 22), Vector3.new(0, 13.6, 0), dark)
+	box("Counter", Vector3.new(22, 3.6, 2.4), Vector3.new(0, 2.8, -8.6), wood)
+	local top = box("CounterTop", Vector3.new(23, 0.5, 3.2), Vector3.new(0, 4.85, -8.6), cream, {
+		Material = Enum.Material.Wood,
+	})
+	-- Sign over the awning
+	local sign = box("Sign", Vector3.new(20, 5, 0.6), Vector3.new(0, 17.6, -9.6), Color3.fromRGB(28, 30, 44), {
+		Material = Enum.Material.SmoothPlastic,
+	})
+	surfaceText(sign, Enum.NormalId.Front, "TRADING HUT", Color3.fromRGB(255, 225, 90))
+	for _, sx in { -1, 1 } do
+		box("SignTrim", Vector3.new(0.5, 5.4, 0.8), Vector3.new(sx * 10.2, 17.6, -9.6), teal, {
+			Material = Enum.Material.Neon,
+		})
+	end
+	local glow = Instance.new("PointLight")
+	glow.Color = Color3.fromRGB(255, 210, 140)
+	glow.Brightness = 1.4
+	glow.Range = 18
+	glow.Parent = top
+	-- Two player cards pinned to the back wall, up for swaps
+	for i, c in { Color3.fromRGB(255, 200, 60), Color3.fromRGB(170, 110, 255) } do
+		local sx = if i == 1 then -1 else 1
+		local card = box("Card", Vector3.new(4, 5.6, 0.3), Vector3.new(sx * 5, 8, 8.8), c, {
+			Material = Enum.Material.SmoothPlastic,
+		})
+		surfaceText(card, Enum.NormalId.Front, if i == 1 then "90" else "88", Color3.new(1, 1, 1))
+	end
+	-- Interact from in front of the counter
+	local anchor = box("PromptSpot", Vector3.new(4, 4, 1), Vector3.new(0, 4, -10.6), wood, {
+		Transparency = 1,
+		CanCollide = false,
+		CanQuery = false,
+	})
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.Name = "TradeHutPrompt"
+	prompt.ActionText = "Trade"
+	prompt.ObjectText = "Trading Hut"
+	prompt.HoldDuration = 0
+	prompt.MaxActivationDistance = 14
+	prompt.RequiresLineOfSight = false
+	prompt.Parent = anchor
+	return folder
 end
 
 function MapBuilder.Build()
@@ -511,6 +667,7 @@ function MapBuilder.Build()
 	local plots = buildPlots(map)
 	buildLeaderboards(map)
 	buildTraining(map)
+	buildTradingHut(map)
 	return plots
 end
 

@@ -124,6 +124,89 @@ function Ui.button(props, label, color)
 	return b
 end
 
+-- A drawn gold coin (Roblox fonts have no coin emoji). props: Size, Position, AnchorPoint, ZIndex, Parent.
+function Ui.coinIcon(props)
+	local z = props.ZIndex or 1
+	local coin = new("Frame", {
+		Name = "CoinIcon",
+		BackgroundColor3 = Color3.fromRGB(255, 196, 40),
+		ZIndex = z,
+	}, {
+		new("UICorner", { CornerRadius = UDim.new(1, 0) }),
+		new("UIAspectRatioConstraint", { AspectRatio = 1 }),
+		new("UIStroke", { Thickness = 2, Color = Color3.fromRGB(120, 70, 0) }),
+		new("UIGradient", {
+			Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(200, 170, 120)),
+			Rotation = 90,
+		}),
+		new("Frame", {
+			Size = UDim2.fromScale(0.68, 0.68),
+			Position = UDim2.fromScale(0.16, 0.16),
+			BackgroundColor3 = Color3.fromRGB(255, 225, 90),
+			ZIndex = z,
+		}, {
+			new("UICorner", { CornerRadius = UDim.new(1, 0) }),
+			new("UIStroke", { Thickness = 1.5, Color = Color3.fromRGB(200, 130, 10), Transparency = 0.2 }),
+		}),
+		new("TextLabel", {
+			Size = UDim2.fromScale(0.8, 0.8),
+			Position = UDim2.fromScale(0.1, 0.1),
+			BackgroundTransparency = 1,
+			Font = Enum.Font.FredokaOne,
+			TextScaled = true,
+			Text = "C",
+			TextColor3 = Color3.fromRGB(170, 100, 0),
+			ZIndex = z,
+		}),
+	})
+	for k, v in props do
+		if k ~= "Parent" and k ~= "ZIndex" then
+			coin[k] = v
+		end
+	end
+	coin.Parent = props.Parent
+	return coin
+end
+
+-- A coin icon with a number beside it, filling the given box. Returns the number label.
+function Ui.coinAmount(props)
+	local holder = new("Frame", {
+		Name = "CoinAmount",
+		BackgroundTransparency = 1,
+		ZIndex = props.ZIndex or 1,
+	})
+	for k, v in props do
+		if k ~= "Parent" and k ~= "TextColor3" and k ~= "Text" then
+			holder[k] = v
+		end
+	end
+	Ui.coinIcon({
+		Size = UDim2.fromScale(0.8, 0.8),
+		Position = UDim2.fromScale(0, 0.1),
+		SizeConstraint = Enum.SizeConstraint.RelativeYY,
+		ZIndex = (props.ZIndex or 1) + 1,
+		Parent = holder,
+	})
+	local label = Ui.text({
+		Text = props.Text or "0",
+		Size = UDim2.fromScale(1, 1),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextColor3 = props.TextColor3 or Color3.fromRGB(255, 220, 90),
+		ZIndex = (props.ZIndex or 1) + 1,
+		Parent = holder,
+	})
+	-- Keep the text just right of the icon whatever the box height
+	local function fit()
+		local h = holder.AbsoluteSize.Y
+		label.Position = UDim2.fromOffset(h * 0.95, 0)
+		label.Size = UDim2.new(1, -h * 0.95, 1, 0)
+	end
+	holder:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
+	fit()
+	holder.Parent = props.Parent
+	return label
+end
+
 -- Play a one-shot sound. maxLength trims long clips with a short fade-out.
 function Ui.sound(soundId, volume, pitch, maxLength)
 	local s = new("Sound", {

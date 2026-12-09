@@ -14,6 +14,8 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Rig = require(Shared:WaitForChild("Rig"))
 local Roster = require(Shared:WaitForChild("Roster"))
+-- Goal time, so the knee slide follows the reveal's hit-stop and slow motion (Celebrate)
+local GoalFx = require(script.Parent:WaitForChild("GoalFx"))
 
 local Mystery = {}
 
@@ -186,6 +188,7 @@ local function cover(model)
 		revealAt = revealAt,
 		startAt = now,
 		rarity = rarity,
+		entrance = Config.EntranceLength(e),
 		golden = model:GetAttribute("Golden") == true,
 		seed = math.random() * 100,
 	}
@@ -277,7 +280,7 @@ end
 -- One hatch frame: grow toward full size and wobble in bursts.
 local function stepHatch(a, now: number)
 	local c = a.copy
-	local span = math.max(0.3, a.revealAt - a.startAt)
+	local span = math.max(0.3, a.revealAt - a.entrance - a.startAt)
 	local x = math.clamp((now - a.startAt) / span, 0, 1)
 	-- Grows in little pumps rather than a smooth slide, like something pushing to get out
 	local grow = x + math.sin(x * math.pi * 6) * 0.04 * (1 - x)
@@ -312,11 +315,76 @@ local function stepHatch(a, now: number)
 	end
 end
 
+-- Their aura light, which would still shine on the pitch while they're hidden
+local function setGlow(model, on: boolean)
+	for _, d in model:GetDescendants() do
+		if d:IsA("PointLight") then
+			d.Enabled = on
+		end
+	end
+end
+
+-- For a GOAT's entrance (GoatEntrance.luau). Where: the silhouette's spot on the grass.
+function Mystery.Where(model): Vector3?
+	local a = active[model]
+	local c = a and a.copy
+	return if c then Vector3.new(c.rootCf.Position.X, c.ground, c.rootCf.Position.Z) else nil
+end
+
+-- Take the silhouette away and keep the real player hidden until Show (or RevealAt)
+function Mystery.Take(model)
+	local a = active[model]
+	if not a or a.taken then
+		return
+	end
+	a.taken = true
+	setGlow(model, false)
+	if a.copy then
+		a.copy.model.Parent = nil
+	end
+	if a.aura then
+		a.aura.disc:Destroy()
+		a.aura = nil
+	end
+end
+
+-- Straight to the real player, with no hatch or knee slide
+function Mystery.Show(model)
+	local a = active[model]
+	if not a then
+		return
+	end
+	active[model] = nil
+	if a.copy then
+		a.copy.model:Destroy()
+	end
+	if a.aura then
+		a.aura.disc:Destroy()
+	end
+	a.highlight:Destroy()
+	setBall(model, true)
+	setBody(model, true)
+	setFace(model, true)
+	setTags(model, true)
+	setGlow(model, true)
+	if Mystery.OnReveal then
+		task.spawn(Mystery.OnReveal, model)
+	end
+end
+
 -- Crack open now: white flash on the silhouette, then the knee slide begins.
 function Mystery.Reveal(model)
 	local a = active[model]
 	if not a then
 		return
+	end
+	if a.taken then
+		Mystery.Show(model)
+		return
+	end
+	-- A GOAT has moved out in front of the goal by now: slide in to where they really are
+	if a.copy and a.entrance > 0 and model.PrimaryPart then
+		a.copy.rootCf = a.copy.rootCf.Rotation + model.PrimaryPart.Position
 	end
 	active[model] = nil
 	setBall(model, true)
@@ -377,7 +445,7 @@ function Mystery.Reveal(model)
 	sliding[model] = {
 		copy = c,
 		highlight = h,
-		t0 = os.clock() + 0.12,
+		t0 = GoalFx.Clock() + 0.12,
 		dur = slideTime - 0.12,
 		side = if math.random() < 0.5 then 1 else -1,
 		nextSpray = 0,
@@ -426,7 +494,7 @@ end
 -- and turn to face home.
 local function stepSlide(s): boolean
 	local c = s.copy
-	local t = os.clock() - s.t0
+	local t = GoalFx.Clock() - s.t0
 	if t < 0 then
 		return false
 	end
@@ -492,10 +560,14 @@ end
 
 -- Is a hidden silhouette standing within radius studs (flat distance) of pos?
 function Mystery.HiddenNear(pos: Vector3, radius: number): boolean
-	for model in active do
-		local root = model.PrimaryPart
-		if root then
-			local d = Vector3.new(root.Position.X - pos.X, 0, root.Position.Z - pos.Z)
+	for model, a in active do
+		-- (the copy stays put when a GOAT's real rig moves out to its stage)
+		local at = if a.copy
+			then a.copy.rootCf.Position
+			elseif model.PrimaryPart then model.PrimaryPart.Position
+			else nil
+		if at then
+			local d = Vector3.new(at.X - pos.X, 0, at.Z - pos.Z)
 			if d.Magnitude <= radius then
 				return true
 			end
@@ -531,7 +603,7 @@ function Mystery.Start()
 					a.aura.disc:Destroy()
 				end
 				a.highlight:Destroy()
-			elseif now >= a.revealAt then
+			elseif now >= a.revealAt + (if a.taken then 3 else 0) then -- (an entrance calls Show itself)
 				Mystery.Reveal(model)
 			else
 				-- Parts and tags can replicate after the model does
@@ -541,7 +613,9 @@ function Mystery.Start()
 				end
 				setBody(model, false)
 				setFace(model, false)
-				if ensureCopy(model, a) then
+				if a.taken then
+					setBall(model, false)
+				elseif ensureCopy(model, a) then
 					stepHatch(a, now)
 				else
 					-- No copy (yet): after a few tries, use the real model as a plain

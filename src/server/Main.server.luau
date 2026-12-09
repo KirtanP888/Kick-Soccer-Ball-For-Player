@@ -73,6 +73,7 @@ local NUMBER_KEYS = {
 	"rareCaught",
 	"wins",
 	"trainGoals",
+	"trainLevel",
 }
 
 -- Every upgrade level lives in the save under its Config key (power, luck, bounce...)
@@ -103,6 +104,7 @@ local function defaultData()
 		rareCaught = 0,
 		wins = 0,
 		trainGoals = 0,
+		trainLevel = 0, -- Training Ground upgrades (kept through rebirths)
 		life = {}, -- [track id] = goals of that track already claimed
 		squad = {},
 		discovered = {}, -- [id] = true at runtime
@@ -112,6 +114,7 @@ local function defaultData()
 		equipped = table.clone(Cosmetics.Defaults),
 		receipts = {}, -- recent developer product PurchaseIds (idempotency log)
 		settings = { music = true, sfx = true, autoKick = false },
+		tips = {}, -- [Config.FeatureTips name] = true once that first-time tip was shown
 	}
 	for _, name in Config.UpgradeOrder do
 		data[Config.Upgrades[name].key] = 0
@@ -161,7 +164,8 @@ local function fromSave(saved)
 	data.bestLeague = math.clamp(math.floor(data.bestLeague), 1, #Config.TrophyLeagues)
 	data.bestZone = math.clamp(math.floor(data.bestZone), 1, #Config.Zones)
 	data.potion = math.clamp(data.potion, 0, Config.PotionMaxSeconds)
-	data.balls = math.clamp(math.floor(data.balls), 0, Training.MaxBalls)
+	data.trainLevel = math.clamp(math.floor(data.trainLevel), 0, Training.MaxLevel)
+	data.balls = math.clamp(math.floor(data.balls), 0, Training.MaxBallsFor(data.trainLevel))
 	-- Saves from before the tutorial existed: anyone who has already kicked skips it
 	if type(saved.tutorial) ~= "number" and data.kicks > 0 then
 		data.tutorial = Config.TutorialSteps
@@ -222,6 +226,11 @@ local function fromSave(saved)
 			table.insert(data.receipts, id)
 		end
 	end
+	for name in Config.FeatureTips do
+		if type(saved.tips) == "table" and saved.tips[name] == true then
+			data.tips[name] = true
+		end
+	end
 	if type(saved.settings) == "table" then
 		for k in data.settings do
 			if type(saved.settings[k]) == "boolean" then
@@ -260,10 +269,22 @@ local function toSave(data)
 	out.equipped = data.equipped
 	out.receipts = data.receipts
 	out.settings = data.settings
+	out.tips = data.tips
 	return out
 end
 
+-- Ad mode, for filming (Studio only): set the Workspace attribute KfpAd to a footballer's
+-- name, then press Play. You start as a brand-new player, the first kick catches them, and
+-- nothing is loaded from or written to your real save or the leaderboards.
+local AD = RunService:IsStudio() and Roster.ByName[workspace:GetAttribute("KfpAd") or ""] or nil
+
 local function loadData(player)
+	if AD then
+		local data = defaultData()
+		data.tutorial = Config.TutorialSteps
+		data.daily.day = os.time() // 86400
+		return data, false
+	end
 	if not store then
 		return defaultData(), false
 	end
@@ -356,6 +377,7 @@ end
 
 local function incomeMultiplier(st): number
 	return Config.IncomeMultiplier(st.data.rebirths)
+		* Config.ClubIncomeMultiplier(st.data)
 		* (1 + Config.TrophyLeagues[leagueIndex(st)].income)
 		* (if hasPass(st, "DoubleCash") then Config.DoubleCashMultiplier else 1)
 end
@@ -602,6 +624,8 @@ local function snapshot(st)
 		daily = { claimable = claimable, streak = streak, reward = Config.DailyRewards[streak] },
 		quests = questSnapshot(st),
 		tutorial = d.tutorial,
+		tips = table.clone(d.tips),
+		trainLevel = d.trainLevel,
 		offline = st.offline,
 		life = lifeSnapshot(st),
 	}
@@ -1227,6 +1251,17 @@ end
 
 Players.PlayerAdded:Connect(onPlayerAdded)
 Players.PlayerRemoving:Connect(onPlayerRemoving)
+require(script.Parent.Trading).Init({
+	states = states,
+	allow = allow,
+	notify = notify,
+	slotCount = slotCount,
+	freePad = freePad,
+	recomputeIncome = recomputeIncome,
+	layoutSquad = layoutSquad,
+	pushData = pushData,
+	saveData = saveData,
+})
 for _, p in Players:GetPlayers() do
 	task.spawn(onPlayerAdded, p)
 end
@@ -1296,10 +1331,10 @@ local function groundY(z)
 	return if z < -27 and z > -117 then 0.8 elseif z < -11 and z > -186 then 0.6 else 0
 end
 
-local CELEBRATIONS = { "siuu", "kneeslide", "backflip", "airplane", "juggle", "skypoint" }
+local CELEBRATIONS = { "siuu", "kneeslide", "backflip", "airplane", "juggle", "skypoint", "dive", "robot", "cartwheel" }
 -- Ball tricks: rarer players are more likely to show off with one
 local TRICKS = { "rainbow", "bicycle", "skyhigh" }
-local CELEB_DUR = { rainbow = 1.7, bicycle = 2.1, skyhigh = 2.4 }
+local CELEB_DUR = { rainbow = 1.7, bicycle = 2.1, skyhigh = 2.4, dive = 2.2, robot = 2, cartwheel = 1.9 }
 local TRAP_TIME = 0.65 -- first touch: kill the ball dead before celebrating
 local SIGNATURE =
 	{ Pendaldo = "siuu", Pessi = "skypoint", Mbappy = "airplane", Ronaldinhoo = "juggle", Pelay = "backflip" }
@@ -1328,7 +1363,10 @@ local function onLand(st, landPos: Vector3, zone: number, distance: number, star
 	end
 	st.data.bestZone = math.max(st.data.bestZone, zone)
 	local entry = pickFootballer(rarity)
-	local golden = rng:NextNumber() < Config.GoldenChanceFor(mult)
+	if AD and st.data.kicks == 0 then
+		entry, rarity = AD, AD.rarity
+	end
+	local golden = not AD and rng:NextNumber() < Config.GoldenChanceFor(mult)
 	local income = Roster.Income(entry.id, golden)
 
 	local isNew = not st.data.discovered[entry.id]
@@ -1355,7 +1393,10 @@ local function onLand(st, landPos: Vector3, zone: number, distance: number, star
 		if weakest and income > weakestIncome then
 			local old = st.data.squad[tostring(weakest)]
 			result.replaced = Roster.ById[old.id].name
-			sellFootballer(st, weakest)
+			-- Quietly: a "Sold ..." toast now, while the ball is still landing, would give
+			-- away that the catch beats someone in the squad. The reveal card says it instead.
+			result.replacedFor = sellFootballer(st, weakest, true)
+			layoutSquad(st)
 			pad = weakest
 		else
 			local value = income * Config.SellValueMultiplier()
@@ -1391,7 +1432,27 @@ local function onLand(st, landPos: Vector3, zone: number, distance: number, star
 	end
 	-- Mystery phase: clients show a black silhouette and roll the odds up until RevealAt
 	local hold = Config.RevealHold[entry.rarity] + (if golden then 0.6 else 0)
-	rig.model:SetAttribute("RevealAt", workspace:GetServerTimeNow() + hold)
+	-- A GOAT then gets an entrance (client/GoatEntrance.luau) that ends out in front of the goal
+	local entrance = Config.EntranceLength(entry)
+	rig.model:SetAttribute("RevealAt", workspace:GetServerTimeNow() + hold + entrance)
+	local standing = landPos
+	if entrance > 0 then
+		local stage = landPos + face * math.clamp(landPos.Z - 30, 12, Config.GoatStage)
+		result.entrance = entrance
+		result.stage = stage
+		standing = stage
+		-- Everyone's client is hiding the real rig by now, so it moves out of sight
+		task.delay(hold + 1.5, function()
+			if rig.model.Parent then
+				local parts, cfs = {}, {}
+				local root = Vector3.new(stage.X, h, stage.Z)
+				Rig.Pose(rig, CFrame.lookAt(root, root + face), {}, parts, cfs)
+				table.insert(parts, rig.ball)
+				table.insert(cfs, CFrame.new(stage + face * 1.3 * rig.S + Vector3.new(0, 0.9, 0)))
+				workspace:BulkMoveTo(parts, cfs, Enum.BulkMoveMode.FireCFrameChanged)
+			end
+		end)
+	end
 
 	local waypoints = { Vector3.new(st.plot.x + rng:NextNumber(-6, 6), 0, 6) }
 	if pad then
@@ -1415,12 +1476,13 @@ local function onLand(st, landPos: Vector3, zone: number, distance: number, star
 	table.insert(runners, {
 		st = st,
 		rig = rig,
-		pos = Vector3.new(landPos.X, 0, landPos.Z),
+		pos = Vector3.new(standing.X, 0, standing.Z),
 		face = face,
 		waypoints = waypoints,
 		pad = pad,
 		celeb = celeb,
-		hold = hold + Config.RevealSlide, -- hatch, then the knee slide in (client/Mystery.luau)
+		-- Hatch, then the knee slide in (client/Mystery.luau), or a GOAT's whole entrance
+		hold = hold + (if entrance > 0 then entrance + 0.6 else Config.RevealSlide),
 		celebTime = 0,
 		trapTime = 0,
 		celebDur = CELEB_DUR[celeb] or (if entry.rarity >= 5 then 2.2 else 1.6),
@@ -1436,7 +1498,7 @@ local function onLand(st, landPos: Vector3, zone: number, distance: number, star
 	Remotes.Caught:FireClient(st.player, result)
 	if isNew then
 		-- After the reveal, so the Coins pop doesn't spoil it
-		task.delay(hold + 0.5, function()
+		task.delay(hold + entrance + 0.5, function()
 			if states[st.player] == st then
 				checkCollection(st, entry)
 				pushData(st)
@@ -1447,7 +1509,7 @@ local function onLand(st, landPos: Vector3, zone: number, distance: number, star
 
 	if entry.rarity >= Config.RarityIndex.Mythic then
 		local r = Config.Rarities[entry.rarity]
-		task.delay(hold, function()
+		task.delay(hold + entrance, function()
 			for _, p in Players:GetPlayers() do
 				if p ~= st.player then
 					notify(
@@ -1679,6 +1741,58 @@ local function celebrationFrame(r, t)
 		return look,
 			{ bob = jump, nod = -0.6 * math.sin(math.min(a * 2, 1) * math.pi), raise = if a > 0.6 then 1 else 0 },
 			at(lerp(0.3, 1.3, a), y)
+	elseif c == "dive" then
+		-- Superman: a few running steps, launch flat out, belly-slide on the grass with
+		-- both arms out in front, then pop up and throw the arms up. The ball goes too.
+		local run = math.clamp(t / 0.18, 0, 1)
+		local fly = math.clamp((t - 0.18) / 0.14, 0, 1)
+		local slideA = easeOut(math.clamp((t - 0.32) / 0.38, 0, 1))
+		local up = math.clamp((t - 0.78) / 0.12, 0, 1)
+		local fwd = run * 3 + fly * 3 + slideA * 7
+		local pitch = (math.sin(fly * math.pi / 2) - up) * math.pi / 2
+		local y = lerp(h, 0.7 * S, math.sin(fly * math.pi / 2) - up) + math.sin(fly * math.pi) * 1.5
+		local root = CFrame.lookAt(
+			Vector3.new(base.X, y, base.Z) + face * fwd,
+			Vector3.new(base.X, y, base.Z) + face * (fwd + 1)
+		) * CFrame.Angles(-pitch, 0, 0)
+		local flat = math.sin(fly * math.pi / 2) - up
+		local stride = if run < 1 then math.sin(t * 60) * 0.9 else 0
+		return root,
+			{
+				leg = stride,
+				arm = -stride,
+				raise = if t > 0.9 then 1 else flat,
+				nod = -0.6 * flat,
+			},
+			CFrame.new(r.pos + face * (fwd + 1.6 * S) + Vector3.new(0, 0.9, 0))
+	elseif c == "robot" then
+		-- The Robot: jerky stepped turns, arms locked at right angles, head ticking
+		local step = math.floor(t * 8)
+		local yaw = ({ 0, 0.5, 0.5, 0, -0.5, -0.5, 0, 0 })[step + 1] or 0
+		local tick = math.floor(t * 16) % 2
+		return look * CFrame.Angles(0, yaw, 0),
+			{
+				armL = 1.57,
+				armR = if step % 2 == 0 then 1.57 else 0.4,
+				bob = tick * 0.15,
+				turn = if step % 4 < 2 then 0.5 else -0.5,
+				legL = if step % 2 == 1 then 0.4 else 0,
+			},
+			ballRest
+	elseif c == "cartwheel" then
+		-- Two cartwheels: out to the side and back again
+		local out = t < 0.5
+		local a = easeOut(if out then t / 0.5 else (t - 0.5) / 0.5)
+		local spin = a * math.pi * 2 * (if out then 1 else -1)
+		local right = look.RightVector
+		local dx = (if out then a else 1 - a) * 7
+		-- Upside down the body pivots on the hands, so the hips rise
+		local lift = (1 - math.cos(spin)) / 2 * 2.6 * S
+		local root = CFrame.lookAt(
+			base + right * dx + Vector3.new(0, lift, 0),
+			base + right * dx + Vector3.new(0, lift, 0) + face
+		) * CFrame.Angles(0, 0, spin)
+		return root, { side = 1, raise = 0.6, legL = 0.5, legR = -0.5 }, ballRest
 	else -- skypoint
 		local hop = math.sin(math.clamp(t / 0.3, 0, 1) * math.pi) * 1.5
 		return look, { bob = hop, raise = 1 }, ballRest
@@ -1720,6 +1834,8 @@ RunService.Heartbeat:Connect(function(dt)
 			table.insert(cfs, ballCf)
 			if r.celebTime >= r.celebDur and r.celeb == "kneeslide" then
 				r.pos += r.face * 10
+			elseif r.celebTime >= r.celebDur and r.celeb == "dive" then
+				r.pos += r.face * 13
 			end
 			continue
 		end
@@ -1826,6 +1942,7 @@ Remotes.BuyUpgrade.OnServerInvoke = function(player, name)
 	if name == "Slots" then
 		refreshPads(st)
 	end
+	recomputeIncome(st) -- Club Level raises income with every upgrade
 	pushData(st)
 	return true, snapshot(st)
 end
@@ -2051,6 +2168,12 @@ Remotes.ShopAction.OnServerInvoke = function(player, action, arg, value)
 		end
 		st.data.tutorial = math.clamp(math.max(st.data.tutorial, math.floor(arg)), 0, Config.TutorialSteps)
 		return true, st.data.tutorial
+	elseif action == "tip" then
+		if type(arg) ~= "string" or not Config.FeatureTips[arg] then
+			return false, "Bad tip"
+		end
+		st.data.tips[arg] = true
+		return true
 	elseif action == "setting" then
 		if type(arg) ~= "string" or not SETTINGS[arg] or type(value) ~= "boolean" then
 			return false, "Bad setting"
@@ -2071,7 +2194,7 @@ end
 local function ballStatus(st)
 	local d = st.data
 	local nextIn
-	d.balls, d.ballsAt, nextIn = Training.Refill(d.balls, d.ballsAt, os.time())
+	d.balls, d.ballsAt, nextIn = Training.Refill(d.balls, d.ballsAt, os.time(), d.trainLevel)
 	return d.balls, nextIn
 end
 
@@ -2081,7 +2204,17 @@ local function trainingInfo(st)
 	for _, kind in Training.Order do
 		rewards[kind] = Training.Reward(kind, st.income)
 	end
-	return { balls = balls, nextIn = nextIn, rewards = rewards, bay = st.plot.index }
+	local level = st.data.trainLevel
+	return {
+		balls = balls,
+		nextIn = nextIn,
+		rewards = rewards,
+		bay = st.plot.index,
+		level = level,
+		maxBalls = Training.MaxBallsFor(level),
+		regen = Training.RegenFor(level),
+		upgradeCost = Training.UpgradeCost(level),
+	}
 end
 
 local function moveCharacter(player, cf: CFrame)
@@ -2120,6 +2253,24 @@ Remotes.Training.OnServerInvoke = function(player, action, kind, aimX, aimY, pow
 		return true
 	elseif action == "status" then
 		return true, trainingInfo(st)
+	elseif action == "upgrade" then
+		if not allow(player, "trainUpgrade", 0.3) then
+			return false, "Slow down!"
+		end
+		local cost = Training.UpgradeCost(st.data.trainLevel)
+		if not cost then
+			return false, "Training Ground is maxed out!"
+		end
+		if st.data.money < cost then
+			return false, "Not enough cash"
+		end
+		ballStatus(st) -- settle the refill clock at the old rate first
+		setMoney(st, st.data.money - cost)
+		st.data.trainLevel += 1
+		-- The new rack comes stocked
+		st.data.balls = math.min(st.data.balls + Training.BallsPerLevel, Training.MaxBallsFor(st.data.trainLevel))
+		pushData(st)
+		return true, trainingInfo(st)
 	elseif action == "shoot" then
 		if not st.training then
 			return false, "Go to the training ground first"
@@ -2136,7 +2287,8 @@ Remotes.Training.OnServerInvoke = function(player, action, kind, aimX, aimY, pow
 			return false, "Slow down!"
 		end
 		if ballStatus(st) <= 0 then
-			return false, "No training balls left - one comes back every " .. Training.RegenSeconds .. " seconds"
+			return false,
+				"No training balls left - one comes back every " .. Training.RegenFor(st.data.trainLevel) .. " seconds"
 		end
 		st.data.balls -= 1
 		local res = Training.Resolve(
@@ -2382,7 +2534,8 @@ end)
 
 Leaderboards.Start(function(player)
 	local st = states[player]
-	if not st or not st.loaded then
+	-- (canSave is off when the real save didn't load: those numbers aren't theirs)
+	if not st or not st.loaded or not st.canSave then
 		return nil
 	end
 	return { trophies = st.data.trophies, bestOvr = st.data.bestOvr, discovered = st.discoveredCount }

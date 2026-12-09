@@ -279,7 +279,7 @@ function Rig.Build(id: number, golden: boolean?, parent: Instance?, scaleMul: nu
 		local light = Instance.new("PointLight")
 		light.Color = rarity.color
 		light.Range = 14
-		light.Brightness = 2
+		light.Brightness = 0.7 -- (any more and it washes the kit out)
 		light.Parent = torso
 	end
 

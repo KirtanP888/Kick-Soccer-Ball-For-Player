@@ -6,6 +6,9 @@
 --   GoalBlast.Confetti(emitter, color, count)    fires a confetti emitter made by Cannon()
 --   GoalBlast.Cannon(parent)                     a confetti emitter on a part
 --   GoalBlast.Screen(color, power)               impact lines and a pulsing coloured edge
+--   GoalBlast.Impact(pos, dir, groundY, color, power, w, h)  lasers, shockwave rings, bass hits
+--   GoalBlast.Laser(from, dir, color, length, width, delay?)  one neon bolt (cutscenes reuse it)
+--   GoalBlast.Ring(pos, color, size, time)       a flat ring of light racing out on the grass
 -- Everything is local to this client.
 local TweenService = game:GetService("TweenService")
 
@@ -207,6 +210,145 @@ function GoalBlast.Blast(pos: Vector3, groundY: number, color: Color3, power: nu
 	end)
 end
 
+-- One laser: a neon bolt that shoots out from `from` along dir, holds, then thins away
+local function laser(from: Vector3, dir: Vector3, color: Color3, length: number, width: number, delay: number)
+	task.delay(delay, function()
+		local p = part({
+			Color = color,
+			Size = Vector3.new(width, width, 0.2),
+			CFrame = CFrame.lookAt(from, from + dir),
+			Parent = folder,
+		})
+		local core = part({
+			Color = Color3.new(1, 1, 1),
+			Size = Vector3.new(width * 0.4, width * 0.4, 0.2),
+			CFrame = p.CFrame,
+			Parent = folder,
+		})
+		local grow = 0.12
+		for _, b in { p, core } do
+			local w = b.Size.X
+			tween(b, grow, {
+				Size = Vector3.new(w, w, length),
+				CFrame = CFrame.lookAt(from + dir * (length / 2), from + dir * length),
+			}, Enum.EasingStyle.Quart)
+		end
+		task.delay(grow + 0.18, function()
+			for _, b in { p, core } do
+				tween(b, 0.45, { Size = Vector3.new(0.05, 0.05, length * 1.05), Transparency = 1 }).Completed:Connect(
+					function()
+						b:Destroy()
+					end
+				)
+			end
+		end)
+	end)
+end
+
+-- The ball slamming into the back netting: lasers shooting out of the goal, shockwave rings
+-- punching out along the shot, a cone of sparks and layered bass hits. dir: into the net.
+-- w, h: the goal's size (the lasers fire from along the frame).
+function GoalBlast.Impact(
+	pos: Vector3,
+	dir: Vector3,
+	groundY: number,
+	color: Color3,
+	power: number,
+	w: number,
+	h: number
+)
+	power = math.clamp(power, 0, 1)
+	local flat = Vector3.new(dir.X, 0, dir.Z)
+	dir = if flat.Magnitude > 1e-3 then flat.Unit else Vector3.zAxis
+	local across = dir:Cross(Vector3.yAxis)
+	local hot = lighter(color, 0.35)
+
+	-- Lasers: up and out of the goal, fanned across its width (more, longer, wider with power)
+	local count = 3 + math.floor(power * 11 + 0.5)
+	for i = 1, count do
+		local u = if count > 1 then (i - 1) / (count - 1) - 0.5 else 0
+		local from = Vector3.new(pos.X, groundY + h * (0.15 + 0.5 * math.random()), pos.Z) + across * u * w
+		local aim = (Vector3.yAxis * (1.2 + math.random()) + dir * (0.4 + math.random() * 0.8) + across * u * 1.6).Unit
+		local length = 70 + math.random() * 60 + 160 * power
+		laser(
+			from,
+			aim,
+			if i % 2 == 0 then hot else Color3.new(1, 1, 1):Lerp(color, 0.2),
+			length,
+			0.5 + 0.9 * power,
+			(i % 4) * 0.03
+		)
+	end
+	-- Two huge columns of light either side of the goal for the big zones
+	if power > 0.5 then
+		for _, side in { -1, 1 } do
+			local from = Vector3.new(pos.X, groundY, pos.Z) + across * side * (w / 2 + 2)
+			laser(from, Vector3.yAxis, hot, 260 + 200 * power, 3 + 3 * power, 0.05)
+		end
+	end
+
+	-- Shockwave rings standing up across the shot, flying out of the back of the net
+	local holder = part({
+		Transparency = 1,
+		Size = Vector3.new(1, 1, 1),
+		CFrame = CFrame.lookAt(pos, pos + dir),
+		Parent = folder,
+	})
+	local rings = emitter(holder, {
+		Texture = WAVE,
+		Color = ColorSequence.new(hot),
+		Size = seq(3, 40 + 60 * power),
+		Transparency = seq(0, 1),
+		Lifetime = NumberRange.new(0.5 + 0.2 * power),
+		Speed = NumberRange.new(10 + 30 * power),
+		SpreadAngle = Vector2.new(0, 0),
+		EmissionDirection = Enum.NormalId.Front,
+		Orientation = Enum.ParticleOrientation.VelocityPerpendicular,
+	})
+	local waves = 1 + math.floor(power * 3 + 0.5)
+	task.spawn(function()
+		for _ = 1, waves do
+			if not holder.Parent then
+				return
+			end
+			rings:Emit(1)
+			task.wait(0.07)
+		end
+	end)
+	-- Cone of sparks blown out along the shot
+	emitter(holder, {
+		Texture = SPARK,
+		Color = ColorSequence.new(Color3.new(1, 1, 1), color),
+		Size = seq(1 + power, 0),
+		Transparency = seq(0, 0.2),
+		Lifetime = NumberRange.new(0.4, 0.9),
+		Speed = NumberRange.new(60, 110 + 80 * power),
+		SpreadAngle = Vector2.new(35, 35),
+		EmissionDirection = Enum.NormalId.Front,
+		Drag = 4,
+	}):Emit(math.floor(40 + 120 * power))
+	-- A wider ring racing across the grass
+	ring(Vector3.new(pos.X, groundY + 0.15, pos.Z), hot, 70 + 140 * power, 0.5 + 0.2 * power)
+
+	-- Layered impact: sub thump, the crack on top, then the rumble
+	sound(Ui.Sounds.Boom, 0.9, 0.45)
+	sound(Ui.Sounds.Bounce, 1, 0.4)
+	task.delay(0.02, function()
+		sound(Ui.Sounds.Boom, 0.5 + 0.3 * power, 1.35)
+	end)
+	task.delay(0.12, function()
+		sound(Ui.Sounds.Whoosh, 0.35 + 0.3 * power, 0.55)
+	end)
+	if power > 0.3 then
+		task.delay(0.25, function()
+			sound(Ui.Sounds.Boom, 0.6, 0.35)
+		end)
+	end
+	task.delay(2, function()
+		holder:Destroy()
+	end)
+end
+
 -- One rocket: streaks up, then bursts into a shell of colour
 local function rocket(from: Vector3, color: Color3, height: number, big: boolean)
 	local r = part({
@@ -392,5 +534,11 @@ function GoalBlast.Screen(color: Color3, power: number)
 		root:Destroy()
 	end)
 end
+
+GoalBlast.Laser = function(from: Vector3, dir: Vector3, color: Color3, length: number, width: number, delay: number?)
+	laser(from, dir.Unit, color, length, width, delay or 0)
+end
+GoalBlast.Ring = ring
+GoalBlast.Folder = folder
 
 return GoalBlast
