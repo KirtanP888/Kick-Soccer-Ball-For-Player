@@ -1,5 +1,6 @@
--- "In this town..." ad #1: Power Kick. About 32 seconds, 9 shots (shot 7 is two halves).
--- Voice-over, captions and sounds are added in CapCut; times are in the comments.
+-- "In this town..." ad #1: Power Kick. About 38 seconds, 9 shots (shot 7 is two halves).
+-- Shot times follow the voice-over in tools/build_audio.py (times in the comments);
+-- README.md, "Make the finished MP4", turns a recording into the final video.
 --
 -- Shot fields:
 --   name, set (town | night | stadium | space), lighting (optional preset), duration (s)
@@ -14,12 +15,12 @@ return {
 	title = "Power Kick",
 	shots = {
 		------------------------------------------------------------------
-		-- 1 (0:00-0:04) "In this town, every kid who kicks a ball far turns into a pro."
+		-- 1 (0:00-0:06.2) "In this town, your life is decided by how far you can kick a soccer ball. Everyone unlocks legendary players..."
 		------------------------------------------------------------------
 		{
 			name = "kids glow up",
 			set = "town",
-			duration = 4,
+			duration = 6.2,
 			actors = {
 				k1 = { as = "kid1", at = V(-2.7, 0, 1.5), face = 0 },
 				k2 = { as = "kid2", at = V(0, 0, 0), face = 0 },
@@ -34,59 +35,26 @@ return {
 				b3 = { at = V(2.7, 0, 0.2), size = 1.6 },
 			},
 			actions = {
-				{ at = 0.2, act = "kick", who = "k1", ball = "b1", to = V(-40, 0, 330), height = 70, time = 2.2, trail = "white" },
-				{ at = 0.55, act = "kick", who = "k2", ball = "b2", to = V(10, 0, 360), height = 85, time = 2.2, trail = "white" },
-				{ at = 0.9, act = "kick", who = "k3", ball = "b3", to = V(50, 0, 320), height = 75, time = 2.2, trail = "white" },
-				{ at = 1.25, act = "glowUp", who = "k1", into = "p1", color = "purple" },
-				{ at = 1.25, act = "shake", amount = 0.25, time = 0.3 },
-				{ at = 1.65, act = "glowUp", who = "k2", into = "p2", color = "green", anim = "dance" },
-				{ at = 1.65, act = "shake", amount = 0.25, time = 0.3 },
-				{ at = 2.05, act = "glowUp", who = "k3", into = "p3", color = "orange" },
-				{ at = 2.05, act = "shake", amount = 0.3, time = 0.3 },
+				{ at = 2.5, act = "kick", who = "k1", ball = "b1", to = V(-40, 0, 330), height = 70, time = 2.2, trail = "white" },
+				{ at = 2.85, act = "kick", who = "k2", ball = "b2", to = V(10, 0, 360), height = 85, time = 2.2, trail = "white" },
+				{ at = 3.2, act = "kick", who = "k3", ball = "b3", to = V(50, 0, 320), height = 75, time = 2.2, trail = "white" },
+				{ at = 4.3, act = "glowUp", who = "k1", into = "p1", color = "purple" },
+				{ at = 4.3, act = "shake", amount = 0.25, time = 0.3 },
+				{ at = 4.7, act = "glowUp", who = "k2", into = "p2", color = "green", anim = "dance" },
+				{ at = 4.7, act = "shake", amount = 0.25, time = 0.3 },
+				{ at = 5.1, act = "glowUp", who = "k3", into = "p3", color = "orange" },
+				{ at = 5.1, act = "shake", amount = 0.3, time = 0.3 },
 			},
 			camera = { move = "push", from = V(5, 4.6, 18), to = V(3.4, 4, 13), look = V(0, 3, 0), fov = { 70, 66 } },
 		},
 
 		------------------------------------------------------------------
-		-- 2 (0:04-0:06.5) "My little sister kicked hers into orbit... and got Pessi."
-		------------------------------------------------------------------
-		{
-			name = "sister gets Pessi",
-			set = "town",
-			duration = 2.5,
-			actors = {
-				sis = { as = "sis", at = V(0.9, 0, 30), face = V(1, 0, 40) },
-				pessi = { as = "pessi", at = V(-1.7, 0, 30.8), face = V(1, 0, 40), hidden = true },
-			},
-			props = {
-				ball = { at = V(1, 0, 31.5), size = 1.5 },
-			},
-			actions = {
-				{ at = 0.15, act = "kick", who = "sis", ball = "ball", rocket = V(0.05, 1, 0.25), speed = 60, accel = 500, trail = "rainbow", shockwave = true, color = "pink" },
-				{ at = 0.7, act = "anim", who = "sis", name = "cheer" },
-				{ at = 1.15, act = "appear", who = "pessi", color = "gold", aura = "gold", anim = "celebrate" },
-				{ at = 1.15, act = "shake", amount = 0.35, time = 0.35 },
-			},
-			camera = {
-				move = "keys",
-				keys = {
-					{ t = 0, pos = V(2.2, 1.4, 37), look = V(0.8, 2.2, 30.5), fov = 66 },
-					{ t = 0.4 },
-					{ t = 0.95, pos = V(2, 1.2, 36.6), look = "ball", fov = 60, ease = "out" },
-					{ t = 1.1 },
-					{ t = 1.3, pos = V(0.4, 3, 40.5), look = V(-0.4, 3.2, 30.5), fov = 64 },
-					{ t = 2.5, pos = V(0.2, 3.2, 39.2), fov = 60, ease = "out" },
-				},
-			},
-		},
-
-		------------------------------------------------------------------
-		-- 3 (0:06.5-0:09) "I kicked mine... and got a Bronze Noob."
+		-- 2 (0:06.2-0:08.5) "...except me." (Bronze Noob)
 		------------------------------------------------------------------
 		{
 			name = "me gets a noob",
 			set = "town",
-			duration = 2.5,
+			duration = 2.3,
 			actors = {
 				me = { as = "me", at = V(-1.7, 0, -40), face = 90 },
 				noob = { as = "noob", at = V(2.1, 0, -41.2), face = V(0.4, 0, -29), hidden = true },
@@ -105,12 +73,45 @@ return {
 		},
 
 		------------------------------------------------------------------
-		-- 4 (0:09-0:12) "Tomorrow was the biggest match in town."
+		-- 3 (0:08.5-0:12.1) "Even my little sister kicks farther than I do." (Pessi)
+		------------------------------------------------------------------
+		{
+			name = "sister gets Pessi",
+			set = "town",
+			duration = 3.6,
+			actors = {
+				sis = { as = "sis", at = V(0.9, 0, 30), face = V(1, 0, 40) },
+				pessi = { as = "pessi", at = V(-1.7, 0, 30.8), face = V(1, 0, 40), hidden = true },
+			},
+			props = {
+				ball = { at = V(1, 0, 31.5), size = 1.5 },
+			},
+			actions = {
+				{ at = 1.25, act = "kick", who = "sis", ball = "ball", rocket = V(0.05, 1, 0.25), speed = 60, accel = 500, trail = "rainbow", shockwave = true, color = "pink" },
+				{ at = 1.8, act = "anim", who = "sis", name = "cheer" },
+				{ at = 2.25, act = "appear", who = "pessi", color = "gold", aura = "gold", anim = "celebrate" },
+				{ at = 2.25, act = "shake", amount = 0.35, time = 0.35 },
+			},
+			camera = {
+				move = "keys",
+				keys = {
+					{ t = 0, pos = V(2.2, 1.4, 37), look = V(0.8, 2.2, 30.5), fov = 66 },
+					{ t = 1.5 },
+					{ t = 2.05, pos = V(2, 1.2, 36.6), look = "ball", fov = 60, ease = "out" },
+					{ t = 2.2 },
+					{ t = 2.4, pos = V(0.4, 3, 40.5), look = V(-0.4, 3.2, 30.5), fov = 64 },
+					{ t = 3.6, pos = V(0.2, 3.2, 39.2), fov = 60, ease = "out" },
+				},
+			},
+		},
+
+		------------------------------------------------------------------
+		-- 4 (0:12.1-0:14.7) "Today is the town championship,"
 		------------------------------------------------------------------
 		{
 			name = "stadium crowd",
 			set = "stadium",
-			duration = 3,
+			duration = 2.6,
 			actions = {
 				{ at = 0, act = "crowd", height = 1.4 },
 			},
@@ -126,7 +127,7 @@ return {
 		},
 
 		------------------------------------------------------------------
-		-- 5 (0:12-0:15.5) "Penaldo and Mbayype laughed at me."
+		-- 5 (0:14.7-0:18.2) "and everyone is already laughing at me." (Penaldo, Mbayype)
 		------------------------------------------------------------------
 		{
 			name = "rivals laugh",
@@ -158,12 +159,12 @@ return {
 		},
 
 		------------------------------------------------------------------
-		-- 6 (0:15.5-0:21.5) "So every night, I trained. Alone."
+		-- 6 (0:18.2-0:27.4) "What they don't know is... secretly training my power. Working... huss, huss, huss"
 		------------------------------------------------------------------
 		{
 			name = "night training",
 			set = "night",
-			duration = 6,
+			duration = 9.2,
 			actors = {
 				me = { as = "me", at = V(0, 0, 0), face = 0 },
 			},
@@ -171,16 +172,19 @@ return {
 				ball = { at = V(0, 0, 1.8), size = 1.8 },
 			},
 			actions = {
-				{ at = 0.5, act = "wallKick", who = "me", ball = "ball", to = V(0, 2.2, 12) },
-				{ at = 1.8, act = "wallKick", who = "me", ball = "ball", to = V(-1, 2.6, 12) },
-				{ at = 3.1, act = "wallKick", who = "me", ball = "ball", to = V(1, 2.4, 12) },
-				{ at = 4.4, act = "wallKick", who = "me", ball = "ball", to = V(0, 3, 12), power = 1.2 },
+				{ at = 0.8, act = "wallKick", who = "me", ball = "ball", to = V(0, 2.2, 12) },
+				{ at = 2.3, act = "wallKick", who = "me", ball = "ball", to = V(-1, 2.6, 12) },
+				{ at = 3.8, act = "wallKick", who = "me", ball = "ball", to = V(1, 2.4, 12) },
+				-- "huss, huss, huss": one kick per breath
+				{ at = 5.8, act = "wallKick", who = "me", ball = "ball", to = V(0, 3, 12), power = 1.2 },
+				{ at = 6.95, act = "wallKick", who = "me", ball = "ball", to = V(-1, 2.8, 12), power = 1.2 },
+				{ at = 8.1, act = "wallKick", who = "me", ball = "ball", to = V(1, 3, 12), power = 1.3 },
 			},
 			camera = { move = "crane", from = V(-16, 11, -14), to = V(-6.5, 4.2, -6.5), look = V(0, 2.6, 5), fov = { 66, 56 } },
 		},
 
 		------------------------------------------------------------------
-		-- 7a (0:21.5-0:24) "Match day. I hit the hardest kick of my life..."
+		-- 7a (0:27.4-0:29.9) power kick, sonic boom. "As the ball kept flying,"
 		------------------------------------------------------------------
 		{
 			name = "power kick",
@@ -226,7 +230,7 @@ return {
 		},
 
 		------------------------------------------------------------------
-		-- 7b (0:24-0:25.5) "...it went to SPACE."
+		-- 7b (0:29.9-0:31.4) the ball in space
 		------------------------------------------------------------------
 		{
 			name = "ball in space",
@@ -249,13 +253,13 @@ return {
 		},
 
 		------------------------------------------------------------------
-		-- 8 (0:25.5-0:32) "Then something happened..." GOAT aura reveal
+		-- 8 (0:31.4-0:38.4) "the rarest aura in the game finally appeared... GOAT." + call to action
 		------------------------------------------------------------------
 		{
 			name = "goat reveal",
 			set = "stadium",
 			lighting = "dusk",
-			duration = 6.5,
+			duration = 7,
 			actors = {
 				me = { as = "me", at = V(0, 0, 0), face = 0, silhouette = true },
 			},
@@ -270,7 +274,7 @@ return {
 				{ at = 1.6, act = "shake", amount = 0.9, time = 1.1 },
 				{ at = 1.6, act = "lift", who = "me", height = 1.5, time = 1.2 },
 				{ at = 1.6, act = "anim", who = "me", name = "cheer" },
-				{ at = 1.6, act = "storm", who = "me", time = 4.9, every = 0.12, radius = 10, color = "rainbow" },
+				{ at = 1.6, act = "storm", who = "me", time = 5.4, every = 0.12, radius = 10, color = "rainbow" },
 				{ at = 3.6, act = "shockwave", where = V(0, 0, 0), color = "rainbow", size = 30, time = 0.8 },
 				{ at = 3.6, act = "shake", amount = 0.3, time = 0.4 },
 			},
@@ -280,7 +284,7 @@ return {
 					{ t = 0, pos = V(0, 1, 9.5), look = V(0, 4.4, -1), fov = 58 },
 					{ t = 1.55, pos = V(0, 1.1, 8.2), fov = 55 },
 					{ t = 1.75, pos = V(0, 1.4, 10.5), fov = 70, ease = "snap" },
-					{ t = 6.5, pos = V(2.6, 0.8, 9.8), look = V(0, 5.4, -1), fov = 62, ease = "out" },
+					{ t = 7, pos = V(2.6, 0.8, 9.8), look = V(0, 5.4, -1), fov = 62, ease = "out" },
 				},
 			},
 		},

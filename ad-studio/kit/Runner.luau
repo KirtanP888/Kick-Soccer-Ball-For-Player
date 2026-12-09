@@ -307,7 +307,16 @@ function Runner.play(video, settings)
 		if only then
 			playShot(only, settings)
 		else
-			for i, shot in video.shots do
+			local first = 1
+			if settings.FromShot ~= nil then
+				for i, shot in video.shots do
+					if i == settings.FromShot or shot.name == settings.FromShot then
+						first = i
+					end
+				end
+			end
+			for i = first, #video.shots do
+				local shot = video.shots[i]
 				local ok, err = pcall(playShot, shot, settings)
 				if not ok then
 					warn("[AdStudio] shot " .. i .. " (" .. tostring(shot.name) .. ") failed:", err)

@@ -25,6 +25,19 @@ To edit shot lists while Studio is open, also run `rojo serve ad-studio/ad.proje
 
 If the Device emulator is awkward, set `Letterbox = true` in `ad-studio/settings.luau`. You get black bars and a 9:16 strip in the middle of the normal window to record. The Roblox menu button may still show in a corner; crop it in CapCut.
 
+## Make the finished MP4 (voice, sounds, captions)
+Everything goes in `ad-studio/out/` (gitignored). From `ad-studio/`:
+
+1. Build the tools once:
+```bash
+swiftc -O tools/tts.swift -o out/tts && swiftc -O tools/grab.swift -o out/grab && swiftc -O tools/mux.swift -o out/mux
+```
+2. Voice, sound effects and beat: `python3 tools/build_audio.py` writes `out/mix.wav` and `out/timeline.json`. The voice lines and their start times are at the top of that file; the shot times in `videos/PowerKick.luau` follow them.
+3. Record with `Letterbox = true`. Studio's video capture (the MCP `video_capture` tool) stops at 30 s, so record twice: once from the start, once with `FromShot = 6`. Each recording is a 1264×720 file under `~/Library/Roblox/tmp-capture-storage/mcp/`; copy them to `out/partA.mp4` and `out/partB.mp4`.
+4. Find where each part starts (when the black cover lifts): `python3 tools/find_start.py out/partA.mp4` (same for partB).
+5. Captions, name labels, the end banner, and the plan: `python3 tools/captions.py 429.5 0 405 720 out/partA.mp4:<startA>:18.2 out/partB.mp4:<startB>:20.2` (crop x y w h of the 9:16 strip, then each part with its start and length: shots 1–5 last 18.2 s, shots 6–8 last 20.2 s).
+6. `out/mux out/plan.json` writes `out/PowerKick.mp4` (1080×1920, 30 fps, AAC audio). Check frames with `out/grab out/PowerKick.mp4 out/frame 5 12 33`, or `python3 tools/sheet.py` for a contact sheet of a recording.
+
 ## Work on one shot
 In `ad-studio/settings.luau`, set `OnlyShot = 5` (or the shot's name). Play then loops just that shot. `Speed = 0.5` plays it at half speed. `FreezeAt = 2` stops the clock 2 seconds into the shot so you can look at one frame. Set `OnlyShot` and `FreezeAt` back to `nil` before recording.
 
