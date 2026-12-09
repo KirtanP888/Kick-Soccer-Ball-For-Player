@@ -115,6 +115,9 @@ Config.RemovedUpgrades = {
 }
 Config.SellMultiplier = 20 -- sell value = income per second * this
 Config.GoldenChance = 0.03
+-- Every footballer earns this much more than its rarity's base income above (a straight
+-- 1.25x raise across the whole roster)
+Config.PlayerIncomeBoost = 1.25
 Config.GoldenMultiplier = 3
 Config.GoldenOvrBonus = 3
 Config.KickCooldown = 1.0
