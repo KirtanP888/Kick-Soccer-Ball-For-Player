@@ -1119,7 +1119,7 @@ Remotes.BallKicked.OnClientEvent:Connect(
 		-- not at the top: this script is at Luau's 200-locals limit.)
 		local GoalFx = require(script.Parent:WaitForChild("GoalFx"))
 		local restZone = Config.ZoneForDistance(math.max(0, restPos.Z))
-		local goalColor = Config.Rarities[math.min(restZone, #Config.Rarities)].color
+		local goalColor = Config.ZoneColor(restZone)
 		-- The server rolls which goal this kick gets, so everyone watching sees the same one
 		local goalStyle = Config.GoalStyles[style.goal or 0]
 		local goal = GoalFx.Spawn(restPos, dir, goalColor, roll, true, goalStyle and goalStyle.name)
@@ -1292,8 +1292,7 @@ Remotes.BallKicked.OnClientEvent:Connect(
 
 			if mine then
 				distanceLabel.Text = string.format("%d studs", math.max(0, pos.Z - start.Z))
-				distanceLabel.TextColor3 =
-					Config.Rarities[math.min(Config.ZoneForDistance(math.max(0, pos.Z)), #Config.Rarities)].color
+				distanceLabel.TextColor3 = Config.ZoneColor(Config.ZoneForDistance(math.max(0, pos.Z)))
 				-- Behind the net, watching it fall out of the sky toward the goal. The chase
 				-- camera stays on the ball for most of the flight and only cuts over for the
 				-- last stretch of the drop, once the ball is low and near enough to read clearly
@@ -1330,7 +1329,13 @@ Remotes.BallKicked.OnClientEvent:Connect(
 					end
 					camTarget = CFrame.lookAt(eye, aim)
 				elseif t < flight + rollTime and not scored then
-					-- Chase the bounce and roll, easing down behind the ball
+					-- Chase the bounce and roll, easing down behind the ball. After a far kick the
+					-- ball rolls thousands of studs in a couple of seconds, so (as in the flight) the
+					-- camera is carried along with it and the easing only moves it into place.
+					if not cutToLanding and chasePrev and camMode ~= "default" then
+						camera.CFrame += pos - chasePrev
+					end
+					chasePrev = pos
 					camTarget = CFrame.lookAt(pos + Vector3.new(4, 12, -34), pos)
 				end
 			end
