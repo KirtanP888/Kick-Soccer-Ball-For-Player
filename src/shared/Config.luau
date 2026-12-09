@@ -299,7 +299,7 @@ Config.FeatureTips = {
 	training = {
 		title = "TRAINING GROUND",
 		lines = {
-			"Pick Penalty or Free Kick, then aim at the goal.",
+			"Pick a shot type, then aim at the goal.",
 			"Stop the power bar in the sweet spot. Top corners pay double!",
 			"Every goal earns cash. Balls come back over time: upgrade for more.",
 		},
