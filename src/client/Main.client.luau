@@ -2004,7 +2004,7 @@ task.spawn(function()
 	while true do
 		task.wait(2)
 		local folder = workspace:FindFirstChild("Footballers")
-		local mult = Config.IncomeMultiplier(data and data.rebirths)
+		local mult = player:GetAttribute("IncomeMult") or Config.IncomeMultiplier(data and data.rebirths)
 		if folder then
 			for _, m in folder:GetChildren() do
 				if
@@ -2048,6 +2048,15 @@ end)
 
 local upPanel = Ui.panel("Upgrades", Color3.fromRGB(255, 160, 30), Vector2.new(660, 620))
 local upRows = {}
+-- Club Level readout in the panel header (kept on the panel table: no spare top-level locals)
+upPanel.club = text({
+	Text = "",
+	Size = UDim2.fromOffset(260, 30),
+	Position = UDim2.new(1, -330, 0, 17),
+	TextXAlignment = Enum.TextXAlignment.Right,
+	TextColor3 = Color3.fromRGB(255, 220, 120),
+	Parent = upPanel.header,
+})
 local upOrder = table.clone(Config.UpgradeOrder)
 table.insert(upOrder, "Rebirth")
 local upScroll = new("ScrollingFrame", {
@@ -2123,7 +2132,15 @@ for i, name in upOrder do
 					titleColor
 				)
 			else
-				toast(u.display .. " upgraded!", Color3.fromRGB(120, 255, 140))
+				toast(
+					string.format(
+						"%s upgraded!  Club Lv %d: income x%.2f",
+						u.display,
+						Config.ClubLevel(data),
+						Config.ClubIncomeMultiplier(data)
+					),
+					Color3.fromRGB(120, 255, 140)
+				)
 			end
 			refreshUpgrades()
 			refreshHud()
@@ -2165,6 +2182,8 @@ function refreshUpgrades()
 		return
 	end
 	local money = player:GetAttribute("Money") or 0
+	upPanel.club.Text =
+		string.format("Club Lv %d  -  income x%.2f", Config.ClubLevel(data), Config.ClubIncomeMultiplier(data))
 	for name, row in upRows do
 		if name == "Rebirth" then
 			local cost = Config.RebirthCost(data.rebirths)

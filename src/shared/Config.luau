@@ -7,10 +7,10 @@ Config.Rarities = {
 	{ name = "Uncommon", color = Color3.fromRGB(90, 220, 90), income = 6, scale = 1.5, minOvr = 65 },
 	{ name = "Rare", color = Color3.fromRGB(60, 150, 255), income = 15, scale = 1.55, minOvr = 72 },
 	{ name = "Epic", color = Color3.fromRGB(180, 80, 255), income = 40, scale = 1.6, minOvr = 78 },
-	{ name = "Legendary", color = Color3.fromRGB(255, 195, 40), income = 120, scale = 1.7, minOvr = 83 },
-	{ name = "Mythic", color = Color3.fromRGB(255, 60, 100), income = 400, scale = 1.85, minOvr = 87 },
-	{ name = "Icon", color = Color3.fromRGB(255, 245, 200), income = 1000, scale = 1.95, minOvr = 90 },
-	{ name = "GOAT", color = Color3.fromRGB(0, 255, 230), income = 2500, scale = 2.1, minOvr = 99 },
+	{ name = "Legendary", color = Color3.fromRGB(255, 195, 40), income = 250, scale = 1.7, minOvr = 83 },
+	{ name = "Mythic", color = Color3.fromRGB(255, 60, 100), income = 1200, scale = 1.85, minOvr = 87 },
+	{ name = "Icon", color = Color3.fromRGB(255, 245, 200), income = 5000, scale = 1.95, minOvr = 90 },
+	{ name = "GOAT", color = Color3.fromRGB(0, 255, 230), income = 20000, scale = 2.1, minOvr = 99 },
 }
 Config.RarityIndex = {}
 for i, r in Config.Rarities do
@@ -173,9 +173,9 @@ function Config.RollTime(carry: number, roll: number): number
 end
 
 -- Rebirth: resets cash, upgrades and squad for a permanent income boost.
-Config.RebirthBase = 25000000
+Config.RebirthBase = 50000000
 Config.RebirthGrowth = 4
-Config.RebirthBonus = 0.5 -- +50% income per rebirth
+Config.RebirthBonus = 1 -- +100% income per rebirth
 
 function Config.RebirthCost(rebirths: number): number
 	return math.floor(Config.RebirthBase * Config.RebirthGrowth ^ rebirths)
@@ -183,6 +183,26 @@ end
 
 function Config.IncomeMultiplier(rebirths: number?): number
 	return 1 + Config.RebirthBonus * (rebirths or 0)
+end
+
+-- Club Level: every upgrade level you've bought (Power, Luck, Bounce, Squad Size) raises
+-- your squad's income once you're past the first ClubLevelFree levels. The bonus grows with
+-- the square of the levels past that, so the early game is untouched but the late game
+-- reaches tens of thousands per second and up. It resets with your upgrades on rebirth.
+Config.ClubLevelFree = 30
+Config.ClubLevelScale = 30 -- this many levels past the free ones doubles income; x5 at twice it
+
+function Config.ClubLevel(data): number
+	local total = 0
+	for _, name in Config.UpgradeOrder do
+		total += (data and data[Config.Upgrades[name].key]) or 0
+	end
+	return total
+end
+
+function Config.ClubIncomeMultiplier(data): number
+	local over = math.max(0, Config.ClubLevel(data) - Config.ClubLevelFree)
+	return 1 + (over / Config.ClubLevelScale) ^ 2
 end
 
 -- Early hook: on these lifetime kicks the catch is at least this rarity, so every new
