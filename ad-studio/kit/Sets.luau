@@ -284,13 +284,13 @@ function Sets.night()
 	spot.Face = Enum.NormalId.Bottom
 	spot.Angle = 95
 	spot.Range = 50
-	spot.Brightness = 9
+	spot.Brightness = 5
 	spot.Color = rgb(255, 205, 140)
 	spot.Shadows = true
 	spot.Parent = bulb
 	local glow = Instance.new("PointLight")
 	glow.Range = 18
-	glow.Brightness = 2.5
+	glow.Brightness = 1.2
 	glow.Color = rgb(255, 205, 140)
 	glow.Parent = bulb
 	-- Moths in the light

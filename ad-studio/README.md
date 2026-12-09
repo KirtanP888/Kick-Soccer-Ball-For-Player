@@ -25,30 +25,21 @@ To edit shot lists while Studio is open, also run `rojo serve ad-studio/ad.proje
 
 If the Device emulator is awkward, set `Letterbox = true` in `ad-studio/settings.luau`. You get black bars and a 9:16 strip in the middle of the normal window to record. The Roblox menu button may still show in a corner; crop it in CapCut.
 
-## Make the finished MP4 (voice, sounds, captions)
-Everything goes in `ad-studio/out/` (gitignored). From `ad-studio/`:
+## Make the finished MP4 (voice, sounds, subtitles)
+Working files go in `ad-studio/out/`, the video in `output/` at the repo root (both gitignored). From `ad-studio/`:
 
-1. Build the tools once:
+1. Build the tools once (needs macOS 26 and Python with numpy and Pillow):
 ```bash
-swiftc -O tools/tts.swift -o out/tts && swiftc -O tools/grab.swift -o out/grab && swiftc -O tools/mux.swift -o out/mux
+swiftc -O tools/tts.swift -o out/tts && swiftc -O tools/grab.swift -o out/grab && swiftc -O tools/mux.swift -o out/mux && swiftc -parse-as-library -O tools/words.swift -o out/words
 ```
-2. Voice, sound effects and beat: `python3 tools/build_audio.py` writes `out/mix.wav` and `out/timeline.json`. The voice lines and their start times are at the top of that file; the shot times in `videos/PowerKick.luau` follow them.
-3. Record with `Letterbox = true`. Studio's video capture (the MCP `video_capture` tool) stops at 30 s, so record twice: once from the start, once with `FromShot = 6`. Each recording is a 1264×720 file under `~/Library/Roblox/tmp-capture-storage/mcp/`; copy them to `out/partA.mp4` and `out/partB.mp4`.
-4. Find where each part starts (when the black cover lifts): `python3 tools/find_start.py out/partA.mp4` (same for partB).
-5. Captions, name labels, the end banner, and the plan: `python3 tools/captions.py 429.5 0 405 720 out/partA.mp4:<startA>:18.2 out/partB.mp4:<startB>:20.2` (crop x y w h of the 9:16 strip, then each part with its start and length: shots 1–5 last 18.2 s, shots 6–8 last 20.2 s).
-6. `out/mux out/plan.json` writes `out/PowerKick.mp4` (1080×1920, 30 fps, AAC audio). Check frames with `out/grab out/PowerKick.mp4 out/frame 5 12 33`, or `python3 tools/sheet.py` for a contact sheet of a recording.
-
-### With a recorded voice-over instead of the TTS voice
-Reuses the same two recordings; nothing is re-recorded. From `ad-studio/`:
-
-1. Put the voice-over, the huss sound (`huss.mp3`) and the background music in `out/in/`. Each voice-over has an entry in `VOICES` in `tools/build_vo.py`: its file, the pause length that separates two stretches of speech, and which lines the speaker ran together in each stretch.
-2. `python3 tools/build_vo.py --voice rant --music out/in/town_music.mp3 --dir out/v3` writes `mix.wav` and `timeline.json` there (without `--music` it uses the synthesized beat):
-   - It splits the voice at its silences. Each line starts at its time in `LINES`, keeping the speaker's own pace. Lines spoken with no pause between them stay joined.
-   - Word times for the captions come from the voice itself (`tools/align.py`), not from the script.
-   - The six night wall kicks are re-spaced `KICK_EVERY` seconds apart, so the montage gets longer (`TIMEMAP`) and everything after it moves later. A full huss burst plays on each kick after "Working...".
-   - Music and effects are turned down under the voice.
-3. `python3 tools/captions.py --dir out/v3 --out ../output/final_short_v3.mp4 429.5 0 405 720 out/partA2.mp4:1.02:18.2 out/partB2.mp4:0.952:20.2` makes the captions and the plan. It cuts the night footage between kicks and speeds up or slows down each piece to match `TIMEMAP`.
-4. `out/mux out/v3/plan.json` writes `output/final_short_v3.mp4` at the repo root (gitignored).
+2. Put the voice-over, `huss.mp3` and the music in `out/in/`. Each voice-over has an entry in `VOICES` in `tools/build_vo.py`: its file, the pause that separates two stretches of speech, and which lines were spoken in one go.
+3. `python3 tools/build_vo.py --voice rant --music out/in/town_music.mp3 --dir out/v4` writes `mix.wav` and `timeline.json` there. Line times, sound-effect times and the huss spacing are in that file, and match the shots in `videos/PowerKick.luau`. Word times come from the voice itself.
+4. Record in Studio with `Letterbox = true` and `ShotHold = 1` in `settings.luau`. Studio's video capture (the MCP `video_capture` tool) stops at 30 s, so record twice: once from the start (stop after shot 5), once with `FromShot = 6`.
+   - Keep the Studio window in front the whole time. It stops drawing when it's hidden.
+   - Start the capture about 7 s after pressing Play. Studio resizes its view just after Play, and that ends a capture.
+   - Recordings land in `~/Library/Roblox/tmp-capture-storage/mcp/`; copy them to `out/v4/A.mp4` and `out/v4/B.mp4`.
+5. `python3 tools/captions.py --dir out/v4 --out ../output/final_short_v4.mp4 out/v4/A.mp4 out/v4/B.mp4` finds the shots, cuts out the black between them, draws the subtitles and end banner, and writes the plan.
+6. `out/mux out/v4/plan.json` writes the video (1080x1920, 30 fps). Check frames with `out/grab ../output/final_short_v4.mp4 out/frame 5 12 33`.
 
 ## Work on one shot
 In `ad-studio/settings.luau`, set `OnlyShot = 5` (or the shot's name). Play then loops just that shot. `Speed = 0.5` plays it at half speed. `FreezeAt = 2` stops the clock 2 seconds into the shot so you can look at one frame. Set `OnlyShot` and `FreezeAt` back to `nil` before recording.

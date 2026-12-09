@@ -1,11 +1,11 @@
 """Word timings for a recorded voice line, from the speech itself.
 
 Splits a recording into lines at its silences, then times each line's words by aligning it
-(MFCC + dynamic time warping) to the same line spoken by a macOS voice, whose word start
-times AVSpeechSynthesizer reports. Each word start is then nudged to the nearest dip in the
-recording's loudness, so captions pop on where the word really begins.
+(MFCC + dynamic time warping) to the same line spoken by several macOS voices, whose word start
+times AVSpeechSynthesizer reports, and taking the median. macOS's on-device transcriber
+(tools/words.swift) gives a rough position for each word, which keeps the alignment on track.
 
-Used by tools/build_vo.py. Needs out/tts (swiftc -O tools/tts.swift -o out/tts).
+Used by tools/build_vo.py. Needs out/tts and out/words.
 """
 import json
 import os
@@ -97,9 +97,9 @@ def mfcc(x, n=13):
     return np.hstack([c, d * 0.5])
 
 
-def dtw_path(a, b):
+def dtw_path(a, b, extra=0.0):
     """Index pairs (i, j) of the cheapest monotonic alignment of feature rows a and b."""
-    cost = np.sqrt(((a[:, None, :] - b[None, :, :]) ** 2).sum(-1))
+    cost = np.sqrt(((a[:, None, :] - b[None, :, :]) ** 2).sum(-1)) + extra
     n, m = cost.shape
     acc = np.full((n + 1, m + 1), np.inf)
     acc[0, 0] = 0
@@ -143,39 +143,53 @@ def trim_silence(x, thr=0.01):
     return x[a:b], a / SR
 
 
-def word_times(seg, text, cache, tts_bin):
-    """[{word, start, end}] in seconds from the start of seg, for the words of text."""
-    ref, rwords = reference(text, cache, tts_bin)
-    ref, shift = trim_silence(ref)
-    fa, fb = mfcc(ref), mfcc(seg)
-    path = dtw_path(fa, fb)
-    # map a reference time to the recording time through the path (mean j for that i)
-    by_i = {}
-    for i, j in path:
-        by_i.setdefault(i, []).append(j)
+def transcribe(wav, tool, cache_json):
+    """[(start, word)] from macOS's on-device transcriber (tools/words.swift). Right words, rough times."""
+    if not os.path.exists(cache_json) or os.path.getmtime(cache_json) < os.path.getmtime(wav):
+        r = subprocess.run([tool, wav], check=True, capture_output=True, text=True).stdout
+        rows = [l.split(None, 2) for l in r.splitlines() if l[:1].isdigit()]
+        json.dump([[float(x[0]), x[2].strip()] for x in rows], open(cache_json, "w"))
+    return [tuple(x) for x in json.load(open(cache_json))]
 
-    def to_seg(t):
-        i = int(round(t / HOP))
-        i = min(max(i, 0), len(fa) - 1)
-        return min(by_i[i]) * HOP
 
-    env = rms_env(seg)
-    starts = []
-    for k, w in enumerate(rwords):
-        t = to_seg(max(0.0, w["t"] - shift)) if k > 0 else 0.0
-        if k > 0:
-            # nudge to the quietest frame within 60 ms, the gap or dip before the word
-            c = int(round(t / HOP))
-            lo, hi = max(1, c - 6), min(len(env) - 1, c + 7)
-            if hi > lo:
-                c = lo + int(np.argmin(env[lo:hi]))
-            t = c * HOP
-        starts.append(t)
-    for k in range(1, len(starts)):  # keep order with at least 60 ms per word
-        starts[k] = max(starts[k], starts[k - 1] + 0.06)
-    dur = len(seg) / SR
-    out = []
-    for k, w in enumerate(rwords):
-        end = starts[k + 1] if k + 1 < len(starts) else dur
-        out.append({"word": w["word"], "start": round(starts[k], 3), "end": round(end, 3)})
-    return out
+def plain(word):
+    return "".join(c for c in word.lower() if c.isalnum())
+
+
+VOICES = ["Reed", "Samantha", "Fred", "Ralph", "Junior", "Kathy", "Eddy", "Rocko"]
+MIN_WORD = 0.1
+
+
+def word_times(seg, text, cache, tts_bin, rough):
+    """[{word, start, end}] in seconds from the start of seg. rough: the transcriber's start for
+    each word, also from the start of seg; it keeps the alignment from wandering."""
+    tokens = text.split()
+    fb = mfcc(seg)
+    tb = np.arange(len(fb)) * HOP
+    votes = []
+    for voice in VOICES:
+        ref, rwords = reference(text, cache, tts_bin, voice)
+        if len(rwords) != len(tokens):
+            continue
+        ref, shift = trim_silence(ref)
+        fa = mfcc(ref)
+        at = np.array([max(0.0, w["t"] - shift) for w in rwords])
+        # where the transcriber expects each reference frame; it runs about 0.12 s early
+        want = np.interp(np.arange(len(fa)) * HOP, np.append(at, len(fa) * HOP),
+                         np.append(np.clip(np.array(rough) + 0.12, 0, tb[-1]), tb[-1]))
+        off = np.maximum(0, np.abs(tb[None, :] - want[:, None]) - 0.15)
+        by = {}
+        for i, j in dtw_path(fa, fb, off * 40):
+            by.setdefault(i, []).append(j)
+        votes.append([np.mean(by[min(int(round(t / HOP)), len(fa) - 1)]) * HOP for t in at])
+    st = np.median(votes, axis=0)
+    onset = np.argmax(rms_env(seg) > 0.02) * HOP
+    st[0] = onset
+    for _ in range(50):  # at least MIN_WORD each, sharing the push between neighbours
+        for k in range(1, len(st)):
+            short = MIN_WORD - (st[k] - st[k - 1])
+            if short > 0:
+                st[k - 1] -= short / 2 if k > 1 else 0
+                st[k] += short / 2 if k > 1 else short
+    ends = list(st[1:]) + [len(seg) / SR]
+    return [{"word": w, "start": round(float(a), 3), "end": round(float(b), 3)} for w, a, b in zip(tokens, st, ends)]

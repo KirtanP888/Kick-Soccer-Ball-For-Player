@@ -185,7 +185,9 @@ end
 ------------------------------------------------------------------------
 
 local blur
-local function playShot(shot, settings)
+-- hold: seconds to sit on the first frame behind the black cover before the shot starts. A new
+-- avatar's hair takes a moment to show, and the first scene takes about 4 s to draw its lights.
+local function playShot(shot, settings, hold: number?)
 	local set = Sets.get(shot.set)
 	Sets.light(shot.lighting or set.lighting)
 	local ctx = newCtx(set)
@@ -215,14 +217,27 @@ local function playShot(shot, settings)
 	local lastDir
 	local seed = math.random() * 100
 
+	if hold then
+		cover.Visible = true
+	end
+	local startAt = os.clock() + (hold or 0)
+
 	local function frame(dt)
 		dt *= speed
+		local waiting = os.clock() < startAt
+		if waiting then
+			dt = 0
+		elseif hold then
+			hold = nil
+			dt = 0
+			cover.Visible = false
+		end
 		if settings.FreezeAt and ctx.t >= settings.FreezeAt then
 			dt = 0
 		end
 		ctx.t += dt
 		local t = ctx.t
-		while actions[nextAction] and (actions[nextAction].at or 0) <= t do
+		while not waiting and actions[nextAction] and (actions[nextAction].at or 0) <= t do
 			Actions.run(ctx, actions[nextAction])
 			nextAction += 1
 		end
@@ -253,7 +268,7 @@ local function playShot(shot, settings)
 		lastDir = dir.Unit
 	end
 
-	-- First frame before anything is drawn, so the cut is clean
+	-- First frame before anything is drawn, so the cut is clean (with a hold, the cover is up)
 	frame(0)
 	RunService:BindToRenderStep("AdShot", Enum.RenderPriority.Camera.Value + 1, frame)
 	while ctx.t < dur do
@@ -300,12 +315,12 @@ function Runner.play(video, settings)
 		Sets.get(shot.set)
 		task.wait()
 	end
-	task.wait(settings.PreRoll or 2)
-	cover.Visible = false
+	local hold: number? = settings.PreRoll or 2
 
 	repeat
 		if only then
-			playShot(only, settings)
+			playShot(only, settings, hold)
+			hold = settings.ShotHold
 		else
 			local first = 1
 			if settings.FromShot ~= nil then
@@ -317,7 +332,8 @@ function Runner.play(video, settings)
 			end
 			for i = first, #video.shots do
 				local shot = video.shots[i]
-				local ok, err = pcall(playShot, shot, settings)
+				local ok, err = pcall(playShot, shot, settings, hold)
+				hold = settings.ShotHold
 				if not ok then
 					warn("[AdStudio] shot " .. i .. " (" .. tostring(shot.name) .. ") failed:", err)
 				end

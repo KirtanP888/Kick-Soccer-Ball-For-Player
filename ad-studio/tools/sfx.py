@@ -1,5 +1,4 @@
-"""Synthesized sound effects and the background beat for the ad mixes (tools/build_audio.py,
-tools/build_vo.py). Everything is mono float at SR; place() adds a sound into a track."""
+"""Synthesized sound effects and the background beat for the ad mix (tools/build_vo.py). Everything is mono float at SR; place() adds a sound into a track."""
 import math
 import os
 import subprocess
