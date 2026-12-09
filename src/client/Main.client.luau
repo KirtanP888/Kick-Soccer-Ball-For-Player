@@ -275,7 +275,7 @@ function refreshHud()
 	)
 	-- Next stadium bar: fills as Kick Power and Bounce push your full kick toward the next zone
 	local nextZone = zone + 1
-	local color = Config.Rarities[math.min(zone, #Config.Rarities)].color
+	local color = Config.ZoneColor(zone)
 	if nextZone > #Config.Zones then
 		local a = math.clamp(reach / Config.PitchLength, 0, 1)
 		zoneFill.Size = UDim2.fromScale(a, 1)
@@ -357,7 +357,7 @@ local function rebuildTicks()
 	for zi = 2, #Config.Zones do
 		local frac = (Config.ZoneStart(zi) / rollAvg + 4) / maxD
 		if frac <= 1 then
-			local color = Config.Rarities[math.min(zi, #Config.Rarities)].color
+			local color = Config.ZoneColor(zi)
 			local y = 6 + (BAR_H - 12) * (1 - frac)
 			new("Frame", {
 				Size = UDim2.new(1, 0, 0, 3),
@@ -1404,7 +1404,7 @@ celebrateStadium = function(zone: number): boolean
 		return false
 	end
 	bestZoneSeen = zone
-	local color = Config.Rarities[math.min(zone, #Config.Rarities)].color
+	local color = Config.ZoneColor(zone)
 	flashScreen(color, 0.55, 0.9)
 	confetti({ color, Color3.new(1, 1, 1), Color3.fromRGB(255, 220, 80) })
 	shake(1.4, 0.5)
