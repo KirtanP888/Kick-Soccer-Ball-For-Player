@@ -1378,6 +1378,9 @@ local CELEB_NAMES = {
 	rainbow = "Rainbow flick!",
 	bicycle = "Bicycle kick!",
 	skyhigh = "Sky-high volley!",
+	dive = "Superman dive!",
+	robot = "The Robot!",
+	cartwheel = "Cartwheels!",
 }
 local RAINBOW = ColorSequence.new({
 	ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 80, 80)),
@@ -1970,10 +1973,11 @@ local function revealMoment(result)
 	task.delay(0.14, function()
 		fovTarget = 62
 	end)
+	-- (capped for Legendary and up: their cutscene flashes on every cut as well)
 	flashScreen(
 		if e.rarity >= 4 then rarity.color else Color3.new(1, 1, 1),
-		0.35 + e.rarity * 0.07,
-		0.5 + e.rarity * 0.08
+		math.min(0.35 + e.rarity * 0.07, 0.6),
+		math.min(0.5 + e.rarity * 0.08, 0.7)
 	)
 	shake(0.4 + e.rarity * 0.32, 0.3 + e.rarity * 0.07)
 	if model and model.PrimaryPart then

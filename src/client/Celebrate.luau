@@ -190,10 +190,12 @@ function Celebrate.Play(model: Model, rarity: number, golden: boolean, api): num
 	grade.Contrast = 0.4
 	grade.Saturation = -0.6
 	at(my, 0.12, function()
-		grade.Brightness = 0.25 + 0.2 * x
-		grade.Contrast = 0.35
-		grade.Saturation = 0.5
-		grade.TintColor = Color3.new(1, 1, 1):Lerp(color, 0.35)
+		-- Kept gentle: the shots are close on a gold player in front of a neon net, and a
+		-- strong grade washes the frame out to one colour
+		grade.Brightness = 0.1 + 0.1 * x
+		grade.Contrast = 0.3
+		grade.Saturation = 0.3
+		grade.TintColor = Color3.new(1, 1, 1):Lerp(color, 0.15)
 		tween(grade, beat, { Brightness = 0.05, Saturation = 0.25 })
 	end)
 	Ui.sound(S.Boom, 1, 0.3)
@@ -247,9 +249,9 @@ function Celebrate.Play(model: Model, rarity: number, golden: boolean, api): num
 			api.snap(from, fov)
 			api.glide(to, 1.2, fov - 6)
 			local tint = if rainbowMode then rainbow(i / beats) else (if i % 2 == 0 then Color3.new(1, 1, 1) else color)
-			api.flash(tint, 0.4 + 0.2 * x, 0.3)
+			api.flash(tint, 0.16 + 0.1 * x, 0.22)
 			api.shake(1.2 + 2.2 * x * k + 0.4 * k, 0.4 + 0.2 * x, if i % 2 == 0 then side else -look)
-			grade.TintColor = Color3.new(1, 1, 1):Lerp(tint, 0.3 + 0.2 * x)
+			grade.TintColor = Color3.new(1, 1, 1):Lerp(tint, 0.1 + 0.1 * x)
 			grade.Contrast = 0.35 + 0.2 * k
 			tween(grade, beat, { TintColor = Color3.new(1, 1, 1):Lerp(color, 0.15), Contrast = 0.15 })
 			volley(8 + math.floor(14 * x * k + 4 * k), 90 + 220 * x, 0.6 + 1.6 * x, if rainbowMode then nil else tint)
