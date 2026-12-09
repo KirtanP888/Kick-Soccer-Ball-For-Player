@@ -1,4 +1,4 @@
-# Kick For Players
+# Power Kick
 
 Roblox game: kick a soccer ball down the pitch, a parody footballer runs to it and joins your squad, and your squad earns cash for upgrades.
 

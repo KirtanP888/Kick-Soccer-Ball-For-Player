@@ -3364,7 +3364,7 @@ local tutWelcome = new("Frame", {
 }, { corner(20), new("UIStroke", { Thickness = 4, Color = Color3.fromRGB(255, 220, 90) }) })
 local welcomeScale = new("UIScale", { Parent = tutWelcome })
 text({
-	Text = "WELCOME TO KICK FOR PLAYERS!",
+	Text = "WELCOME TO POWER KICK!",
 	Size = UDim2.new(1, -30, 0, 40),
 	Position = UDim2.fromOffset(15, 16),
 	TextColor3 = Color3.fromRGB(255, 220, 90),
