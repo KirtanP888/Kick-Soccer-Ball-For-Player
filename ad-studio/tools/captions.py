@@ -1,30 +1,33 @@
 """Renders the captions, name labels and end banner as full-frame PNGs and writes the plan
 for tools/mux.swift.
 
-Run from ad-studio/:  python3 tools/captions.py <crop x y w h> <recording:trim:duration> ...
+Run from ad-studio/:  python3 tools/captions.py [--dir out/v2] [--out file.mp4] <crop x y w h> <recording:trim:duration> ...
 (one recording:trim:duration per part, in order; trim is where the part starts in that recording)
-Reads out/timeline.json (from tools/build_audio.py). Writes out/overlays/*.png and out/plan.json.
+Reads <dir>/timeline.json (from tools/build_audio.py, or tools/build_vo.py for a recorded voice)
+and writes <dir>/overlays/*.png and <dir>/plan.json; --dir defaults to out/.
+If the timeline has a "timemap" (recorded time -> finished time, from build_vo.py), the parts are
+cut into pieces at its points and each piece is played at the length the map gives it; the
+labels and banner, which are in recorded time, move with it.
 """
+import argparse
 import json
 import os
 import re
-import sys
 
 from PIL import Image, ImageDraw, ImageFont
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "..", "out")
 OV = os.path.join(OUT, "overlays")
-os.makedirs(OV, exist_ok=True)
 W, H = 1080, 1920
 FONT = "/System/Library/Fonts/Supplemental/Arial Black.ttf"
 YELLOW = (255, 221, 0, 255)
 WHITE = (255, 255, 255, 255)
 BLACK = (0, 0, 0, 255)
 # Words drawn in yellow
-KEYWORDS = {"legendary", "goat", "pessi", "penaldo", "mbayype", "noob", "power", "kick"}
+KEYWORDS = {"legendary", "goat", "aura", "pessi", "penaldo", "mbayype", "noob", "power", "kick"}
 
-# On-screen labels (text, start, end): names when the stars appear, GOAT when it erupts.
+# On-screen labels (text, start, end), in the recorded video's time: names when the stars appear, GOAT when it erupts.
 LABELS = [
     ("BRONZE NOOB", 7.45, 8.5),
     ("PESSI", 10.8, 12.1),
@@ -107,43 +110,90 @@ def chunks(words):
     return out
 
 
+def remapper(tl):
+    knots = tl.get("timemap")
+    if not knots:
+        return lambda t: t
+    shift = knots[-1][1] - knots[-1][0]
+
+    def remap(t):
+        if t >= knots[-1][0]:
+            return t + shift
+        for (a0, b0), (a1, b1) in zip(knots, knots[1:]):
+            if a0 <= t <= a1:
+                return b0 + (t - a0) * (b1 - b0) / (a1 - a0)
+        return t
+
+    return remap
+
+
+def cut_pieces(segments, tl, remap):
+    """Splits the parts at the timemap's points; each piece gets "play", its finished length."""
+    cuts = sorted({k[0] for k in tl.get("timemap", [])})
+    out, at = [], 0.0
+    for seg in segments:
+        a, b = at, at + seg["duration"]
+        pts = [a] + [c for c in cuts if a < c < b] + [b]
+        for p0, p1 in zip(pts, pts[1:]):
+            piece = {"video": seg["video"], "trim": round(seg["trim"] + p0 - a, 4), "duration": round(p1 - p0, 4)}
+            play = remap(p1) - remap(p0)
+            if abs(play - (p1 - p0)) > 1e-3:
+                piece["play"] = round(play, 4)
+            out.append(piece)
+        at = b
+    return out
+
+
 def main():
-    crop = [float(v) for v in sys.argv[1:5]]
+    global OUT, OV
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--dir", default=OUT)
+    ap.add_argument("--out")
+    ap.add_argument("crop", nargs=4, type=float)
+    ap.add_argument("parts", nargs="+")
+    args = ap.parse_args()
+    OUT = args.dir
+    OV = os.path.join(OUT, "overlays")
+    os.makedirs(OV, exist_ok=True)
+    crop = args.crop
     segments = []
-    for arg in sys.argv[5:]:
+    for arg in args.parts:
         video, trim, dur = arg.rsplit(":", 2)
         segments.append({"video": os.path.abspath(video), "trim": float(trim), "duration": float(dur)})
     tl = json.load(open(os.path.join(OUT, "timeline.json")))
+    remap = remapper(tl)
+    segments = cut_pieces(segments, tl, remap)
     overlays = []
     phrases = tl["phrases"]
+    if isinstance(phrases, list):
+        phrases = {str(i): p for i, p in enumerate(phrases)}
     by_line = {}
     for w in tl["words"]:
         by_line.setdefault(w["line"], []).append(w)
     caps = []
     for li, ws in sorted(by_line.items()):
         for c in chunks(ws):
-            caps.append({"words": [w["word"] for w in c], "start": c[0]["start"], "line_end": phrases[li]["end"]})
+            caps.append({"words": [w["word"] for w in c], "start": c[0]["start"], "line_end": phrases[str(li)]["end"]})
+    caps.sort(key=lambda c: c["start"])
     for i, c in enumerate(caps):
         end = c["line_end"] + 0.3
-        if i + 1 < len(caps):
-            end = min(end, caps[i + 1]["start"]) if caps[i + 1]["start"] < end + 0.6 else end
         if i + 1 < len(caps):
             end = min(end, caps[i + 1]["start"])
         overlays.append({"png": caption_png("cap%02d" % i, c["words"]), "start": c["start"], "end": end})
     for i, (text, s, e) in enumerate(LABELS):
-        overlays.append({"png": label_png("label%02d" % i, text), "start": s, "end": e})
-    overlays.append({"png": banner_png("banner", BANNER[0]), "start": BANNER[1], "end": BANNER[2]})
+        overlays.append({"png": label_png("label%02d" % i, text), "start": round(remap(s), 3), "end": round(remap(e), 3)})
+    overlays.append({"png": banner_png("banner", BANNER[0]), "start": round(remap(BANNER[1]), 3), "end": round(remap(BANNER[2]), 3)})
     plan = {
         "segments": segments,
         "audio": os.path.abspath(os.path.join(OUT, "mix.wav")),
-        "out": os.path.abspath(os.path.join(OUT, "PowerKick.mp4")),
+        "out": os.path.abspath(args.out or os.path.join(OUT, "PowerKick.mp4")),
         "duration": tl["duration"],
         "crop": crop,
         "size": [W, H],
         "overlays": [dict(o, png=os.path.abspath(o["png"])) for o in overlays],
     }
     json.dump(plan, open(os.path.join(OUT, "plan.json"), "w"), indent=1)
-    print("%d overlays, plan in out/plan.json" % len(overlays))
+    print("%d overlays, %d video pieces, plan in %s" % (len(overlays), len(segments), os.path.join(OUT, "plan.json")))
 
 
 main()

@@ -1,8 +1,8 @@
 // mux <plan.json>
 // Joins clips cut out of Studio recordings, crops and scales it to the output size, lays
 // full-frame PNG overlays (captions, labels, banner) on top at their times, adds the audio
-// track and writes an MP4. plan.json (made by tools/captions.py):
-//   { "segments": [ { "video": path, "trim": s, "duration": s }, ... ],
+// track and writes an MP4. A segment with "play" is sped up or slowed down to last that long. plan.json (made by tools/captions.py):
+//   { "segments": [ { "video": path, "trim": s, "duration": s, "play": s (optional) }, ... ],
 //     "audio": path, "out": path, "duration": s,
 //     "crop": [x, y, w, h] (source pixels, top-left origin), "size": [w, h],
 //     "overlays": [ { "png": path, "start": s, "end": s }, ... ] }
@@ -11,7 +11,7 @@ import AppKit
 import QuartzCore
 
 struct Overlay: Decodable { let png: String; let start: Double; let end: Double }
-struct Segment: Decodable { let video: String; let trim: Double; let duration: Double }
+struct Segment: Decodable { let video: String; let trim: Double; let duration: Double; let play: Double? }
 struct Plan: Decodable {
     let segments: [Segment]; let audio: String; let out: String
     let duration: Double
@@ -40,7 +40,13 @@ Task {
                 print("warning: \(seg.video) ends before trim + duration")
             }
             try vTrack.insertTimeRange(range, of: vSrc, at: at)
-            at = CMTimeAdd(at, range.duration)
+            if let play = seg.play {
+                let out = CMTime(seconds: play, preferredTimescale: 600)
+                vTrack.scaleTimeRange(CMTimeRange(start: at, duration: range.duration), toDuration: out)
+                at = CMTimeAdd(at, out)
+            } else {
+                at = CMTimeAdd(at, range.duration)
+            }
         }
 
         let aSrc = try await audio.loadTracks(withMediaType: .audio).first!
