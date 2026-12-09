@@ -562,12 +562,19 @@ function TradeUi.Init(deps)
 	api.getData = deps.getData or api.getData
 	api.confetti = deps.confetti or api.confetti
 	local opener = deps.button
-	opener.Activated:Connect(function()
+	local function open()
 		if state then
 			Ui.toggle(win)
 			drawWindow()
 		else
 			Ui.toggle(listPanel, drawList)
+		end
+	end
+	opener.Activated:Connect(open)
+	-- The Trading Hut by the kick line opens the same window
+	game:GetService("ProximityPromptService").PromptTriggered:Connect(function(prompt)
+		if prompt.Name == "TradeHutPrompt" then
+			open()
 		end
 	end)
 	Players.PlayerAdded:Connect(function()

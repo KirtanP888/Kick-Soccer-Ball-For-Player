@@ -1312,10 +1312,10 @@ local function groundY(z)
 	return if z < -27 and z > -117 then 0.8 elseif z < -11 and z > -186 then 0.6 else 0
 end
 
-local CELEBRATIONS = { "siuu", "kneeslide", "backflip", "airplane", "juggle", "skypoint" }
+local CELEBRATIONS = { "siuu", "kneeslide", "backflip", "airplane", "juggle", "skypoint", "dive", "robot", "cartwheel" }
 -- Ball tricks: rarer players are more likely to show off with one
 local TRICKS = { "rainbow", "bicycle", "skyhigh" }
-local CELEB_DUR = { rainbow = 1.7, bicycle = 2.1, skyhigh = 2.4 }
+local CELEB_DUR = { rainbow = 1.7, bicycle = 2.1, skyhigh = 2.4, dive = 2.2, robot = 2, cartwheel = 1.9 }
 local TRAP_TIME = 0.65 -- first touch: kill the ball dead before celebrating
 local SIGNATURE =
 	{ Pendaldo = "siuu", Pessi = "skypoint", Mbappy = "airplane", Ronaldinhoo = "juggle", Pelay = "backflip" }
@@ -1695,6 +1695,58 @@ local function celebrationFrame(r, t)
 		return look,
 			{ bob = jump, nod = -0.6 * math.sin(math.min(a * 2, 1) * math.pi), raise = if a > 0.6 then 1 else 0 },
 			at(lerp(0.3, 1.3, a), y)
+	elseif c == "dive" then
+		-- Superman: a few running steps, launch flat out, belly-slide on the grass with
+		-- both arms out in front, then pop up and throw the arms up. The ball goes too.
+		local run = math.clamp(t / 0.18, 0, 1)
+		local fly = math.clamp((t - 0.18) / 0.14, 0, 1)
+		local slideA = easeOut(math.clamp((t - 0.32) / 0.38, 0, 1))
+		local up = math.clamp((t - 0.78) / 0.12, 0, 1)
+		local fwd = run * 3 + fly * 3 + slideA * 7
+		local pitch = (math.sin(fly * math.pi / 2) - up) * math.pi / 2
+		local y = lerp(h, 0.7 * S, math.sin(fly * math.pi / 2) - up) + math.sin(fly * math.pi) * 1.5
+		local root = CFrame.lookAt(
+			Vector3.new(base.X, y, base.Z) + face * fwd,
+			Vector3.new(base.X, y, base.Z) + face * (fwd + 1)
+		) * CFrame.Angles(-pitch, 0, 0)
+		local flat = math.sin(fly * math.pi / 2) - up
+		local stride = if run < 1 then math.sin(t * 60) * 0.9 else 0
+		return root,
+			{
+				leg = stride,
+				arm = -stride,
+				raise = if t > 0.9 then 1 else flat,
+				nod = -0.6 * flat,
+			},
+			CFrame.new(r.pos + face * (fwd + 1.6 * S) + Vector3.new(0, 0.9, 0))
+	elseif c == "robot" then
+		-- The Robot: jerky stepped turns, arms locked at right angles, head ticking
+		local step = math.floor(t * 8)
+		local yaw = ({ 0, 0.5, 0.5, 0, -0.5, -0.5, 0, 0 })[step + 1] or 0
+		local tick = math.floor(t * 16) % 2
+		return look * CFrame.Angles(0, yaw, 0),
+			{
+				armL = 1.57,
+				armR = if step % 2 == 0 then 1.57 else 0.4,
+				bob = tick * 0.15,
+				turn = if step % 4 < 2 then 0.5 else -0.5,
+				legL = if step % 2 == 1 then 0.4 else 0,
+			},
+			ballRest
+	elseif c == "cartwheel" then
+		-- Two cartwheels: out to the side and back again
+		local out = t < 0.5
+		local a = easeOut(if out then t / 0.5 else (t - 0.5) / 0.5)
+		local spin = a * math.pi * 2 * (if out then 1 else -1)
+		local right = look.RightVector
+		local dx = (if out then a else 1 - a) * 7
+		-- Upside down the body pivots on the hands, so the hips rise
+		local lift = (1 - math.cos(spin)) / 2 * 2.6 * S
+		local root = CFrame.lookAt(
+			base + right * dx + Vector3.new(0, lift, 0),
+			base + right * dx + Vector3.new(0, lift, 0) + face
+		) * CFrame.Angles(0, 0, spin)
+		return root, { side = 1, raise = 0.6, legL = 0.5, legR = -0.5 }, ballRest
 	else -- skypoint
 		local hop = math.sin(math.clamp(t / 0.3, 0, 1) * math.pi) * 1.5
 		return look, { bob = hop, raise = 1 }, ballRest
@@ -1736,6 +1788,8 @@ RunService.Heartbeat:Connect(function(dt)
 			table.insert(cfs, ballCf)
 			if r.celebTime >= r.celebDur and r.celeb == "kneeslide" then
 				r.pos += r.face * 10
+			elseif r.celebTime >= r.celebDur and r.celeb == "dive" then
+				r.pos += r.face * 13
 			end
 			continue
 		end
