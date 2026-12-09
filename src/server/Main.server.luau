@@ -73,6 +73,7 @@ local NUMBER_KEYS = {
 	"rareCaught",
 	"wins",
 	"trainGoals",
+	"trainLevel",
 }
 
 -- Every upgrade level lives in the save under its Config key (power, luck, bounce...)
@@ -103,6 +104,7 @@ local function defaultData()
 		rareCaught = 0,
 		wins = 0,
 		trainGoals = 0,
+		trainLevel = 0, -- Training Ground upgrades (kept through rebirths)
 		life = {}, -- [track id] = goals of that track already claimed
 		squad = {},
 		discovered = {}, -- [id] = true at runtime
@@ -161,7 +163,8 @@ local function fromSave(saved)
 	data.bestLeague = math.clamp(math.floor(data.bestLeague), 1, #Config.TrophyLeagues)
 	data.bestZone = math.clamp(math.floor(data.bestZone), 1, #Config.Zones)
 	data.potion = math.clamp(data.potion, 0, Config.PotionMaxSeconds)
-	data.balls = math.clamp(math.floor(data.balls), 0, Training.MaxBalls)
+	data.trainLevel = math.clamp(math.floor(data.trainLevel), 0, Training.MaxLevel)
+	data.balls = math.clamp(math.floor(data.balls), 0, Training.MaxBallsFor(data.trainLevel))
 	-- Saves from before the tutorial existed: anyone who has already kicked skips it
 	if type(saved.tutorial) ~= "number" and data.kicks > 0 then
 		data.tutorial = Config.TutorialSteps
@@ -356,6 +359,7 @@ end
 
 local function incomeMultiplier(st): number
 	return Config.IncomeMultiplier(st.data.rebirths)
+		* Config.ClubIncomeMultiplier(st.data)
 		* (1 + Config.TrophyLeagues[leagueIndex(st)].income)
 		* (if hasPass(st, "DoubleCash") then Config.DoubleCashMultiplier else 1)
 end
@@ -602,6 +606,7 @@ local function snapshot(st)
 		daily = { claimable = claimable, streak = streak, reward = Config.DailyRewards[streak] },
 		quests = questSnapshot(st),
 		tutorial = d.tutorial,
+		trainLevel = d.trainLevel,
 		offline = st.offline,
 		life = lifeSnapshot(st),
 	}
@@ -1837,6 +1842,7 @@ Remotes.BuyUpgrade.OnServerInvoke = function(player, name)
 	if name == "Slots" then
 		refreshPads(st)
 	end
+	recomputeIncome(st) -- Club Level raises income with every upgrade
 	pushData(st)
 	return true, snapshot(st)
 end
@@ -2082,7 +2088,7 @@ end
 local function ballStatus(st)
 	local d = st.data
 	local nextIn
-	d.balls, d.ballsAt, nextIn = Training.Refill(d.balls, d.ballsAt, os.time())
+	d.balls, d.ballsAt, nextIn = Training.Refill(d.balls, d.ballsAt, os.time(), d.trainLevel)
 	return d.balls, nextIn
 end
 
@@ -2092,7 +2098,17 @@ local function trainingInfo(st)
 	for _, kind in Training.Order do
 		rewards[kind] = Training.Reward(kind, st.income)
 	end
-	return { balls = balls, nextIn = nextIn, rewards = rewards, bay = st.plot.index }
+	local level = st.data.trainLevel
+	return {
+		balls = balls,
+		nextIn = nextIn,
+		rewards = rewards,
+		bay = st.plot.index,
+		level = level,
+		maxBalls = Training.MaxBallsFor(level),
+		regen = Training.RegenFor(level),
+		upgradeCost = Training.UpgradeCost(level),
+	}
 end
 
 local function moveCharacter(player, cf: CFrame)
@@ -2131,6 +2147,24 @@ Remotes.Training.OnServerInvoke = function(player, action, kind, aimX, aimY, pow
 		return true
 	elseif action == "status" then
 		return true, trainingInfo(st)
+	elseif action == "upgrade" then
+		if not allow(player, "trainUpgrade", 0.3) then
+			return false, "Slow down!"
+		end
+		local cost = Training.UpgradeCost(st.data.trainLevel)
+		if not cost then
+			return false, "Training Ground is maxed out!"
+		end
+		if st.data.money < cost then
+			return false, "Not enough cash"
+		end
+		ballStatus(st) -- settle the refill clock at the old rate first
+		setMoney(st, st.data.money - cost)
+		st.data.trainLevel += 1
+		-- The new rack comes stocked
+		st.data.balls = math.min(st.data.balls + Training.BallsPerLevel, Training.MaxBallsFor(st.data.trainLevel))
+		pushData(st)
+		return true, trainingInfo(st)
 	elseif action == "shoot" then
 		if not st.training then
 			return false, "Go to the training ground first"
@@ -2147,7 +2181,8 @@ Remotes.Training.OnServerInvoke = function(player, action, kind, aimX, aimY, pow
 			return false, "Slow down!"
 		end
 		if ballStatus(st) <= 0 then
-			return false, "No training balls left - one comes back every " .. Training.RegenSeconds .. " seconds"
+			return false,
+				"No training balls left - one comes back every " .. Training.RegenFor(st.data.trainLevel) .. " seconds"
 		end
 		st.data.balls -= 1
 		local res = Training.Resolve(

@@ -14,6 +14,8 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Rig = require(Shared:WaitForChild("Rig"))
 local Roster = require(Shared:WaitForChild("Roster"))
+-- Goal time, so the knee slide follows the reveal's hit-stop and slow motion (Celebrate)
+local GoalFx = require(script.Parent:WaitForChild("GoalFx"))
 
 local Mystery = {}
 
@@ -377,7 +379,7 @@ function Mystery.Reveal(model)
 	sliding[model] = {
 		copy = c,
 		highlight = h,
-		t0 = os.clock() + 0.12,
+		t0 = GoalFx.Clock() + 0.12,
 		dur = slideTime - 0.12,
 		side = if math.random() < 0.5 then 1 else -1,
 		nextSpray = 0,
@@ -426,7 +428,7 @@ end
 -- and turn to face home.
 local function stepSlide(s): boolean
 	local c = s.copy
-	local t = os.clock() - s.t0
+	local t = GoalFx.Clock() - s.t0
 	if t < 0 then
 		return false
 	end

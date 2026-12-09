@@ -492,13 +492,15 @@ local function buildTraining(map)
 		for _, sx in { -1, 1 } do
 			box("NetSide", Vector3.new(0.2, height, 6), Vector3.new(sx * half, height / 2, 3), white, net)
 		end
-		-- Fences: low at the sides between bays, tall behind the goal to catch wild shots
+		-- Walls all round: tall at the sides and back so each bay feels like its own ground,
+		-- and taller still behind the goal to catch wild shots
 		local dark = Color3.fromRGB(30, 42, 60)
+		local sideH, goalH = 18, 40
 		for _, sx in { -1, 1 } do
-			box("Fence", Vector3.new(1, 6, length), Vector3.new(sx * width / 2, 3, back + length / 2), dark)
+			box("Fence", Vector3.new(1, sideH, length), Vector3.new(sx * width / 2, sideH / 2, back + length / 2), dark)
 		end
-		box("BackFence", Vector3.new(width, 6, 1), Vector3.new(0, 3, back), dark)
-		local wall = box("GoalWall", Vector3.new(width, 22, 1), Vector3.new(0, 11, 24), dark)
+		box("BackFence", Vector3.new(width, sideH, 1), Vector3.new(0, sideH / 2, back), dark)
+		local wall = box("GoalWall", Vector3.new(width, goalH, 1), Vector3.new(0, goalH / 2, 24), dark)
 		surfaceText(wall, Enum.NormalId.Front, "TRAINING GROUND", Color3.fromRGB(255, 220, 80), dark)
 	end
 end

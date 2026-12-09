@@ -544,21 +544,18 @@ end)
 local camMode = "default" -- default | scripted
 local camTarget: CFrame? = nil
 local camSpeed = 8
-local shakeUntil = 0
-local shakePower = 0
+-- Shake state lives in CamShake (this script is at Luau's 200-locals limit)
+local CamShake = require(script.Parent:WaitForChild("CamShake"))
 local baseFov = 70
 local fovTarget = 70
 
-local function shake(power, duration)
-	shakePower = power
-	shakeUntil = os.clock() + duration
+-- dir: optional, punches the camera along it (a shot slamming into the net)
+local function shake(power, duration, dir: Vector3?)
+	CamShake.Shake(power, duration, dir)
 end
 
 RunService:BindToRenderStep("KickCamera", Enum.RenderPriority.Camera.Value + 1, function(dt)
-	local offset = Vector3.zero
-	if os.clock() < shakeUntil then
-		offset = Vector3.new(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * shakePower
-	end
+	local offset = CamShake.Offset()
 	camera.FieldOfView += (fovTarget - camera.FieldOfView) * math.min(1, dt * 10)
 	if camMode ~= "default" and camTarget then
 		camera.CameraType = Enum.CameraType.Scriptable
@@ -723,6 +720,8 @@ local function endKick()
 		restBall = nil
 	end
 	freeze(player.Character, false)
+	-- Cutscene lighting, slow motion and any cuts still scheduled go back to normal
+	require(script.Parent:WaitForChild("Celebrate")).Stop()
 	restoreCamera()
 	distanceLabel.Visible = false
 	kickButton.Label.Text = "KICK! (E)"
@@ -1202,10 +1201,11 @@ Remotes.BallKicked.OnClientEvent:Connect(
 						dust(landTop + dir * backAlong - Vector3.new(0, 1, 0), 1)
 						if mine then
 							sound(S.Bounce, 1, 0.75)
-							shake(1.4 + 0.35 * restZone, 0.35 + 0.08 * restZone)
+							-- Shoved along the shot as the net is launched back
+							shake(1.4 + 0.35 * restZone, 0.45 + 0.1 * restZone, dir)
 							flashScreen(goalColor, 0.25 + 0.06 * restZone, 0.4)
 							-- Punch in on the impact, then let the shot breathe back out
-							camera.FieldOfView = 36
+							camera.FieldOfView = 34 - restZone
 							fovTarget = 54
 						end
 					end
@@ -1282,19 +1282,31 @@ Remotes.BallKicked.OnClientEvent:Connect(
 				distanceLabel.Text = string.format("%d studs", math.max(0, pos.Z - start.Z))
 				distanceLabel.TextColor3 =
 					Config.Rarities[math.min(Config.ZoneForDistance(math.max(0, pos.Z)), #Config.Rarities)].color
-				if t < flight * 0.62 then
-					camTarget = CFrame.lookAt(pos + Vector3.new(4, 9 + height * 0.12, -30), pos)
+				-- Behind the net, watching it fall out of the sky toward the goal. The chase
+				-- camera stays on the ball for most of the flight and only cuts over for the
+				-- last stretch of the drop, once the ball is low and near enough to read clearly
+				-- in the new shot (which aims between the ball and the goal, so both are in it).
+				local eye = goal.linePos + goal.dir * (GoalFx.Depth + 7) + Vector3.new(0, GoalFx.Height * 0.55, 0)
+				local left = flight - t
+				local near = (pos - eye).Magnitude < 70 + height * 0.6
+				if t < flight and not cutToLanding and (left > math.max(0.5, flight * 0.16) or not near) then
+					-- Eased chase: pulls up and wider as the ball climbs, leads it a little
+					-- on the way down so it never slips out of the top of the frame
+					local a = t / flight
+					local ease = a * a * (3 - 2 * a)
+					local back = 30 + 10 * ease
+					local up = 9 + height * (0.12 + 0.1 * ease)
+					local lead = start:Lerp(landTop, math.min(1, a + 0.08)) - start:Lerp(landTop, a)
+					camTarget = CFrame.lookAt(pos + Vector3.new(4, up, -back), pos + lead)
 				elseif t < flight then
-					-- Waiting behind the net, watching it fall out of the sky toward the goal
-					local eye = goal.linePos + goal.dir * (GoalFx.Depth + 7) + Vector3.new(0, GoalFx.Height * 0.55, 0)
+					local aim = pos:Lerp(goal.linePos + Vector3.new(0, 2, 0), 0.3)
 					if not cutToLanding then
 						cutToLanding = true
 						speedUntil = 0
-						camSnap(CFrame.lookAt(eye, pos), 55)
+						camSnap(CFrame.lookAt(eye, aim), 60)
 						camSpeed = 14
-						say("WHO'S DOWN THERE?", Color3.fromRGB(255, 220, 90))
 					end
-					camTarget = CFrame.lookAt(eye, pos)
+					camTarget = CFrame.lookAt(eye, aim)
 				elseif t < flight + rollTime and not scored then
 					-- Chase the bounce and roll, easing down behind the ball
 					camTarget = CFrame.lookAt(pos + Vector3.new(4, 12, -34), pos)
@@ -1461,9 +1473,16 @@ local function showReveal(result)
 	local league = Roster.LeagueById[e.league]
 	local income = Roster.Income(result.id, result.golden)
 
+	-- Below the HUD strip (cash, zone bar and info line end at y 124, plus room for the
+	-- NEW! tag) and above the bottom letterbox bar, shrunk to fit small screens (540 wide
+	-- counts the NEW! tag sticking out of the right edge)
+	local vp = camera.ViewportSize
+	local top = math.max(vp.Y * 0.2, 150)
+	local fit = math.max(0.4, math.min(Ui.fitScale(Vector2.new(540, 230)), (vp.Y * 0.89 - 8 - top) / 230))
 	local card = new("Frame", {
 		Size = UDim2.fromOffset(480, 230),
-		Position = UDim2.new(0.5, -240, 0.2, 0),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.new(0.5, 0, 0, top + 115 * fit),
 		BackgroundColor3 = Color3.fromRGB(20, 22, 35),
 		BackgroundTransparency = 0.1,
 		ZIndex = 30,
@@ -1580,7 +1599,24 @@ local function showReveal(result)
 		text({ Text = "NEW!", Size = UDim2.fromScale(0.9, 0.8), Position = UDim2.fromScale(0.05, 0.1), Parent = nb })
 	end
 
-	TweenService:Create(scale, TweenInfo.new(0.45, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 })
+	-- The side menu and quest tracker hide while the card covers them (narrow screens)
+	local covered = {}
+	for _, f in { sideHolder, questPanelRef } do
+		local p, sz = f and f.AbsolutePosition, f and f.AbsoluteSize
+		if
+			p
+			and f.Visible
+			and p.X < vp.X / 2 + 240 * fit + 30
+			and p.X + sz.X > vp.X / 2 - 240 * fit
+			and p.Y < top + 230 * fit
+			and p.Y + sz.Y > top - 20 * fit
+		then
+			f.Visible = false
+			table.insert(covered, f)
+		end
+	end
+
+	TweenService:Create(scale, TweenInfo.new(0.45, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = fit })
 		:Play()
 	TweenService:Create(card, TweenInfo.new(0.5, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Rotation = 0 })
 		:Play()
@@ -1649,6 +1685,9 @@ local function showReveal(result)
 	out:Play()
 	out.Completed:Wait()
 	card:Destroy()
+	for _, f in covered do
+		f.Visible = not hudHidden
+	end
 end
 
 ------------------------------------------------------------------------
@@ -1812,9 +1851,10 @@ local function playMystery(result)
 	end
 
 	local fx = if model then RevealFx.Mystery(model) else nil
+	local fit = Ui.fitScale(Vector2.new(460, 150))
 	mysteryFrame.Visible = true
-	mysteryScale.Scale = 0.4
-	TweenService:Create(mysteryScale, TweenInfo.new(0.3, Enum.EasingStyle.Back), { Scale = 1 }):Play()
+	mysteryScale.Scale = 0.4 * fit
+	TweenService:Create(mysteryScale, TweenInfo.new(0.3, Enum.EasingStyle.Back), { Scale = fit }):Play()
 	mysteryTitle.Text = "WHO IS IT?"
 	local drum = if hold >= 1.8 then sound(S.DrumRoll, 0.5, 1, hold + 0.2) else nil
 
@@ -1845,8 +1885,8 @@ local function playMystery(result)
 			if tier > 1 then
 				sound(S.Chime, 0.4, 0.8 + tier * 0.12)
 				shake(0.15 + tier * 0.08, 0.15)
-				mysteryScale.Scale = 1.12
-				TweenService:Create(mysteryScale, TweenInfo.new(0.2, Enum.EasingStyle.Back), { Scale = 1 }):Play()
+				mysteryScale.Scale = 1.12 * fit
+				TweenService:Create(mysteryScale, TweenInfo.new(0.2, Enum.EasingStyle.Back), { Scale = fit }):Play()
 			end
 		end
 		if t >= hold then
@@ -1859,7 +1899,9 @@ local function playMystery(result)
 	end
 	mysteryOdds.Text = Config.FormatOdds(final)
 	mysteryTitle.Text = (if result.golden then "GOLDEN " else "") .. e.name
-	task.delay(1.1, function()
+	-- The name holds for a beat as the hatch cracks, then the panel shrinks away; the
+	-- Caught handler waits for it to be gone before the result card comes in
+	task.delay(0.5, function()
 		local tw = TweenService:Create(mysteryScale, TweenInfo.new(0.2), { Scale = 0 })
 		tw:Play()
 		tw.Completed:Wait()
@@ -1900,26 +1942,33 @@ local function revealMoment(result)
 			lightBeam(pos, rarity.color)
 		end
 	end
-	-- Epic and up: a low hero shot looking up at them first, then orbit while they celebrate
+	-- The celebration scales with rarity (Celebrate.luau): Commons go straight into the
+	-- orbit, Rare/Epic get hit-stop and camera cuts, Legendary and up a full cutscene
 	if kicking and model then
-		local root = model.PrimaryPart
-		if e.rarity >= 4 and root then
-			local look = root.CFrame.LookVector * Vector3.new(1, 0, 1)
-			look = if look.Magnitude > 0.01 then look.Unit else Vector3.new(0, 0, -1)
-			local ext = model:GetExtentsSize()
-			local base = root.Position - Vector3.new(0, ext.Y * 0.45, 0)
-			camSpeed = 7
-			camTarget = CFrame.lookAt(base + look * (ext.Y * 1.1 + 4), root.Position + Vector3.new(0, ext.Y * 0.3, 0))
-			local heroTime = 0.6 + (e.rarity - 4) * 0.25
-			task.delay(heroTime, function()
-				if kicking then
-					holdModel = model
-					camSpeed = 3
+		local Celebrate = require(script.Parent:WaitForChild("Celebrate"))
+		local extra = Celebrate.Play(model, e.rarity, result.golden == true, {
+			snap = camSnap,
+			glide = function(cf: CFrame, speed: number, fov: number?)
+				camMode = "scripted"
+				camTarget = cf
+				camSpeed = speed
+				if fov then
+					fovTarget = fov
 				end
-			end)
-		else
-			holdModel = model
-			camSpeed = 3
+			end,
+			orbit = function()
+				holdModel = model
+				camSpeed = 3
+			end,
+			active = function()
+				return kicking
+			end,
+			shake = shake,
+			flash = flashScreen,
+		})
+		if extra > 0 then
+			-- Keep the kick open for the whole cutscene (the card and coins show over it)
+			scheduleEnd(extra)
 		end
 	end
 end
@@ -1937,6 +1986,10 @@ Remotes.Caught.OnClientEvent:Connect(function(result)
 		local r = table.remove(revealQueue, 1)
 		playMystery(r)
 		revealMoment(r)
+		local waited = os.clock()
+		while mysteryFrame.Visible and os.clock() - waited < 2 do
+			task.wait()
+		end
 		showReveal(r)
 		RevealFx.Finish()
 	end
@@ -1951,7 +2004,7 @@ task.spawn(function()
 	while true do
 		task.wait(2)
 		local folder = workspace:FindFirstChild("Footballers")
-		local mult = Config.IncomeMultiplier(data and data.rebirths)
+		local mult = player:GetAttribute("IncomeMult") or Config.IncomeMultiplier(data and data.rebirths)
 		if folder then
 			for _, m in folder:GetChildren() do
 				if
@@ -1995,6 +2048,15 @@ end)
 
 local upPanel = Ui.panel("Upgrades", Color3.fromRGB(255, 160, 30), Vector2.new(660, 620))
 local upRows = {}
+-- Club Level readout in the panel header (kept on the panel table: no spare top-level locals)
+upPanel.club = text({
+	Text = "",
+	Size = UDim2.fromOffset(260, 30),
+	Position = UDim2.new(1, -330, 0, 17),
+	TextXAlignment = Enum.TextXAlignment.Right,
+	TextColor3 = Color3.fromRGB(255, 220, 120),
+	Parent = upPanel.header,
+})
 local upOrder = table.clone(Config.UpgradeOrder)
 table.insert(upOrder, "Rebirth")
 local upScroll = new("ScrollingFrame", {
@@ -2070,7 +2132,15 @@ for i, name in upOrder do
 					titleColor
 				)
 			else
-				toast(u.display .. " upgraded!", Color3.fromRGB(120, 255, 140))
+				toast(
+					string.format(
+						"%s upgraded!  Club Lv %d: income x%.2f",
+						u.display,
+						Config.ClubLevel(data),
+						Config.ClubIncomeMultiplier(data)
+					),
+					Color3.fromRGB(120, 255, 140)
+				)
 			end
 			refreshUpgrades()
 			refreshHud()
@@ -2112,6 +2182,8 @@ function refreshUpgrades()
 		return
 	end
 	local money = player:GetAttribute("Money") or 0
+	upPanel.club.Text =
+		string.format("Club Lv %d  -  income x%.2f", Config.ClubLevel(data), Config.ClubIncomeMultiplier(data))
 	for name, row in upRows do
 		if name == "Rebirth" then
 			local cost = Config.RebirthCost(data.rebirths)

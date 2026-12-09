@@ -16,9 +16,34 @@ Training.SweetTo = 0.82
 
 -- Training balls cap how much cash practice can add on top of squad income.
 -- Balls come back fast, so each goal pays a little less.
-Training.MaxBalls = 10
+Training.MaxBalls = 10 -- at Training Ground level 0
 Training.RegenSeconds = 20
+
+-- Training Ground upgrades: bought with cash on the training ground, saved as
+-- data.trainLevel and kept through rebirths. Each level adds ball capacity (and fills the
+-- new rack right away) and brings balls back faster.
+Training.MaxLevel = 5
+Training.BallsPerLevel = 4 -- 10 balls at level 0, 30 at level 5
+Training.RegenPerLevel = 2 -- a ball every 20 s at level 0, every 10 s at level 5
+Training.UpgradeBase = 25000
+Training.UpgradeGrowth = 6 -- 25K, 150K, 900K, 5.4M, 32.4M
 Training.TopCornerMultiplier = 2
+
+function Training.MaxBallsFor(level: number?): number
+	return Training.MaxBalls + Training.BallsPerLevel * math.clamp(level or 0, 0, Training.MaxLevel)
+end
+
+function Training.RegenFor(level: number?): number
+	return Training.RegenSeconds - Training.RegenPerLevel * math.clamp(level or 0, 0, Training.MaxLevel)
+end
+
+-- Cash for the next level, or nil when maxed
+function Training.UpgradeCost(level: number): number?
+	if level >= Training.MaxLevel then
+		return nil
+	end
+	return math.floor(Training.UpgradeBase * Training.UpgradeGrowth ^ level)
+end
 
 -- seconds: reward as seconds of your income (at least `min`).
 -- wallAt: how far along the shot the wall stands (0..1). wallSide: which post it covers.
@@ -80,18 +105,20 @@ function Training.Reward(kind: string, income: number): number
 	return math.floor(math.max(k.min, income * k.seconds))
 end
 
--- Refills balls for the time passed. Returns balls, the new refill clock, seconds to next.
-function Training.Refill(balls: number, at: number, now: number): (number, number, number)
-	if balls >= Training.MaxBalls then
-		return Training.MaxBalls, now, 0
+-- Refills balls for the time passed at this Training Ground level.
+-- Returns balls, the new refill clock, seconds to next.
+function Training.Refill(balls: number, at: number, now: number, level: number?): (number, number, number)
+	local cap, regen = Training.MaxBallsFor(level), Training.RegenFor(level)
+	if balls >= cap then
+		return cap, now, 0
 	end
-	local gained = math.max(0, math.floor((now - at) / Training.RegenSeconds))
-	balls = math.min(Training.MaxBalls, balls + gained)
-	at += gained * Training.RegenSeconds
-	if balls >= Training.MaxBalls then
+	local gained = math.max(0, math.floor((now - at) / regen))
+	balls = math.min(cap, balls + gained)
+	at += gained * regen
+	if balls >= cap then
 		return balls, now, 0
 	end
-	return balls, at, math.max(0, math.ceil(at + Training.RegenSeconds - now))
+	return balls, at, math.max(0, math.ceil(at + regen - now))
 end
 
 -- Middle and half width of the wall (bay-local X)

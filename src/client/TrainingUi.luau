@@ -28,7 +28,7 @@ local active = false
 local entering = false
 local phase = "idle" -- idle | aim | power | busy
 local kind = "penalty"
-local info = nil -- latest { balls, nextIn, rewards, bay } from the server
+local info = nil -- latest { balls, nextIn, rewards, bay, level, maxBalls, regen, upgradeCost }
 local nextBallAt = 0
 local origin = Vector3.zero
 local aimX, aimY = 0, 3
@@ -114,6 +114,13 @@ local leaveButton = button(
 	"LEAVE",
 	Color3.fromRGB(230, 60, 60)
 )
+-- Training Ground upgrade: more balls, faster return
+local upgradeButton = button(
+	{ Size = UDim2.fromOffset(150, 74), Position = UDim2.new(0, 18, 0.5, 36), Parent = root },
+	"",
+	Color3.fromRGB(255, 170, 40)
+)
+upgradeButton.Label.TextScaled = true
 local banner = text({
 	Text = "",
 	Size = UDim2.new(1, -40, 0, 80),
@@ -129,8 +136,26 @@ local function refreshLabels()
 		return
 	end
 	local wait = math.max(0, math.ceil(nextBallAt - os.clock()))
-	ballsLabel.Text = string.format("⚽ %d / %d training balls", info.balls, Training.MaxBalls)
-		.. (if info.balls < Training.MaxBalls then string.format("   ·   +1 in %ds", wait) else "")
+	local cap = info.maxBalls or Training.MaxBalls
+	ballsLabel.Text = string.format("⚽ %d / %d training balls", info.balls, cap)
+		.. (if info.balls < cap then string.format("   ·   +1 in %ds", wait) else "")
+	local level = info.level or 0
+	if info.upgradeCost then
+		local money = player:GetAttribute("Money") or 0
+		upgradeButton.Label.Text = string.format(
+			"GROUND LV %d\n+%d balls · %ds\n%s",
+			level + 1,
+			Training.BallsPerLevel,
+			Training.RegenFor(level + 1),
+			Config.FormatMoney(info.upgradeCost)
+		)
+		upgradeButton.BackgroundColor3 = if money >= info.upgradeCost
+			then Color3.fromRGB(255, 170, 40)
+			else Color3.fromRGB(150, 70, 70)
+	else
+		upgradeButton.Label.Text = string.format("GROUND LV %d\nMAXED", level)
+		upgradeButton.BackgroundColor3 = Color3.fromRGB(120, 120, 120)
+	end
 	for id, b in kindButtons do
 		b.Label.Text = Training.Kinds[id].name .. "  " .. Config.FormatMoney(info.rewards[id])
 		b.BackgroundColor3 = if id == kind then kindColors[id] else kindColors[id]:Lerp(Color3.fromRGB(40, 45, 60), 0.6)
@@ -252,6 +277,7 @@ local function startAim(newKind: string)
 	barFrame.Visible = false
 	shootButton.Visible = true
 	leaveButton.Visible = true
+	upgradeButton.Visible = true
 	for _, b in kindButtons do
 		b.Visible = true
 	end
@@ -281,6 +307,7 @@ local function lockAim()
 		b.Visible = false
 	end
 	leaveButton.Visible = false
+	upgradeButton.Visible = false
 	sound(S.Click, 0.6)
 	refreshLabels()
 end
@@ -439,9 +466,9 @@ end
 
 local function step(dt: number)
 	local now = os.clock()
-	if info and info.balls < Training.MaxBalls and now >= nextBallAt then
+	if info and info.balls < (info.maxBalls or Training.MaxBalls) and now >= nextBallAt then
 		info.balls += 1
-		nextBallAt = now + Training.RegenSeconds
+		nextBallAt = now + (info.regen or Training.RegenSeconds)
 		refreshLabels()
 	end
 	if phase == "aim" then
@@ -535,6 +562,22 @@ function TrainingUi.Init(hooks)
 	api = hooks
 	shootButton.Activated:Connect(press)
 	leaveButton.Activated:Connect(TrainingUi.Leave)
+	upgradeButton.Activated:Connect(function()
+		if not active or phase ~= "aim" then
+			return
+		end
+		local ok, res = Remotes.Training:InvokeServer("upgrade")
+		if not ok then
+			Ui.toast(tostring(res), Color3.fromRGB(255, 120, 120))
+			return
+		end
+		sound(S.Click, 0.8, 1.5)
+		setInfo(res)
+		Ui.toast(
+			string.format("Training Ground level %d!  %d balls, one back every %ds", res.level, res.maxBalls, res.regen),
+			Color3.fromRGB(120, 255, 140)
+		)
+	end)
 	for id, b in kindButtons do
 		b.Activated:Connect(function()
 			if phase == "aim" then
