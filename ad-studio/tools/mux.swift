@@ -6,11 +6,12 @@
 //     "audio": path, "out": path, "duration": s,
 //     "crop": [x, y, w, h] (source pixels, top-left origin), "size": [w, h],
 //     "overlays": [ { "png": path, "start": s, "end": s }, ... ] }
+// An overlay may also have "path": [ [s, x, y], ... ], where its centre is at each time (top-left origin).
 import AVFoundation
 import AppKit
 import QuartzCore
 
-struct Overlay: Decodable { let png: String; let start: Double; let end: Double }
+struct Overlay: Decodable { let png: String; let start: Double; let end: Double; let path: [[Double]]? }
 struct Segment: Decodable { let video: String; let trim: Double; let duration: Double }
 struct Plan: Decodable {
     let segments: [Segment]; let audio: String; let out: String
@@ -78,6 +79,14 @@ Task {
             a.duration = o.end - max(o.start, 0)
             a.isRemovedOnCompletion = true
             l.add(a, forKey: "show")
+            if let path = o.path {
+                let m = CAKeyframeAnimation(keyPath: "position")
+                m.values = path.map { NSValue(point: NSPoint(x: $0[1], y: H - $0[2])) }
+                m.keyTimes = path.map { NSNumber(value: ($0[0] - o.start) / (o.end - o.start)) }
+                m.beginTime = a.beginTime
+                m.duration = a.duration
+                l.add(m, forKey: "move")
+            }
             parent.addSublayer(l)
         }
 

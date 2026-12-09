@@ -39,7 +39,8 @@ swiftc -O tools/tts.swift -o out/tts && swiftc -O tools/grab.swift -o out/grab &
    - Start the capture about 7 s after pressing Play. Studio resizes its view just after Play, and that ends a capture.
    - Recordings land in `~/Library/Roblox/tmp-capture-storage/mcp/`; copy them to `out/v4/A.mp4` and `out/v4/B.mp4`.
 5. `python3 tools/captions.py --dir out/v4 --out ../output/final_short_v4.mp4 out/v4/A.mp4 out/v4/B.mp4` finds the shots, cuts out the black between them, draws the subtitles and end banner, and writes the plan.
-6. `out/mux out/v4/plan.json` writes the video (1080x1920, 30 fps). Check frames with `out/grab ../output/final_short_v4.mp4 out/frame 5 12 33`.
+6. The yellow names over Pessi, Penaldo and Mbayype follow the head positions in `tools/tags.json`, measured on these recordings. Measure them again if those shots are filmed again.
+7. `out/mux out/v4/plan.json` writes the video (1080x1920, 30 fps). Check frames with `out/grab ../output/final_short_v4.mp4 out/frame 5 12 33`.
 
 ## Work on one shot
 In `ad-studio/settings.luau`, set `OnlyShot = 5` (or the shot's name). Play then loops just that shot. `Speed = 0.5` plays it at half speed. `FreezeAt = 2` stops the clock 2 seconds into the shot so you can look at one frame. Set `OnlyShot` and `FreezeAt` back to `nil` before recording.
