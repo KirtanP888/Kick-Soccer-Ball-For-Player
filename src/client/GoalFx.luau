@@ -12,8 +12,9 @@
 --     goal:Pocket()     how far back the net is pushed where the ball hit (studs)
 --     goal:Remove(delay) sinks back into the grass
 --   GoalFx.Near(pos)  the live goal whose mouth is nearest pos (camera shots)
---   GoalFx.Banner(color, tier) big "GOAL!" (louder words for rarer zones); ClearBanners() hides it
---   GoalFx.Clock()     goal time: runs slow for a moment when your shot hits the net
+--   GoalFx.Banner(color, tier) a small "GOAL" (no word banners); ClearBanners() hides it
+--   GoalFx.Clock()     goal time: hit-stop, then slow for a moment when your shot hits the net
+--   GoalFx.SlowMo(scale, dur, ease?, hitStop?) / GoalFx.ResetTime()
 --   tier: the zone the ball stops in (1-7); the rarer, the bigger the blast, net swing,
 --   fireworks and slow motion. GoalBlast.luau draws the explosions.
 -- Everything is local to this client.
@@ -41,8 +42,6 @@ local SPARKS = "rbxasset://textures/particles/sparkles_main.dds"
 local SMASH_BIG, SMASH_TIER, SMASH = 26, 4, 9
 local POCKET_X, POCKET_Y = W * 0.32, BACK_H * 0.7
 local ZONES = #Config.Zones
--- Words on the banner by zone
-local WORDS = { "GOAL!", "GOAL!", "WHAT A GOAL!", "SCREAMER!", "WORLDIE!", "UNREAL!!", "GOAT GOAL!!!" }
 local HIT_Y = 1.5 -- ball height when it hits the net
 
 local function rgb(r, g, b)
@@ -119,17 +118,27 @@ local live = {} -- [goal] = true
 -- the net (the ball, the netting and the camera all slow down together). Worked out from
 -- os.clock() so it never drifts: debt is the time lost to finished slow-motions.
 local debt = 0
-local slow = nil -- { from, to, ease, scale }
+local slow = nil -- { from, hold, holdScale, to, ease, scale }
 local function lost(sl, t: number): number
 	if not sl or t <= sl.from then
 		return 0
 	end
+	-- Hit-stop first: a near-freeze from `from` until `hold`
+	local acc = 0
+	local start = sl.from
+	if sl.hold > sl.from then
+		acc = (sl.holdScale - 1) * (math.min(t, sl.hold) - sl.from)
+		if t <= sl.hold then
+			return acc
+		end
+		start = sl.hold
+	end
 	local k = sl.scale - 1
 	if t < sl.to then
-		return k * (t - sl.from)
+		return acc + k * (t - start)
 	end
 	local e = math.min(t - sl.to, sl.ease)
-	return k * (sl.to - sl.from) + k * e - k * e ^ 3 / (3 * sl.ease ^ 2)
+	return acc + k * (sl.to - start) + k * e - k * e ^ 3 / (3 * sl.ease ^ 2)
 end
 
 function GoalFx.Clock(): number
@@ -137,11 +146,20 @@ function GoalFx.Clock(): number
 	return now + debt + lost(slow, now)
 end
 
--- Slow everything down to scale for dur seconds, then ease back over ease seconds
-function GoalFx.SlowMo(scale: number, dur: number, ease: number?)
+-- Slow everything down to scale for dur seconds, then ease back over ease seconds.
+-- hitStop: a near-freeze for that many seconds first (the impact frame hangs).
+function GoalFx.SlowMo(scale: number, dur: number, ease: number?, hitStop: number?)
 	local now = os.clock()
 	debt += lost(slow, now)
-	slow = { from = now, to = now + dur, ease = ease or 0.35, scale = scale }
+	local hold = now + (hitStop or 0)
+	slow = { from = now, hold = hold, holdScale = 0.02, to = hold + dur, ease = ease or 0.35, scale = scale }
+end
+
+-- Back to normal speed right now (cutscenes call this when they end)
+function GoalFx.ResetTime()
+	local now = os.clock()
+	debt += lost(slow, now)
+	slow = nil
 end
 local banners = {} -- [label] = true
 
@@ -403,7 +421,15 @@ function Goal:_place(now: number)
 		local t = now - self.smashAt
 		rattle = (0.4 + 0.08 * self.smashSize / SMASH_BIG) * math.exp(-6 * t) * math.sin(t * 45)
 	end
-	local base = self.frame * CFrame.new(0, y, rattle)
+	-- The whole goal is launched back by a big hit, tips over and rocks back into place
+	local recoil, tilt = 0, 0
+	if self.smashAt and self.launch then
+		local t = now - self.smashAt
+		local k = math.exp(-4.2 * t) * math.sin(t * 9)
+		recoil = self.launch * 4 * k
+		tilt = self.launch * 0.2 * k
+	end
+	local base = self.frame * CFrame.new(0, y, rattle + recoil) * CFrame.Angles(tilt, 0, 0)
 	local moved = {}
 	if push ~= 0 then
 		for k, n in self.nodes do
@@ -430,7 +456,7 @@ function Goal:_place(now: number)
 		table.insert(cfs, base * cf)
 	end
 	workspace:BulkMoveTo(parts, cfs, Enum.BulkMoveMode.FireCFrameChanged)
-	local settled = rise >= 1 and (not self.smashAt or now - self.smashAt > 3) and not self.sinkAt
+	local settled = rise >= 1 and (not self.smashAt or now - self.smashAt > 3.5) and not self.sinkAt
 	return settled, sink >= 1
 end
 
@@ -587,14 +613,18 @@ function Goal:Smash(big: boolean?, tier: number?)
 	self:Rise()
 	local power = powerOf(tier)
 	if big then
-		GoalFx.SlowMo(0.22, 0.14 + 0.3 * power, 0.35 + 0.2 * power)
+		-- Hit-stop: the impact frame hangs for a beat, then everything drops into slow motion
+		GoalFx.SlowMo(0.22, 0.14 + 0.3 * power, 0.35 + 0.2 * power, 0.07 + 0.05 * power)
 	end
 	self.smashAt = GoalFx.Clock()
 	self.smashSize = if big then SMASH_BIG + SMASH_TIER * ((tier or 1) - 1) else SMASH
+	self.launch = self.smashSize / SMASH_BIG
 	self:_animate()
 	local hit = self.frame * Vector3.new(self.hitX, HIT_Y + 0.5, D)
 	GoalBlast.Blast(hit, self.linePos.Y, self.color, if big then 0.25 + 0.75 * power else 0.05)
 	if big then
+		-- Lasers out of the goal, rings punching out along the shot, bass hits
+		GoalBlast.Impact(hit, self.dir, self.linePos.Y, self.color, power, W, H)
 		-- Ropes glow in the zone's colour, then cool back down
 		for _, p in self.net do
 			local color, material = p.Color, p.Material
@@ -656,86 +686,40 @@ function GoalFx.Near(pos: Vector3, radius: number?)
 	return best
 end
 
--- Big "GOAL!" slammed across the screen, with louder words, the zone's name, impact lines
--- and a pulsing edge for the rarer zones
+-- A small, clean "GOAL" that pops in and out (the impact itself is the show: no
+-- word banners). Impact lines and a coloured edge pulse with the zone.
 function GoalFx.Banner(color: Color3, tier: number?)
 	local power = powerOf(tier)
-	local word = WORDS[math.clamp(tier or 1, 1, #WORDS)]
 	local label = Ui.text({
-		Text = word,
+		Text = "GOAL",
 		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.38),
-		Size = UDim2.fromScale(0.8, 0.22),
+		Position = UDim2.fromScale(0.5, 0.2),
+		Size = UDim2.fromScale(0.3, 0.08),
 		Font = Enum.Font.GothamBlack,
 		TextColor3 = Color3.new(1, 1, 1),
-		Rotation = -8,
 		ZIndex = 45,
 		Parent = Ui.gui,
 	})
 	banners[label] = true
-	local grad = Instance.new("UIGradient")
-	grad.Color = ColorSequence.new(Color3.new(1, 1, 1), color)
-	grad.Rotation = 90
-	grad.Parent = label
 	local stroke = Instance.new("UIStroke")
-	stroke.Thickness = 6
-	stroke.Color = Color3.new(0, 0, 0)
+	stroke.Thickness = 3
+	stroke.Color = color:Lerp(Color3.new(0, 0, 0), 0.55)
 	stroke.Parent = label
 	local scale = Instance.new("UIScale")
-	scale.Scale = 3 + 2 * power
+	scale.Scale = 1.8
 	scale.Parent = label
 	label.TextTransparency = 1
-	-- The zone underneath it
-	local zone = Config.Zones[tier or 1]
-	local sub
-	if zone and (tier or 1) >= 3 then
-		sub = Ui.text({
-			Text = string.upper(zone.name) .. " GOAL",
-			AnchorPoint = Vector2.new(0.5, 0),
-			Position = UDim2.fromScale(0.5, 1),
-			Size = UDim2.fromScale(0.6, 0.3),
-			Font = Enum.Font.GothamBlack,
-			TextColor3 = color,
-			TextTransparency = 1,
-			Rotation = 8,
-			ZIndex = 45,
-			Parent = label,
-		})
-		local subStroke = Instance.new("UIStroke")
-		subStroke.Thickness = 3
-		subStroke.Parent = sub
-		task.delay(0.2, function()
-			TweenService:Create(sub, TweenInfo.new(0.2), { TextTransparency = 0 }):Play()
-		end)
-	end
-	TweenService:Create(scale, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 })
+	TweenService:Create(scale, TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 })
 		:Play()
-	TweenService:Create(label, TweenInfo.new(0.15), { TextTransparency = 0 }):Play()
+	TweenService:Create(label, TweenInfo.new(0.12), { TextTransparency = 0 }):Play()
 	GoalBlast.Screen(color, power)
-	local hold = 1.25 + 0.5 * power
-	-- Rarer zones: the gradient sweeps and the words throb
-	local t0 = os.clock()
-	local conn = RunService.RenderStepped:Connect(function()
-		local t = os.clock() - t0
-		grad.Rotation = 90 + math.sin(t * 6) * 40 * power
-		label.Rotation = -8 + 5 * math.min(1, t / 1.4) + math.sin(t * 22) * 3 * power * math.exp(-t * 2)
-		if t > 0.35 then
-			scale.Scale = 1 + 0.06 * power * math.abs(math.sin(t * 9))
-		end
-	end)
-	task.delay(hold, function()
-		conn:Disconnect()
+	task.delay(0.9 + 0.3 * power, function()
 		if not label.Parent then
 			return
 		end
-		TweenService:Create(scale, TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Scale = 1.6 })
-			:Play()
-		local fade = TweenService:Create(label, TweenInfo.new(0.35), { TextTransparency = 1 })
+		local fade = TweenService:Create(label, TweenInfo.new(0.25), { TextTransparency = 1 })
 		fade:Play()
-		TweenService:Create(stroke, TweenInfo.new(0.35), { Transparency = 1 }):Play()
-		if sub then
-			TweenService:Create(sub, TweenInfo.new(0.35), { TextTransparency = 1 }):Play()
-		end
+		TweenService:Create(stroke, TweenInfo.new(0.25), { Transparency = 1 }):Play()
 		fade.Completed:Connect(function()
 			banners[label] = nil
 			label:Destroy()

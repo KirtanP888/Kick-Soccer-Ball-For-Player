@@ -544,21 +544,18 @@ end)
 local camMode = "default" -- default | scripted
 local camTarget: CFrame? = nil
 local camSpeed = 8
-local shakeUntil = 0
-local shakePower = 0
+-- Shake state lives in CamShake (this script is at Luau's 200-locals limit)
+local CamShake = require(script.Parent:WaitForChild("CamShake"))
 local baseFov = 70
 local fovTarget = 70
 
-local function shake(power, duration)
-	shakePower = power
-	shakeUntil = os.clock() + duration
+-- dir: optional, punches the camera along it (a shot slamming into the net)
+local function shake(power, duration, dir: Vector3?)
+	CamShake.Shake(power, duration, dir)
 end
 
 RunService:BindToRenderStep("KickCamera", Enum.RenderPriority.Camera.Value + 1, function(dt)
-	local offset = Vector3.zero
-	if os.clock() < shakeUntil then
-		offset = Vector3.new(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * shakePower
-	end
+	local offset = CamShake.Offset()
 	camera.FieldOfView += (fovTarget - camera.FieldOfView) * math.min(1, dt * 10)
 	if camMode ~= "default" and camTarget then
 		camera.CameraType = Enum.CameraType.Scriptable
@@ -723,6 +720,8 @@ local function endKick()
 		restBall = nil
 	end
 	freeze(player.Character, false)
+	-- Cutscene lighting, slow motion and any cuts still scheduled go back to normal
+	require(script.Parent:WaitForChild("Celebrate")).Stop()
 	restoreCamera()
 	distanceLabel.Visible = false
 	kickButton.Label.Text = "KICK! (E)"
@@ -1202,10 +1201,11 @@ Remotes.BallKicked.OnClientEvent:Connect(
 						dust(landTop + dir * backAlong - Vector3.new(0, 1, 0), 1)
 						if mine then
 							sound(S.Bounce, 1, 0.75)
-							shake(1.4 + 0.35 * restZone, 0.35 + 0.08 * restZone)
+							-- Shoved along the shot as the net is launched back
+							shake(1.4 + 0.35 * restZone, 0.45 + 0.1 * restZone, dir)
 							flashScreen(goalColor, 0.25 + 0.06 * restZone, 0.4)
 							-- Punch in on the impact, then let the shot breathe back out
-							camera.FieldOfView = 36
+							camera.FieldOfView = 34 - restZone
 							fovTarget = 54
 						end
 					end
@@ -1282,19 +1282,31 @@ Remotes.BallKicked.OnClientEvent:Connect(
 				distanceLabel.Text = string.format("%d studs", math.max(0, pos.Z - start.Z))
 				distanceLabel.TextColor3 =
 					Config.Rarities[math.min(Config.ZoneForDistance(math.max(0, pos.Z)), #Config.Rarities)].color
-				if t < flight * 0.62 then
-					camTarget = CFrame.lookAt(pos + Vector3.new(4, 9 + height * 0.12, -30), pos)
+				-- Behind the net, watching it fall out of the sky toward the goal. The chase
+				-- camera stays on the ball for most of the flight and only cuts over for the
+				-- last stretch of the drop, once the ball is low and near enough to read clearly
+				-- in the new shot (which aims between the ball and the goal, so both are in it).
+				local eye = goal.linePos + goal.dir * (GoalFx.Depth + 7) + Vector3.new(0, GoalFx.Height * 0.55, 0)
+				local left = flight - t
+				local near = (pos - eye).Magnitude < 70 + height * 0.6
+				if t < flight and not cutToLanding and (left > math.max(0.5, flight * 0.16) or not near) then
+					-- Eased chase: pulls up and wider as the ball climbs, leads it a little
+					-- on the way down so it never slips out of the top of the frame
+					local a = t / flight
+					local ease = a * a * (3 - 2 * a)
+					local back = 30 + 10 * ease
+					local up = 9 + height * (0.12 + 0.1 * ease)
+					local lead = start:Lerp(landTop, math.min(1, a + 0.08)) - start:Lerp(landTop, a)
+					camTarget = CFrame.lookAt(pos + Vector3.new(4, up, -back), pos + lead)
 				elseif t < flight then
-					-- Waiting behind the net, watching it fall out of the sky toward the goal
-					local eye = goal.linePos + goal.dir * (GoalFx.Depth + 7) + Vector3.new(0, GoalFx.Height * 0.55, 0)
+					local aim = pos:Lerp(goal.linePos + Vector3.new(0, 2, 0), 0.3)
 					if not cutToLanding then
 						cutToLanding = true
 						speedUntil = 0
-						camSnap(CFrame.lookAt(eye, pos), 55)
+						camSnap(CFrame.lookAt(eye, aim), 60)
 						camSpeed = 14
-						say("WHO'S DOWN THERE?", Color3.fromRGB(255, 220, 90))
 					end
-					camTarget = CFrame.lookAt(eye, pos)
+					camTarget = CFrame.lookAt(eye, aim)
 				elseif t < flight + rollTime and not scored then
 					-- Chase the bounce and roll, easing down behind the ball
 					camTarget = CFrame.lookAt(pos + Vector3.new(4, 12, -34), pos)
@@ -1900,26 +1912,33 @@ local function revealMoment(result)
 			lightBeam(pos, rarity.color)
 		end
 	end
-	-- Epic and up: a low hero shot looking up at them first, then orbit while they celebrate
+	-- The celebration scales with rarity (Celebrate.luau): Commons go straight into the
+	-- orbit, Rare/Epic get hit-stop and camera cuts, Legendary and up a full cutscene
 	if kicking and model then
-		local root = model.PrimaryPart
-		if e.rarity >= 4 and root then
-			local look = root.CFrame.LookVector * Vector3.new(1, 0, 1)
-			look = if look.Magnitude > 0.01 then look.Unit else Vector3.new(0, 0, -1)
-			local ext = model:GetExtentsSize()
-			local base = root.Position - Vector3.new(0, ext.Y * 0.45, 0)
-			camSpeed = 7
-			camTarget = CFrame.lookAt(base + look * (ext.Y * 1.1 + 4), root.Position + Vector3.new(0, ext.Y * 0.3, 0))
-			local heroTime = 0.6 + (e.rarity - 4) * 0.25
-			task.delay(heroTime, function()
-				if kicking then
-					holdModel = model
-					camSpeed = 3
+		local Celebrate = require(script.Parent:WaitForChild("Celebrate"))
+		local extra = Celebrate.Play(model, e.rarity, result.golden == true, {
+			snap = camSnap,
+			glide = function(cf: CFrame, speed: number, fov: number?)
+				camMode = "scripted"
+				camTarget = cf
+				camSpeed = speed
+				if fov then
+					fovTarget = fov
 				end
-			end)
-		else
-			holdModel = model
-			camSpeed = 3
+			end,
+			orbit = function()
+				holdModel = model
+				camSpeed = 3
+			end,
+			active = function()
+				return kicking
+			end,
+			shake = shake,
+			flash = flashScreen,
+		})
+		if extra > 0 then
+			-- Keep the kick open for the whole cutscene (the card and coins show over it)
+			scheduleEnd(extra)
 		end
 	end
 end
