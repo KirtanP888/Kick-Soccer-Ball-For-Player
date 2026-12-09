@@ -6,6 +6,7 @@
 -- save fails, Roblox retries later and the logged id stops a second grant.
 local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
+local PolicyService = game:GetService("PolicyService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
@@ -14,6 +15,31 @@ local Shop = {}
 
 local ctx = nil
 local RECEIPT_LOG = 100 -- newest receipt ids kept per player
+
+-- Roblox's rules on paid random items differ by country, and a luck boost bought with Robux
+-- counts as one. Two attributes on the player say what applies to them:
+--   NoPaidLuck: Lucky Boots and Luck Potions can't be sold to them
+--   NoPaidTrade: players they caught with paid luck can't be traded away
+-- Both start true, so nothing is sold until Roblox has answered.
+function Shop.CheckPolicy(player)
+	player:SetAttribute("NoPaidLuck", true)
+	player:SetAttribute("NoPaidTrade", true)
+	for try = 1, 5 do
+		local ok, info = pcall(function()
+			return PolicyService:GetPolicyInfoForPlayerAsync(player)
+		end)
+		if ok and info then
+			player:SetAttribute("NoPaidLuck", info.ArePaidRandomItemsRestricted ~= false)
+			player:SetAttribute("NoPaidTrade", info.IsPaidItemTradingAllowed ~= true)
+			return
+		end
+		warn("[Shop] Could not read policy info", info)
+		task.wait(2 ^ try)
+		if not player.Parent then
+			return
+		end
+	end
+end
 
 local function passIds()
 	local list = {}
@@ -57,6 +83,10 @@ local function grant(st, product)
 		ctx.addCoins(st, product.amount, true)
 		ctx.notify(st.player, product.name .. ": +" .. Config.FormatCoins(product.amount), Color3.fromRGB(255, 220, 90))
 	elseif product.kind == "potion" then
+		-- The Shop never offers it to them; not granting means Roblox gives the Robux back
+		if st.player:GetAttribute("NoPaidLuck") then
+			return false
+		end
 		ctx.addPotion(st, Config.PotionSeconds)
 		ctx.notify(st.player, "Luck Potion! Better odds of rarer players for 15 min", Color3.fromRGB(120, 255, 160))
 	elseif product.kind == "cosmetic" then
