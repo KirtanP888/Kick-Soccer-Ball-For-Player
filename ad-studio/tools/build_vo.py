@@ -7,11 +7,14 @@ Writes <dir>/mix.wav and <dir>/timeline.json. The huss sound is out/in/huss.mp3.
 Needs out/tts (swiftc -O tools/tts.swift -o out/tts), and out/words
 (swiftc -parse-as-library -O tools/words.swift -o out/words), both only for word timings.
 
-How it fits the video (videos/PowerKick.luau, 39 s):
+How it fits the video (videos/PowerKick.luau, 39 s as filmed, 37.5 s after CUT):
 - The voice is split into lines at its silences, and each line starts at its line's time in
   LINES. The pacing inside a line is the speaker's own; nothing is slowed down.
 - After "Working..." the next two night kicks each get a quick "huss huss huss" (six in all, with a
   short pause between), cut from the huss file into single breaths HUSS_EVERY apart, no overlap.
+- Every time in this file is in the video as filmed. CUT is taken out at the end, from the sound and
+  from the times in timeline.json; tools/captions.py takes it out of the footage. The music plays
+  straight through the cut and catches up in the silence before GOAT, so no skip is heard.
 - Word timings come from the voice itself (tools/align.py), so captions follow the speech.
 """
 import argparse
@@ -66,6 +69,7 @@ LINES = [
     (36.45, "or try kicking it yourself."),
 ]
 DURATION = 39.0
+CUT = (26.5, 28.0)  # from the ball back at his foot after the last huss, to the end of the night shot
 
 NIGHT, NIGHT_END = 18.2, 28.0
 KICKS = [NIGHT + t + 0.25 for t in (0.8, 2.3, 3.8, 5.8, 7.15, 8.5)]  # ball contacts (wallKick at + 0.25)
@@ -262,9 +266,29 @@ else:
     mgain = (1 - 0.6 * vo_env) * np.where((t >= ev["night"]) & (t < ev["charge"]), 0.45, 1)
 gap = np.convolve(np.where(goat, 0.0, 1.0), np.ones(882) / 882, "same")  # 20 ms edges, no clicks
 gap[-882:] = 1
-mus = mus * (mgain * gap)[:, None]
+raw, mus = mus, mus * (mgain * gap)[:, None]
 
-mix = (vo + hs * 0.9 + sfx * 0.55)[:, None] + mus
+c0, c1 = (int(x * SR) for x in CUT)
+catch_up = int((ev["goat"] - 0.3) * SR)  # inside the silence before GOAT
+
+
+def cut(x):
+    return np.concatenate([x[:c0], x[c1:]])
+
+
+def cut_time(x):
+    """A time as filmed, or a list of them, in the finished video."""
+    if isinstance(x, list):
+        return [cut_time(v) for v in x if not CUT[0] <= v < CUT[1]]
+    return round(x - max(0.0, min(x, CUT[1]) - CUT[0]), 3)
+
+
+sounds = vo + hs * 0.9 + sfx * 0.55
+n = int(0.01 * SR)
+sounds[c0 - n : c0] *= np.linspace(1, 0, n)  # no click where an effect is cut off
+played = np.concatenate([raw[: catch_up - (c1 - c0)], raw[catch_up:]])
+mus_cut = played * cut(mgain * gap)[:, None]
+mix = cut(sounds)[:, None] + mus_cut
 mix = np.tanh(mix * 1.05) * 0.95
 fl = int(0.4 * SR)
 mix[-fl:] *= np.linspace(1, 0, fl)[:, None]
@@ -277,7 +301,8 @@ with wave.open(os.path.join(DIR, "mix.wav"), "wb") as w:
 
 
 np.savez_compressed(os.path.join(DIR, "stems.npz"), vo=vo.astype(np.float32), hs=hs.astype(np.float32),
-                    sfx=(sfx * 0.55).astype(np.float32), mus=mus.mean(1).astype(np.float32))
+                    sfx=(sfx * 0.55).astype(np.float32), mus=mus.mean(1).astype(np.float32),
+                    mus_cut=mus_cut.mean(1).astype(np.float32))  # all but mus_cut are as filmed
 
 
 def db(x, a, b):
@@ -288,7 +313,9 @@ for p in phrases:
     a, b = p["start"], p["end"]
     print("%6.2f-%5.2f voice %5.1f dB, music %5.1f, effects %5.1f  %s" % (
         a, b, db(vo, a, b), db(mus, a, b), db(sfx * 0.55, a, b), p["text"]))
-tl = {"words": words + huss_words, "events": ev, "duration": DURATION}
+all_words = [dict(w, start=cut_time(w["start"]), end=cut_time(w["end"])) for w in words + huss_words]
+length = DURATION - (CUT[1] - CUT[0])
+tl = {"words": all_words, "events": {k: cut_time(v) for k, v in ev.items()}, "duration": length, "cut": CUT}
 with open(os.path.join(DIR, "timeline.json"), "w") as f:
     json.dump(tl, f, indent=1)
-print("wrote mix.wav (%.2fs) and timeline.json in %s" % (DURATION, DIR))
+print("wrote mix.wav (%.2fs) and timeline.json in %s" % (length, DIR))

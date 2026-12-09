@@ -29,7 +29,7 @@ LINGER = 0.3  # a word stays this long after it ends, unless the next one starts
 
 # Words that keep their capitals
 KEEP = {"i": "I", "i've": "I've", "goat": "GOAT"}
-# Names nobody says out loud, shown as subtitles in gaps in the voice: (word, start, end)
+# Names nobody says out loud, shown as subtitles in gaps in the voice: (word, start, end as filmed)
 NAMES = [
     ("Bronze", 7.45, 7.95),
     ("Noob", 7.95, 8.5),
@@ -83,28 +83,42 @@ def main():
     found = [(rec, a, n) for rec in args.recordings for a, n in find_start.shots(rec)]
     if len(found) != len(lengths):
         raise SystemExit("the video has %d shots, the recordings have %d" % (len(lengths), len(found)))
-    segments = []
+    c0, c1 = tl["cut"]  # as filmed; must run to the end of its shot
+
+    def cut_time(t):
+        return t - max(0.0, min(t, c1) - c0)
+
+    segments, at = [], 0.0
     for (rec, a, n), want in zip(found, lengths):
         if n < want - 0.07:
             raise SystemExit("%s: the shot at %.2f s lasts %.2f s, not %.2f" % (rec, a, n, want))
+        at += want
+        if at - want < c0 < at:
+            if abs(at - c1) > 0.01:
+                raise SystemExit("the cut ends at %.2f s, but its shot ends at %.2f" % (c1, at))
+            want = round(want - (c1 - c0), 4)
         segments.append({"video": os.path.abspath(rec), "trim": round(a, 4), "duration": want})
-    if abs(sum(lengths) - tl["duration"]) > 0.01:
-        raise SystemExit("shots add up to %.2f s, the audio is %.2f s" % (sum(lengths), tl["duration"]))
+    total = sum(s["duration"] for s in segments)
+    if abs(total - tl["duration"]) > 0.01:
+        raise SystemExit("shots add up to %.2f s, the audio is %.2f s" % (total, tl["duration"]))
     w, h = find_start.size(args.recordings[0])
     crop = [(w - h * 9 / 16) / 2, 0, h * 9 / 16, h]
 
+    names = [(t, cut_time(a), cut_time(b)) for t, a, b in NAMES]
     words = [(spell(x["word"]), x["start"], x["end"]) for x in tl["words"]]
-    words = sorted([(t, a, b + LINGER) for t, a, b in words] + NAMES, key=lambda x: x[1])
+    words = sorted([(t, a, b + LINGER) for t, a, b in words] + names, key=lambda x: x[1])
     overlays = []
     for i, (text, a, b) in enumerate(words):
         if i + 1 < len(words):
             b = min(b, words[i + 1][1])
+        if a < c0 < b:
+            b = c0  # no subtitle runs over the cut
         png = os.path.join(ov, "word%03d.png" % i)
         word_png(png, text)
         overlays.append({"png": png, "start": round(a, 3), "end": round(b, 3)})
     png = os.path.join(ov, "banner.png")
     banner_png(png, BANNER[0])
-    overlays.append({"png": png, "start": BANNER[1], "end": BANNER[2]})
+    overlays.append({"png": png, "start": cut_time(BANNER[1]), "end": cut_time(BANNER[2])})
     plan = {
         "segments": segments,
         "audio": os.path.abspath(os.path.join(args.dir, "mix.wav")),
