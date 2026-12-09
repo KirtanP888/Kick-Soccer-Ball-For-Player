@@ -1461,9 +1461,16 @@ local function showReveal(result)
 	local league = Roster.LeagueById[e.league]
 	local income = Roster.Income(result.id, result.golden)
 
+	-- Below the HUD strip (cash, zone bar and info line end at y 124, plus room for the
+	-- NEW! tag) and above the bottom letterbox bar, shrunk to fit small screens (540 wide
+	-- counts the NEW! tag sticking out of the right edge)
+	local vp = camera.ViewportSize
+	local top = math.max(vp.Y * 0.2, 150)
+	local fit = math.max(0.4, math.min(Ui.fitScale(Vector2.new(540, 230)), (vp.Y * 0.89 - 8 - top) / 230))
 	local card = new("Frame", {
 		Size = UDim2.fromOffset(480, 230),
-		Position = UDim2.new(0.5, -240, 0.2, 0),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.new(0.5, 0, 0, top + 115 * fit),
 		BackgroundColor3 = Color3.fromRGB(20, 22, 35),
 		BackgroundTransparency = 0.1,
 		ZIndex = 30,
@@ -1580,7 +1587,24 @@ local function showReveal(result)
 		text({ Text = "NEW!", Size = UDim2.fromScale(0.9, 0.8), Position = UDim2.fromScale(0.05, 0.1), Parent = nb })
 	end
 
-	TweenService:Create(scale, TweenInfo.new(0.45, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 })
+	-- The side menu and quest tracker hide while the card covers them (narrow screens)
+	local covered = {}
+	for _, f in { sideHolder, questPanelRef } do
+		local p, sz = f and f.AbsolutePosition, f and f.AbsoluteSize
+		if
+			p
+			and f.Visible
+			and p.X < vp.X / 2 + 240 * fit + 30
+			and p.X + sz.X > vp.X / 2 - 240 * fit
+			and p.Y < top + 230 * fit
+			and p.Y + sz.Y > top - 20 * fit
+		then
+			f.Visible = false
+			table.insert(covered, f)
+		end
+	end
+
+	TweenService:Create(scale, TweenInfo.new(0.45, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = fit })
 		:Play()
 	TweenService:Create(card, TweenInfo.new(0.5, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Rotation = 0 })
 		:Play()
@@ -1649,6 +1673,9 @@ local function showReveal(result)
 	out:Play()
 	out.Completed:Wait()
 	card:Destroy()
+	for _, f in covered do
+		f.Visible = not hudHidden
+	end
 end
 
 ------------------------------------------------------------------------
@@ -1812,9 +1839,10 @@ local function playMystery(result)
 	end
 
 	local fx = if model then RevealFx.Mystery(model) else nil
+	local fit = Ui.fitScale(Vector2.new(460, 150))
 	mysteryFrame.Visible = true
-	mysteryScale.Scale = 0.4
-	TweenService:Create(mysteryScale, TweenInfo.new(0.3, Enum.EasingStyle.Back), { Scale = 1 }):Play()
+	mysteryScale.Scale = 0.4 * fit
+	TweenService:Create(mysteryScale, TweenInfo.new(0.3, Enum.EasingStyle.Back), { Scale = fit }):Play()
 	mysteryTitle.Text = "WHO IS IT?"
 	local drum = if hold >= 1.8 then sound(S.DrumRoll, 0.5, 1, hold + 0.2) else nil
 
@@ -1845,8 +1873,8 @@ local function playMystery(result)
 			if tier > 1 then
 				sound(S.Chime, 0.4, 0.8 + tier * 0.12)
 				shake(0.15 + tier * 0.08, 0.15)
-				mysteryScale.Scale = 1.12
-				TweenService:Create(mysteryScale, TweenInfo.new(0.2, Enum.EasingStyle.Back), { Scale = 1 }):Play()
+				mysteryScale.Scale = 1.12 * fit
+				TweenService:Create(mysteryScale, TweenInfo.new(0.2, Enum.EasingStyle.Back), { Scale = fit }):Play()
 			end
 		end
 		if t >= hold then
@@ -1859,7 +1887,9 @@ local function playMystery(result)
 	end
 	mysteryOdds.Text = Config.FormatOdds(final)
 	mysteryTitle.Text = (if result.golden then "GOLDEN " else "") .. e.name
-	task.delay(1.1, function()
+	-- The name holds for a beat as the hatch cracks, then the panel shrinks away; the
+	-- Caught handler waits for it to be gone before the result card comes in
+	task.delay(0.5, function()
 		local tw = TweenService:Create(mysteryScale, TweenInfo.new(0.2), { Scale = 0 })
 		tw:Play()
 		tw.Completed:Wait()
@@ -1937,6 +1967,10 @@ Remotes.Caught.OnClientEvent:Connect(function(result)
 		local r = table.remove(revealQueue, 1)
 		playMystery(r)
 		revealMoment(r)
+		local waited = os.clock()
+		while mysteryFrame.Visible and os.clock() - waited < 2 do
+			task.wait()
+		end
 		showReveal(r)
 		RevealFx.Finish()
 	end

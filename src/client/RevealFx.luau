@@ -69,7 +69,9 @@ local screen = Instance.new("ScreenGui")
 screen.Name = "RevealFx"
 screen.IgnoreGuiInset = true
 screen.ResetOnSpawn = false
-screen.DisplayOrder = 4
+-- Under KickGui: the bars are background, so the odds panel, the result card and the HUD
+-- that comes back for the card are never covered by them
+screen.DisplayOrder = -1
 screen.Parent = player:WaitForChild("PlayerGui")
 
 local bars = {}
