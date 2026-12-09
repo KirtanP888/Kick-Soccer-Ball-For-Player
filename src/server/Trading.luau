@@ -1,5 +1,6 @@
 -- Player-to-player trading, all decided here on the server.
---   1. A sends a request to B (Remotes.Trade "request"); B gets a popup for 20 seconds.
+--   1. A sends a request to B (Remotes.Trade "request"); B gets a popup for 20 seconds (40, and first in
+--      B's queue, when A has the Trade Priority pass).
 --   2. B accepts: both get a trade window. Each side puts up to MAX_OFFER squad players on
 --      the table ("offer"); any change un-readies both sides.
 --   3. Both press Ready: a 3 second countdown, then the swap. Anything changing during the
@@ -18,6 +19,11 @@ local Trading = {}
 
 local MAX_OFFER = 8
 local REQUEST_TIME = 20
+-- With the Trade Priority pass: requests last longer, can be sent more often and go to the
+-- front of the other player's queue (client/TradeUi.luau)
+local PRIORITY_TIME = 40
+local REQUEST_GAP = 3
+local PRIORITY_GAP = 1
 local COUNTDOWN = 3
 
 -- From Main.server (see Trading.Init)
@@ -98,6 +104,11 @@ local function tradable(st, key): boolean
 	return type(key) == "string" and st.data.squad[key] ~= nil and not st.arriving[tonumber(key)]
 end
 
+-- Some countries don't allow trading away what paid luck won (see Shop.CheckPolicy)
+local function blocked(st, key): boolean
+	return st.data.squad[key].paid == true and st.player:GetAttribute("NoPaidTrade") == true
+end
+
 local function squadSize(st): number
 	local n = 0
 	for _ in st.data.squad do
@@ -147,7 +158,7 @@ local function swap(t): string?
 	local function give(st, list)
 		for _, s in list do
 			local pad = api.freePad(st)
-			st.data.squad[tostring(pad)] = { id = s.id, golden = s.golden }
+			st.data.squad[tostring(pad)] = { id = s.id, golden = s.golden, paid = s.paid }
 			st.data.discovered[s.id] = true
 		end
 	end
@@ -225,16 +236,19 @@ local function handle(player, action, arg)
 		if trades[target] then
 			return false, target.DisplayName .. " is already trading"
 		end
-		if not api.allow(player, "tradeRequest", 3) then
+		local priority = st.passes.TradePriority == true
+		if not api.allow(player, "tradeRequest", if priority then PRIORITY_GAP else REQUEST_GAP) then
 			return false, "Slow down!"
 		end
 		requests[target] = requests[target] or {}
-		requests[target][player] = os.clock() + REQUEST_TIME
+		local time = if priority then PRIORITY_TIME else REQUEST_TIME
+		requests[target][player] = os.clock() + time
 		Remotes.TradeUpdate:FireClient(target, {
 			kind = "request",
 			from = player.DisplayName,
 			fromId = player.UserId,
-			time = REQUEST_TIME,
+			time = time,
+			priority = priority,
 		})
 		return true, "Trade request sent to " .. target.DisplayName
 	elseif action == "accept" or action == "decline" then
@@ -277,11 +291,16 @@ local function handle(player, action, arg)
 			return false
 		end
 		local keys, seen = {}, {}
+		local refused = false
 		for _, key in arg do
 			if #keys >= MAX_OFFER then
 				break
 			end
 			if tradable(st, key) and not seen[key] then
+				if blocked(st, key) then
+					refused = true
+					continue
+				end
 				seen[key] = true
 				table.insert(keys, key)
 			end
@@ -293,6 +312,9 @@ local function handle(player, action, arg)
 		end
 		unready(t)
 		push(t)
+		if refused then
+			return false, "Players caught with paid luck can't be traded in your region"
+		end
 		return true
 	elseif action == "ready" then
 		t.ready[player] = arg == true

@@ -592,82 +592,80 @@ end
 -- Robux: game passes and developer products
 ------------------------------------------------------------------------
 --[[
-	HOW TO TURN ON ROBUX PURCHASES
-	Every id below is 0 until you create the item on the Roblox website. While an id is 0 the
-	Shop shows that item as "Coming soon" and nothing can be bought.
-
-	1. Publish the place, then open https://create.roblox.com/dashboard/creations, pick the
-	   experience and go to Monetization.
-	2. Game Passes: create one pass per entry in Config.Monetization.Passes (name, description
-	   and an icon of your choice; the suggested price is next to each). Turn "Item for Sale" on.
-	   Copy each pass's ID (the number in its URL) into that entry's "id" below.
-	3. Developer Products: create one product per entry in Config.Monetization.Products and one
-	   per premium cosmetic in src/shared/Cosmetics.luau (they are listed at the bottom of
-	   Config.Monetization.Products too, with "cosmetic = ..."). Paste each product's ID into
-	   its "id".
-	4. Republish. Test purchases in Studio are free and go through the same code.
-	Prices shown in the Shop are read live from Roblox once an id is set, so change prices on
-	the website, not here.
+	ROBUX ITEMS
+	Each id below is a real game pass or developer product of this experience, created through
+	Open Cloud. Their names, descriptions, icons and prices live on Roblox:
+	https://create.roblox.com/dashboard/creations, pick the experience, then Monetization.
+	The Shop reads prices live from there, so change a price there, not here (the R$ notes are
+	only what each one started at).
+	To add an item: create it there, add an entry here with its id and publish. An id of 0
+	shows as "Coming soon" and can't be bought. Premium cosmetics also need an entry in
+	src/shared/Cosmetics.luau. Test purchases in Studio are free and run the same code.
 ]]
 Config.Monetization = {
 	Passes = {
 		DoubleCash = {
-			id = 0, -- paste the "2x Cash" game pass ID here (suggested 199 R$)
+			id = 2117646265, -- 199 R$
 			name = "2x Cash",
 			desc = "Double the cash your squad earns, forever",
 		},
 		LuckyBoots = {
-			id = 0, -- paste the "Lucky Boots" game pass ID here (suggested 249 R$)
+			id = 2116344276, -- 249 R$
 			name = "Lucky Boots",
 			desc = "+25% luck: better odds of every rarer player",
 		},
 		VIP = {
-			id = 0, -- paste the "VIP" game pass ID here (suggested 399 R$)
+			id = 2117802258, -- 399 R$
 			name = "VIP",
 			desc = "+2 bench seats, gold name tag, [VIP] chat tag, +10% Coins",
 		},
 		AutoKick = {
-			id = 0, -- paste the "Auto-Kick" game pass ID here (suggested 149 R$)
+			id = 2116728279, -- 149 R$
 			name = "Auto-Kick",
 			desc = "Kicks for you at about 85% power while switched on",
+		},
+		TradePriority = {
+			id = 2117976253, -- 149 R$
+			name = "Trade Priority",
+			desc = "Your requests jump the queue, plus a gold star in trade lists",
 		},
 	},
 	-- kind = cash: seconds of the buyer's current income (at least min). coins: fixed amount.
 	-- potion: one Luck Potion (Config.PotionSeconds of boosted luck, stacks).
 	Products = {
 		Cash15m = {
-			id = 0, -- paste the developer product ID here (suggested 25 R$)
+			id = 3742168581, -- 25 R$
 			name = "Cash Stack",
 			kind = "cash",
 			seconds = 15 * 60,
 			min = 2000,
 		},
 		Cash1h = {
-			id = 0, -- suggested 79 R$
+			id = 3742168596, -- 79 R$
 			name = "Cash Briefcase",
 			kind = "cash",
 			seconds = 60 * 60,
 			min = 8000,
 		},
 		Cash4h = {
-			id = 0, -- suggested 249 R$
+			id = 3742168607, -- 249 R$
 			name = "Cash Vault",
 			kind = "cash",
 			seconds = 4 * 60 * 60,
 			min = 30000,
 		},
-		Coins250 = { id = 0, name = "Pouch of Coins", kind = "coins", amount = 250 }, -- suggested 49 R$
-		Coins1000 = { id = 0, name = "Bag of Coins", kind = "coins", amount = 1000 }, -- suggested 149 R$
-		Coins3000 = { id = 0, name = "Chest of Coins", kind = "coins", amount = 3000 }, -- suggested 399 R$
-		LuckPotion = { id = 0, name = "Luck Potion", kind = "potion" }, -- suggested 39 R$
+		Coins250 = { id = 3742168621, name = "Pouch of Coins", kind = "coins", amount = 250 }, -- 49 R$
+		Coins1000 = { id = 3742168626, name = "Bag of Coins", kind = "coins", amount = 1000 }, -- 149 R$
+		Coins3000 = { id = 3742168642, name = "Chest of Coins", kind = "coins", amount = 3000 }, -- 399 R$
+		LuckPotion = { id = 3742168655, name = "Luck Potion", kind = "potion" }, -- 39 R$
 		-- Premium cosmetics (Robux only). One developer product each.
-		RainbowBall = { id = 0, name = "Rainbow Ball", kind = "cosmetic", cosmetic = "ball_rainbow" }, -- 79 R$
-		DiamondBall = { id = 0, name = "Diamond Ball", kind = "cosmetic", cosmetic = "ball_diamond" }, -- 99 R$
-		RainbowTrail = { id = 0, name = "Rainbow Trail", kind = "cosmetic", cosmetic = "trail_rainbow" }, -- 79 R$
-		GalaxyTrail = { id = 0, name = "Galaxy Trail", kind = "cosmetic", cosmetic = "trail_galaxy" }, -- 99 R$
-		GoldRain = { id = 0, name = "Gold Rain", kind = "cosmetic", cosmetic = "celeb_goldrain" }, -- 99 R$
-		RainbowTag = { id = 0, name = "Rainbow Name", kind = "cosmetic", cosmetic = "tag_rainbow" }, -- 49 R$
-		LavaPitch = { id = 0, name = "Lava Pitch", kind = "cosmetic", cosmetic = "grass_lava" }, -- 129 R$
+		RainbowBall = { id = 3742168668, name = "Rainbow Ball", kind = "cosmetic", cosmetic = "ball_rainbow" }, -- 79 R$
+		DiamondBall = { id = 3742168680, name = "Diamond Ball", kind = "cosmetic", cosmetic = "ball_diamond" }, -- 99 R$
+		RainbowTrail = { id = 3742168699, name = "Rainbow Trail", kind = "cosmetic", cosmetic = "trail_rainbow" }, -- 79 R$
+		GalaxyTrail = { id = 3742168711, name = "Galaxy Trail", kind = "cosmetic", cosmetic = "trail_galaxy" }, -- 99 R$
+		GoldRain = { id = 3742168722, name = "Gold Rain", kind = "cosmetic", cosmetic = "celeb_goldrain" }, -- 99 R$
+		RainbowTag = { id = 3742168733, name = "Rainbow Name", kind = "cosmetic", cosmetic = "tag_rainbow" }, -- 49 R$
+		LavaPitch = { id = 3742168745, name = "Lava Pitch", kind = "cosmetic", cosmetic = "grass_lava" }, -- 129 R$
 	},
 }
 

@@ -50,7 +50,8 @@ end
 
 ------------------------------------------------------------------------
 -- Data. Saved by player name so adding players never breaks old saves.
--- Runtime squad: data.squad["pad"] = { id = number, golden = bool }
+-- Runtime squad: data.squad["pad"] = { id = number, golden = bool, paid = bool }
+-- (paid: caught while Lucky Boots or a Luck Potion was active; see Shop.CheckPolicy)
 ------------------------------------------------------------------------
 
 local NUMBER_KEYS = {
@@ -174,7 +175,7 @@ local function fromSave(saved)
 	for pad, s in (if type(saved.squad) == "table" then saved.squad else {}) do
 		local e = type(s) == "table" and Roster.ByName[s.n]
 		if e then
-			data.squad[pad] = { id = e.id, golden = s.g == true }
+			data.squad[pad] = { id = e.id, golden = s.g == true, paid = s.p == true }
 		end
 	end
 	for name in (if type(saved.discovered) == "table" then saved.discovered else {}) do
@@ -248,7 +249,7 @@ local function toSave(data)
 	end
 	out.squad = {}
 	for pad, s in data.squad do
-		out.squad[pad] = { n = Roster.ById[s.id].name, g = s.golden }
+		out.squad[pad] = { n = Roster.ById[s.id].name, g = s.golden, p = s.paid or nil }
 	end
 	out.discovered = {}
 	for id in data.discovered do
@@ -1178,6 +1179,7 @@ local function onPlayerAdded(player)
 	player:SetAttribute("Coins", data.coins)
 	player:SetAttribute("Potion", data.potion)
 	setMoney(st, data.money)
+	task.spawn(Shop.CheckPolicy, player)
 	Shop.CheckPasses(player, st)
 	if plot then
 		refreshPads(st)
@@ -1367,6 +1369,7 @@ local function onLand(st, landPos: Vector3, zone: number, distance: number, star
 		entry, rarity = AD, AD.rarity
 	end
 	local golden = not AD and rng:NextNumber() < Config.GoldenChanceFor(mult)
+	local paidLuck = hasPass(st, "LuckyBoots") or st.data.potion > 0
 	local income = Roster.Income(entry.id, golden)
 
 	local isNew = not st.data.discovered[entry.id]
@@ -1456,7 +1459,7 @@ local function onLand(st, landPos: Vector3, zone: number, distance: number, star
 
 	local waypoints = { Vector3.new(st.plot.x + rng:NextNumber(-6, 6), 0, 6) }
 	if pad then
-		st.data.squad[tostring(pad)] = { id = entry.id, golden = golden }
+		st.data.squad[tostring(pad)] = { id = entry.id, golden = golden, paid = paidLuck }
 		st.rigs[pad] = rig
 		st.arriving[pad] = true
 		recomputeIncome(st)

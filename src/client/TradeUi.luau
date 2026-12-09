@@ -29,6 +29,8 @@ local api = {
 local GREEN = Color3.fromRGB(90, 210, 100)
 local RED = Color3.fromRGB(230, 70, 70)
 local GREY = Color3.fromRGB(120, 125, 145)
+local GOLD = Color3.fromRGB(255, 200, 50)
+local BLUE = Color3.fromRGB(60, 170, 230)
 
 local function call(action, arg)
 	local ok, res = Remotes.Trade:InvokeServer(action, arg)
@@ -81,6 +83,16 @@ local function drawList()
 			table.insert(others, p)
 		end
 	end
+	-- Trade Priority owners first, then by name
+	local function star(p): boolean
+		return p:GetAttribute("Pass_TradePriority") == true
+	end
+	table.sort(others, function(a, b)
+		if star(a) ~= star(b) then
+			return star(a)
+		end
+		return string.lower(a.DisplayName) < string.lower(b.DisplayName)
+	end)
 	if #others == 0 then
 		text({
 			Text = "Nobody else is in this server yet",
@@ -99,8 +111,13 @@ local function drawList()
 			ZIndex = 21,
 			Parent = listScroll,
 		}, { corner(12) })
+		if star(p) then
+			row.BackgroundColor3 = Color3.fromRGB(92, 74, 28)
+			stroke(2, GOLD).Parent = row
+		end
 		text({
-			Text = p.DisplayName,
+			Text = (if star(p) then "⭐ " else "") .. p.DisplayName,
+			TextColor3 = if star(p) then Color3.fromRGB(255, 225, 120) else Color3.new(1, 1, 1),
 			Size = UDim2.new(1, -170, 0, 30),
 			Position = UDim2.fromOffset(14, 6),
 			TextXAlignment = Enum.TextXAlignment.Left,
@@ -167,30 +184,92 @@ local declineB = button(
 	"DECLINE",
 	RED
 )
-local popupFrom = nil
+-- Requests waiting for an answer: Trade Priority ones first, then oldest first. The popup
+-- shows the front one; the rest wait behind it until they run out.
+local queue = {} -- { from, fromId, time, expires, priority }
+local shown = nil
+local shownAt = 0
 local popupTween = nil
+local state = nil -- last "state" message while a trade is open
 
-local function hidePopup()
-	popup.Visible = false
-	popupFrom = nil
+local function showNext()
+	local now = os.clock()
+	for i = #queue, 1, -1 do
+		if queue[i].expires <= now then
+			table.remove(queue, i)
+		end
+	end
+	local first = if state then nil else queue[1]
+	if first == shown then
+		return
+	end
+	shown = first
+	shownAt = now
 	if popupTween then
 		popupTween:Cancel()
 	end
+	popup.Visible = first ~= nil
+	if not first then
+		return
+	end
+	local color = if first.priority then GOLD else BLUE
+	popupText.Text = (if first.priority then "⭐ " else "") .. first.from .. " wants to trade!"
+	popupText.TextColor3 = if first.priority then Color3.fromRGB(255, 225, 120) else Color3.new(1, 1, 1)
+	popupBar.BackgroundColor3 = color
+	local edge = popup:FindFirstChildOfClass("UIStroke")
+	if edge then
+		edge.Color = color
+	end
+	local left = first.expires - now
+	popupBar.Size = UDim2.new(left / first.time, -30 * left / first.time, 0, 6)
+	popupTween = TweenService:Create(popupBar, TweenInfo.new(left, Enum.EasingStyle.Linear), {
+		Size = UDim2.fromOffset(0, 6),
+	})
+	popupTween:Play()
+	sound(S.Chime, 0.6)
+end
+
+local function addRequest(msg)
+	for i = #queue, 1, -1 do
+		if queue[i].fromId == msg.fromId then
+			table.remove(queue, i)
+		end
+	end
+	local time = msg.time or 20
+	local req = {
+		from = msg.from,
+		fromId = msg.fromId,
+		time = time,
+		expires = os.clock() + time,
+		priority = msg.priority == true,
+	}
+	local at = #queue + 1
+	if req.priority then
+		at = 1
+		while queue[at] and queue[at].priority do
+			at += 1
+		end
+	end
+	table.insert(queue, at, req)
+	showNext()
+	task.delay(time + 0.1, showNext)
+end
+
+local function answer(action)
+	-- A request that just slid in front isn't the one they were reaching for
+	if not shown or os.clock() - shownAt < 0.4 then
+		return
+	end
+	local req = table.remove(queue, 1)
+	showNext()
+	call(action, req.fromId)
 end
 
 acceptB.Activated:Connect(function()
-	local from = popupFrom
-	hidePopup()
-	if from then
-		call("accept", from)
-	end
+	answer("accept")
 end)
 declineB.Activated:Connect(function()
-	local from = popupFrom
-	hidePopup()
-	if from then
-		call("decline", from)
-	end
+	answer("decline")
 end)
 
 ------------------------------------------------------------------------
@@ -297,7 +376,6 @@ local statusLabel = text({
 	Parent = frame,
 })
 
-local state = nil -- last "state" from the server
 local myOffer = {} -- squad keys I've put up (kept in step with the server's)
 
 local function rarityOf(i: number)
@@ -513,28 +591,12 @@ Remotes.TradeUpdate.OnClientEvent:Connect(function(msg)
 		return
 	end
 	if msg.kind == "request" then
-		popupFrom = msg.fromId
-		popupText.Text = msg.from .. " wants to trade!"
-		popup.Visible = true
-		sound(S.Chime, 0.6)
-		popupBar.Size = UDim2.new(1, -30, 0, 6)
-		if popupTween then
-			popupTween:Cancel()
-		end
-		popupTween = TweenService:Create(popupBar, TweenInfo.new(msg.time or 20, Enum.EasingStyle.Linear), {
-			Size = UDim2.fromOffset(0, 6),
-		})
-		popupTween:Play()
-		local from = msg.fromId
-		task.delay(msg.time or 20, function()
-			if popupFrom == from then
-				hidePopup()
-			end
-		end)
+		addRequest(msg)
 	elseif msg.kind == "state" then
 		local opening = state == nil
 		state = msg
 		if opening then
+			showNext()
 			listPanel.frame.Visible = false
 			if not frame.Visible then
 				Ui.toggle(win)
@@ -547,6 +609,7 @@ Remotes.TradeUpdate.OnClientEvent:Connect(function(msg)
 		local was = state
 		state = nil
 		showCountdown(nil)
+		showNext()
 		if frame.Visible then
 			frame.Visible = false
 		end
@@ -585,7 +648,13 @@ function TradeUi.Init(deps)
 			drawList()
 		end
 	end)
-	Players.PlayerRemoving:Connect(function()
+	Players.PlayerRemoving:Connect(function(left)
+		for i = #queue, 1, -1 do
+			if queue[i].fromId == left.UserId then
+				table.remove(queue, i)
+			end
+		end
+		showNext()
 		if listPanel.frame.Visible then
 			task.defer(drawList)
 		end

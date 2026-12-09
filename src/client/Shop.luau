@@ -9,6 +9,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Cosmetics = require(Shared:WaitForChild("Cosmetics"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
+local OddsUi = require(script.Parent:WaitForChild("OddsUi"))
 local new, text, button, corner, stroke = Ui.new, Ui.text, Ui.button, Ui.corner, Ui.stroke
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
@@ -89,7 +90,8 @@ local function priceText(id: number, infoType: Enum.InfoType): string
 	local key = tostring(infoType) .. id
 	if prices[key] == nil then
 		prices[key] = false
-		task.spawn(function()
+		-- Deferred: an instant answer would redraw the page while it's still being built
+		task.defer(function()
 			local ok, info = pcall(function()
 				return MarketplaceService:GetProductInfo(id, infoType)
 			end)
@@ -220,14 +222,40 @@ end
 -- Tabs
 ------------------------------------------------------------------------
 
-local PASS_ICONS = { DoubleCash = "💰", LuckyBoots = "🍀", VIP = "👑", AutoKick = "🤖" }
-local PASS_ORDER = { "DoubleCash", "LuckyBoots", "VIP", "AutoKick" }
+local PASS_ICONS = { DoubleCash = "💰", LuckyBoots = "🍀", VIP = "👑", AutoKick = "🤖", TradePriority = "⭐" }
+local PASS_ORDER = { "DoubleCash", "LuckyBoots", "VIP", "AutoKick", "TradePriority" }
+
+-- Luck boosts change random catches, so their real odds have to be readable before buying
+-- and some countries don't allow selling them (server/Shop.luau sets NoPaidLuck).
+local LUCK_ITEMS = { LuckyBoots = true, LuckPotion = true }
+
+local function noSale(key): boolean
+	return LUCK_ITEMS[key] == true and player:GetAttribute("NoPaidLuck") ~= false
+end
+
+local function noSaleToast()
+	Ui.toast("Sorry, this item is unavailable for players in your region", Color3.fromRGB(255, 200, 120))
+end
+
+local function oddsButton(r, key)
+	-- Keep the description clear of the extra button
+	r.Desc.Size = UDim2.new(1, -376, 0, 26)
+	local b = button(
+		{ Size = UDim2.fromOffset(84, 44), Position = UDim2.new(1, -284, 0.5, -22), ZIndex = 23, Parent = r },
+		"ODDS",
+		Color3.fromRGB(80, 160, 255)
+	)
+	b.Activated:Connect(function()
+		OddsUi.Open(key, data)
+	end)
+end
 
 local function buildPasses()
 	setLayout("list")
 	for i, key in PASS_ORDER do
 		local pass = Config.Monetization.Passes[key]
 		local owned = data and data.passes[key]
+		local r
 		if owned and key == "AutoKick" then
 			local on = data.settings.autoKick
 			row(
@@ -245,9 +273,11 @@ local function buildPasses()
 				end
 			)
 		elseif owned then
-			row(i, PASS_ICONS[key], pass.name, pass.desc, "OWNED", GREY)
+			r = row(i, PASS_ICONS[key], pass.name, pass.desc, "OWNED", GREY)
+		elseif noSale(key) then
+			r = row(i, PASS_ICONS[key], pass.name, pass.desc, "UNAVAILABLE", GREY, noSaleToast)
 		else
-			row(
+			r = row(
 				i,
 				PASS_ICONS[key],
 				pass.name,
@@ -258,6 +288,9 @@ local function buildPasses()
 					promptPass(key)
 				end
 			)
+		end
+		if LUCK_ITEMS[key] then
+			oddsButton(r, key)
 		end
 	end
 end
@@ -297,17 +330,25 @@ local function buildBoosts()
 	setLayout("list")
 	for i, b in BOOSTS do
 		local p = Config.Monetization.Products[b[1]]
-		row(
+		local shut = noSale(b[1])
+		local r = row(
 			i,
 			b[2],
 			p.name,
 			boostDesc(p),
-			priceText(p.id, Enum.InfoType.Product),
-			if p.id == 0 then GREY else ROBUX,
+			if shut then "UNAVAILABLE" else priceText(p.id, Enum.InfoType.Product),
+			if shut or p.id == 0 then GREY else ROBUX,
 			function()
-				promptProduct(b[1])
+				if shut then
+					noSaleToast()
+				else
+					promptProduct(b[1])
+				end
 			end
 		)
+		if LUCK_ITEMS[b[1]] then
+			oddsButton(r, b[1])
+		end
 	end
 end
 
@@ -578,6 +619,10 @@ function Shop.Toggle(startTab: string?)
 	end
 	Ui.toggle(panel, refresh)
 end
+
+player:GetAttributeChangedSignal("NoPaidLuck"):Connect(function()
+	refresh()
+end)
 
 -- Refresh after a Robux purchase changes ownership
 MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(who, _, purchased)
