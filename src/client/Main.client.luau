@@ -1602,7 +1602,9 @@ local function showReveal(result)
 	if result.autoSold then
 		foot = "Squad full! Auto-sold for " .. Config.FormatMoney(result.autoSold)
 	elseif result.replaced then
-		foot = "Replaced " .. result.replaced
+		foot = "Replaced "
+			.. result.replaced
+			.. (if result.replacedFor then " (sold for " .. Config.FormatMoney(result.replacedFor) .. ")" else "")
 	end
 	if foot ~= "" then
 		text({

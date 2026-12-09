@@ -1371,7 +1371,10 @@ local function onLand(st, landPos: Vector3, zone: number, distance: number, star
 		if weakest and income > weakestIncome then
 			local old = st.data.squad[tostring(weakest)]
 			result.replaced = Roster.ById[old.id].name
-			sellFootballer(st, weakest)
+			-- Quietly: a "Sold ..." toast now, while the ball is still landing, would give
+			-- away that the catch beats someone in the squad. The reveal card says it instead.
+			result.replacedFor = sellFootballer(st, weakest, true)
+			layoutSquad(st)
 			pad = weakest
 		else
 			local value = income * Config.SellValueMultiplier()
