@@ -860,7 +860,7 @@ for line in string.gmatch(DATA .. "\n" .. Extra.PLAYERS .. "\n" .. Deep.PLAYERS 
 	local nextMin = if Config.Rarities[rarity + 1] then Config.Rarities[rarity + 1].minOvr else 100
 	local span = math.max(1, nextMin - r.minOvr)
 	local within = math.clamp((ovr - r.minOvr) / span, 0, 1)
-	local income = r.income * (1 + within * 0.5)
+	local income = r.income * Config.PlayerIncomeBoost * (1 + within * 0.5)
 	income = math.floor(income * 10 + 0.5) / 10
 
 	local entry = {

@@ -6,6 +6,8 @@
 --   Celebrate.Play(model, rarity, golden, api) -> seconds the kick must stay open (0 = as is)
 --     api.snap(cf, fov)  api.glide(cf, speed, fov?)  api.orbit()  api.active() -> bool
 --     api.shake(power, dur, dir?)  api.flash(color, strength, dur)
+--   Celebrate.CutsceneLength(rarity) -> seconds of camera cuts (0 below Legendary); the
+--     result card and the HUD wait this long so they don't cover the cutscene
 --   Celebrate.Stop()  cancels whatever is still scheduled and puts lighting and time back
 -- Everything is local to this client.
 local Lighting = game:GetService("Lighting")
@@ -49,6 +51,20 @@ end
 
 local function rainbow(t: number): Color3
 	return Color3.fromHSV(t % 1, 0.8, 1)
+end
+
+-- Legendary and up: how many camera cuts, and how long each lasts
+local function cutBeats(r: number): (number, number)
+	return 3 + (r - 5), 0.72 - 0.03 * (r - 5) -- 3 Legendary .. 6 GOAT
+end
+
+function Celebrate.CutsceneLength(rarity: number): number
+	local r = math.clamp(rarity, 1, #Config.Rarities)
+	if r < 5 then
+		return 0
+	end
+	local beats, beat = cutBeats(r)
+	return beats * beat + 0.4
 end
 
 function Celebrate.Stop()
@@ -165,9 +181,8 @@ function Celebrate.Play(model: Model, rarity: number, golden: boolean, api): num
 
 	-- Legendary and up: a dedicated cutscene. Each rarity step adds a beat (cut faster, so
 	-- it stays on them through the slide and celebration and follows them as they run home)
-	local beats = 3 + (r - 5) -- 3 Legendary .. 6 GOAT
-	local beat = 0.72 - 0.03 * (r - 5)
-	local total = beats * beat + 0.4
+	local beats, beat = cutBeats(r)
+	local total = Celebrate.CutsceneLength(r)
 	local rainbowMode = r >= #Config.Rarities
 
 	-- Blackout, then the lights slam on in their colour

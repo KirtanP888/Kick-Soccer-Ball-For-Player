@@ -131,7 +131,9 @@ end
 
 ------------------------------------------------------------------------
 -- Three-tier bowl (zones 3 to 7, both ends): tall enough, with a deep roof, that a kick
--- never shows open sky over the stands
+-- never shows open sky over the stands. The chase camera rides just above the ball, and
+-- the longest kicks peak around 450 studs up (Config.FlightHeight), so the back wall
+-- and roof sit above that in every zone (540 x the zone's scale: 432 to 729 studs).
 ------------------------------------------------------------------------
 
 local LOWER_STEPS, LOWER_DEPTH = 6, 7
@@ -240,7 +242,7 @@ local function stand(part, frame: CFrame, length: number, lod: boolean, rng, s, 
 	-- Top tier, rising steeply
 	for step = 0, TOP_STEPS - 1 do
 		local x = TOP_X + step * TOP_DEPTH
-		local h = (136 + step * 16) * k
+		local h = (136 + step * 36) * k
 		block("TopStand", x, TOP_DEPTH, h, s.upper)
 		if not lod then
 			part({
@@ -256,7 +258,7 @@ local function stand(part, frame: CFrame, length: number, lod: boolean, rng, s, 
 	end
 	-- Back wall and a deep roof sloping down toward the pitch, reaching out over the
 	-- touchline so looking up from a kick shows roof, not sky
-	local backH = 330 * k
+	local backH = 540 * k
 	block("StandBack", BACK_X, 3, backH, s.wall)
 	local roof = part({
 		Name = "Roof",
@@ -494,8 +496,8 @@ Themes[2] = {
 		-- Tall blocks of flats behind the houses: a town hemming the ground in
 		part({
 			Name = "Flats",
-			Size = Vector3.new(60, 300, len),
-			CFrame = frame * CFrame.new(130, 150, 0),
+			Size = Vector3.new(60, 420, len),
+			CFrame = frame * CFrame.new(130, 210, 0),
 			Color = rgb(150, 140, 128),
 			Material = Enum.Material.Concrete,
 		})
@@ -538,7 +540,7 @@ Themes[2] = {
 			})
 		end
 		-- Rows of windows on the flats (dark glass, not lit)
-		for y = 30, 280, 22 do
+		for y = 30, 400, 22 do
 			part({
 				Name = "FlatWindows",
 				Size = Vector3.new(0.4, 8, len - 4),

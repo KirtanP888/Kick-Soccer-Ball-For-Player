@@ -979,11 +979,21 @@ RunService.RenderStepped:Connect(function(dt)
 	for _, g in CollectionService:GetTagged("RainbowGradient") do
 		g.Offset = Vector2.new(((t * 0.6) % 2) - 1, 0)
 	end
-	-- Orbit the freshly caught footballer while they celebrate
+	-- Orbit the freshly caught footballer while they celebrate. Once they sprint off home
+	-- (hundreds of studs a second on a far catch) the camera can't follow, so the kick ends
+	-- there instead of showing empty pitch.
 	if holdModel and holdModel.PrimaryPart then
 		local pos = holdModel.PrimaryPart.Position
-		local ang = (t % 100) * 0.6
-		camTarget = CFrame.lookAt(pos + Vector3.new(math.cos(ang) * 16, 6, math.sin(ang) * 16 - 4), pos)
+		local from = holdModel:GetAttribute("KfpOrbitFrom")
+		if typeof(from) == "Vector3" and (pos - from).Magnitude > 40 then
+			holdModel = nil
+			if kicking then
+				scheduleEnd(0)
+			end
+		else
+			local ang = (t % 100) * 0.6
+			camTarget = CFrame.lookAt(pos + Vector3.new(math.cos(ang) * 16, 6, math.sin(ang) * 16 - 4), pos)
+		end
 	end
 end)
 
@@ -1927,13 +1937,17 @@ local function revealMoment(result)
 	local e = Roster.ById[result.id]
 	local rarity = Config.Rarities[e.rarity]
 	local model = result.model
+	local Celebrate = require(script.Parent:WaitForChild("Celebrate"))
+	-- Legendary and up get a cutscene: the HUD stays away until its camera cuts are done
+	local cut = if kicking and model then Celebrate.CutsceneLength(e.rarity) else 0
 	if model then
 		Mystery.Reveal(model)
 		RevealFx.Explode(model, e.rarity, result.golden == true)
 	end
 	revealSounds(e.rarity, result.golden)
 	-- Lights back up, HUD back for the card and the coins; the bars stay until the kick ends.
-	-- The odds panel sits where the stats bar is, so the HUD waits for it to go first.
+	-- The odds panel sits where the stats bar is, so the HUD waits for it to go first (and
+	-- for a Legendary cutscene, until its camera cuts are over).
 	setDim(false)
 	say(nil)
 	if kicking then
@@ -1942,6 +1956,7 @@ local function revealMoment(result)
 			while mysteryFrame.Visible and os.clock() - waited < 2 do
 				task.wait()
 			end
+			task.wait(math.max(0, cut - (os.clock() - waited)))
 			if kicking then
 				setHud(true)
 				-- The big 3D rarity title lands where the quest tracker is; it comes back
@@ -1973,7 +1988,6 @@ local function revealMoment(result)
 	-- The celebration scales with rarity (Celebrate.luau): Commons go straight into the
 	-- orbit, Rare/Epic get hit-stop and camera cuts, Legendary and up a full cutscene
 	if kicking and model then
-		local Celebrate = require(script.Parent:WaitForChild("Celebrate"))
 		local extra = Celebrate.Play(model, e.rarity, result.golden == true, {
 			snap = camSnap,
 			glide = function(cf: CFrame, speed: number, fov: number?)
@@ -1985,6 +1999,9 @@ local function revealMoment(result)
 				end
 			end,
 			orbit = function()
+				if model.PrimaryPart then
+					model:SetAttribute("KfpOrbitFrom", model.PrimaryPart.Position)
+				end
 				holdModel = model
 				camSpeed = 3
 			end,
@@ -2013,11 +2030,16 @@ Remotes.Caught.OnClientEvent:Connect(function(result)
 	while #revealQueue > 0 do
 		local r = table.remove(revealQueue, 1)
 		playMystery(r)
+		local cut = if kicking and r.model
+			then require(script.Parent:WaitForChild("Celebrate")).CutsceneLength(Roster.ById[r.id].rarity)
+			else 0
 		revealMoment(r)
 		local waited = os.clock()
 		while mysteryFrame.Visible and os.clock() - waited < 2 do
 			task.wait()
 		end
+		-- A Legendary cutscene gets the screen to itself; the card comes in after it
+		task.wait(math.max(0, cut - (os.clock() - waited)))
 		showReveal(r)
 		RevealFx.Finish()
 	end
