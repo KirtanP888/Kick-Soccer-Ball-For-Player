@@ -1,0 +1,18 @@
+-- Which video plays when you press Play, and a few knobs for working on it.
+return {
+	-- Name of a module in ad-studio/videos/
+	Video = "PowerKick",
+	-- Set to a shot number (or a shot's name) to play only that shot, on a loop. nil = the whole video.
+	OnlyShot = nil,
+	-- Stop the clock this many seconds into each shot (use with OnlyShot to line up a frame).
+	FreezeAt = nil,
+	-- Play the whole video again when it ends.
+	Loop = false,
+	-- Seconds of black before shot 1 (time to start the screen recording).
+	PreRoll = 2,
+	-- 1 = normal speed. 0.5 = half speed, handy for checking a fast moment.
+	Speed = 1,
+	-- Black bars that leave a 9:16 strip in the middle of a landscape window. Only for
+	-- recording without the Device emulator; leave false when using a portrait device.
+	Letterbox = false,
+}

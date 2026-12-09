@@ -108,8 +108,8 @@ local coinsPill = new("Frame", {
 	BackgroundTransparency = 0.2,
 	Parent = gui,
 }, { corner(14), stroke(3) })
-local coinsLabel = text({
-	Text = "🪙 0",
+local coinsLabel = Ui.coinAmount({
+	Text = "0",
 	Size = UDim2.new(1, -16, 1, -8),
 	Position = UDim2.fromOffset(8, 4),
 	TextColor3 = Color3.fromRGB(255, 220, 90),
@@ -220,7 +220,27 @@ end
 
 player:GetAttributeChangedSignal("Money"):Connect(updateMoney)
 local function updateCoins()
-	coinsLabel.Text = Config.FormatCoins(player:GetAttribute("Coins") or 0)
+	-- Count up and bump the pill when Coins go up (state lives on the pill: Main is at the local limit)
+	local c = player:GetAttribute("Coins") or 0
+	local before = coinsPill:GetAttribute("Shown")
+	coinsPill:SetAttribute("Shown", c)
+	if not before or c <= before then
+		coinsLabel.Text = Config.FormatCoinAmount(c)
+		return
+	end
+	local pop = coinsPill:FindFirstChildOfClass("UIScale") or new("UIScale", { Parent = coinsPill })
+	pop.Scale = 1.15
+	TweenService:Create(pop, TweenInfo.new(0.3, Enum.EasingStyle.Back), { Scale = 1 }):Play()
+	task.spawn(function()
+		local t0 = os.clock()
+		while os.clock() - t0 < 0.4 and coinsPill:GetAttribute("Shown") == c do
+			coinsLabel.Text = Config.FormatCoinAmount(before + (c - before) * (os.clock() - t0) / 0.4)
+			RunService.RenderStepped:Wait()
+		end
+		if coinsPill:GetAttribute("Shown") == c then
+			coinsLabel.Text = Config.FormatCoinAmount(c)
+		end
+	end)
 end
 player:GetAttributeChangedSignal("Coins"):Connect(updateCoins)
 updateCoins()
@@ -2962,10 +2982,10 @@ local function showDaily()
 			ZIndex = 49,
 			Parent = box,
 		})
-		text({
-			Text = Config.FormatCoins(amount),
-			Size = UDim2.new(1, -8, 0, 30),
-			Position = UDim2.fromOffset(4, 46),
+		Ui.coinAmount({
+			Text = Config.FormatCoinAmount(amount),
+			Size = UDim2.new(1, -12, 0, 30),
+			Position = UDim2.fromOffset(6, 46),
 			TextColor3 = Color3.fromRGB(255, 235, 140),
 			ZIndex = 49,
 			Parent = box,
