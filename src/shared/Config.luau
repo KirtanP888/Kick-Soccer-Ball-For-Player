@@ -293,6 +293,35 @@ Config.Pity = {
 -- First-time tutorial: number of steps (saved per player as data.tutorial)
 Config.TutorialSteps = 6
 
+-- Short tips the first time each feature is opened (client/FeatureTips.luau). Seen tips
+-- are saved per player as data.tips[name] = true. Keep each to three short lines.
+Config.FeatureTips = {
+	training = {
+		title = "TRAINING GROUND",
+		lines = {
+			"Pick Penalty or Free Kick, then aim at the goal.",
+			"Stop the power bar in the sweet spot. Top corners pay double!",
+			"Every goal earns cash. Balls come back over time: upgrade for more.",
+		},
+	},
+	trading = {
+		title = "TRADING",
+		lines = {
+			"Pick someone in the server and send them a trade request.",
+			"You both put squad players on the table.",
+			"Happy with the deal? Press Ready. The countdown seals it.",
+		},
+	},
+	matches = {
+		title = "MATCHES",
+		lines = {
+			"Your squad plays for you: the better your players, the higher your team OVR.",
+			"Ranked wins earn trophies. Climb leagues for bonus income, but losses drop you.",
+			"Beat AI clubs for cash and Coins, or challenge someone in the server.",
+		},
+	},
+}
+
 -- Offline earnings: your squad keeps playing while you're away, at a reduced rate.
 Config.OfflineRate = 0.25 -- share of normal income earned while offline
 Config.OfflineMaxSeconds = 8 * 3600

@@ -453,6 +453,10 @@ local function shoot()
 end
 
 local function press()
+	-- Not while the first-time tip is up (its GOT IT! button would also shoot)
+	if require(script.Parent:WaitForChild("FeatureTips")).IsOpen() then
+		return
+	end
 	if phase == "aim" then
 		lockAim()
 	elseif phase == "power" then
@@ -556,6 +560,7 @@ function TrainingUi.Enter()
 	setInfo(res)
 	startAim(kind)
 	conn = RunService.RenderStepped:Connect(step)
+	require(script.Parent:WaitForChild("FeatureTips")).Show("training")
 end
 
 function TrainingUi.Init(hooks)

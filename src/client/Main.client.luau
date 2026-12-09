@@ -3471,6 +3471,7 @@ local function applyData(d)
 	refreshQuests()
 	QuestsUi.Refresh()
 	require(script.Parent:WaitForChild("TradeUi")).Refresh()
+	require(script.Parent:WaitForChild("FeatureTips")).SetData(d)
 	if tutStep == nil or (d.tutorial or 0) > tutStep then
 		tutStep = math.max(tutStep or 0, d.tutorial or Config.TutorialSteps)
 	end

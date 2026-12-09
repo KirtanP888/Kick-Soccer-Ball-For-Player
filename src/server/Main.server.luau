@@ -114,6 +114,7 @@ local function defaultData()
 		equipped = table.clone(Cosmetics.Defaults),
 		receipts = {}, -- recent developer product PurchaseIds (idempotency log)
 		settings = { music = true, sfx = true, autoKick = false },
+		tips = {}, -- [Config.FeatureTips name] = true once that first-time tip was shown
 	}
 	for _, name in Config.UpgradeOrder do
 		data[Config.Upgrades[name].key] = 0
@@ -225,6 +226,11 @@ local function fromSave(saved)
 			table.insert(data.receipts, id)
 		end
 	end
+	for name in Config.FeatureTips do
+		if type(saved.tips) == "table" and saved.tips[name] == true then
+			data.tips[name] = true
+		end
+	end
 	if type(saved.settings) == "table" then
 		for k in data.settings do
 			if type(saved.settings[k]) == "boolean" then
@@ -263,6 +269,7 @@ local function toSave(data)
 	out.equipped = data.equipped
 	out.receipts = data.receipts
 	out.settings = data.settings
+	out.tips = data.tips
 	return out
 end
 
@@ -606,6 +613,7 @@ local function snapshot(st)
 		daily = { claimable = claimable, streak = streak, reward = Config.DailyRewards[streak] },
 		quests = questSnapshot(st),
 		tutorial = d.tutorial,
+		tips = table.clone(d.tips),
 		trainLevel = d.trainLevel,
 		offline = st.offline,
 		life = lifeSnapshot(st),
@@ -2125,6 +2133,12 @@ Remotes.ShopAction.OnServerInvoke = function(player, action, arg, value)
 		end
 		st.data.tutorial = math.clamp(math.max(st.data.tutorial, math.floor(arg)), 0, Config.TutorialSteps)
 		return true, st.data.tutorial
+	elseif action == "tip" then
+		if type(arg) ~= "string" or not Config.FeatureTips[arg] then
+			return false, "Bad tip"
+		end
+		st.data.tips[arg] = true
+		return true
 	elseif action == "setting" then
 		if type(arg) ~= "string" or not SETTINGS[arg] or type(value) ~= "boolean" then
 			return false, "Bad setting"
