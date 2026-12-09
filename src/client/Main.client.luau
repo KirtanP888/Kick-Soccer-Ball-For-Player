@@ -713,6 +713,7 @@ local function endKick()
 	aiming = false
 	clearAimMarks()
 	setCinematic(false)
+	kickButton.Visible = true
 	barActive = false
 	barFrame.Visible = false
 	if restBall then
@@ -1125,6 +1126,8 @@ Remotes.BallKicked.OnClientEvent:Connect(
 		local smashed = false
 		if mine then
 			followBall = ball
+			-- The shot is away: no SHOOT! button over the flight and the cutscene
+			kickButton.Visible = false
 			camSpeed = 7
 			distanceLabel.Visible = true
 			speedUntil = os.clock() + flight
@@ -1918,11 +1921,20 @@ local function revealMoment(result)
 		RevealFx.Explode(model, e.rarity, result.golden == true)
 	end
 	revealSounds(e.rarity, result.golden)
-	-- Lights back up, HUD back for the card and the coins; the bars stay until the kick ends
+	-- Lights back up, HUD back for the card and the coins; the bars stay until the kick ends.
+	-- The odds panel sits where the stats bar is, so the HUD waits for it to go first.
 	setDim(false)
 	say(nil)
 	if kicking then
-		setHud(true)
+		task.spawn(function()
+			local waited = os.clock()
+			while mysteryFrame.Visible and os.clock() - waited < 2 do
+				task.wait()
+			end
+			if kicking then
+				setHud(true)
+			end
+		end)
 	end
 	-- Zoom punch: snap in, then breathe back out
 	fovTarget = 30
