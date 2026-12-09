@@ -61,9 +61,11 @@ end
 
 function FeatureTips.Show(name: string)
 	local tip = Config.FeatureTips[name]
-	if not tip or not loaded or seen[name] or current then
+	if not tip or not loaded or seen[name] then
 		return
 	end
+	-- Opened another feature with a tip still up: that one's done, show the new one
+	close()
 	seen[name] = true
 	task.spawn(function()
 		Remotes.ShopAction:InvokeServer("tip", name)
