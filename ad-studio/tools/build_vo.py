@@ -206,7 +206,7 @@ if os.path.exists(track):
     mgain = 1 - 0.45 * vo_env
 else:
     print("NOTE: no music file, so this has the made-up beat")
-    mus = np.stack([music(N)] * 2, axis=1) * 0.25
+    mus = np.stack([music(N)] * 2, axis=1) * 0.5
     mgain = 1 - 0.6 * vo_env
 gap = np.convolve(silent, np.ones(882) / 882, "same")  # 20 ms edges, no clicks
 gap[-882:] = 1
