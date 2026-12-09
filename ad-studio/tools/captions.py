@@ -24,7 +24,7 @@ FONT = "/System/Library/Fonts/Supplemental/Arial Rounded Bold.ttf"
 WHITE = (255, 255, 255, 255)
 YELLOW = (255, 221, 0, 255)
 BLACK = (0, 0, 0, 255)
-SIZE, STROKE, BASELINE = 130, 13, 1500  # above the buttons and description the apps draw over a short
+SIZE, STROKE, BASELINE = 104, 11, 1500  # above the buttons and description the apps draw over a short
 LINGER = 0.3  # a word stays this long after it ends, unless the next one starts
 
 # Words that keep their capitals

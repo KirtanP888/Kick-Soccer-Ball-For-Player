@@ -10,8 +10,8 @@ Needs out/tts (swiftc -O tools/tts.swift -o out/tts), and out/words
 How it fits the video (videos/PowerKick.luau, 39 s):
 - The voice is split into lines at its silences, and each line starts at its line's time in
   LINES. The pacing inside a line is the speaker's own; nothing is slowed down.
-- After "Working..." each of the last three night kicks gets one "huss, huss, huss", cut from the
-  huss file into single breaths and spaced HUSS_EVERY apart so they never overlap.
+- After "Working..." the next two night kicks each get a quick "huss huss huss" (six in all, with a
+  short pause between), cut from the huss file into single breaths HUSS_EVERY apart, no overlap.
 - Word timings come from the voice itself (tools/align.py), so captions follow the speech.
 """
 import argparse
@@ -69,7 +69,9 @@ DURATION = 39.0
 
 NIGHT, NIGHT_END = 18.2, 28.0
 KICKS = [NIGHT + t + 0.25 for t in (0.8, 2.3, 3.8, 5.8, 7.15, 8.5)]  # ball contacts (wallKick at + 0.25)
-HUSS_EVERY = 0.4  # between breaths; each is about 0.2 s long
+HUSS_EVERY = 0.22  # between breaths in a burst
+HUSS_LEN = 0.2  # longest a breath may last, so the next one never overlaps it
+HUSS_BURSTS = 2  # kicks after "Working..." that get a burst
 
 
 # ---------------------------------------------------------------------------- voice
@@ -165,7 +167,7 @@ LEAD = 0.015  # kept before each loud start
 breaths = []
 for k, i in enumerate(onsets):
     start = int((i * 0.002 - LEAD) * SR)
-    end = min(start + int(0.26 * SR), int((onsets[k + 1] * 0.002 - 0.012) * SR) if k + 1 < 6 else len(huss))
+    end = min(start + int(HUSS_LEN * SR), int((onsets[k + 1] * 0.002 - 0.012) * SR) if k + 1 < 6 else len(huss))
     one = fade(huss[start:end], 0.004, 0.03)
     breaths.append(one / (np.abs(one).max() + 1e-9) * 0.8)
 print("huss breaths (s):", [round(len(x) / SR, 2) for x in breaths])
@@ -175,7 +177,7 @@ vo_env = np.clip(lp_fast(np.abs(vo), 8) * 14, 0, 1)
 working_end = max(p["end"] for p in phrases if p["text"].startswith("Working"))
 hs = np.zeros(N)
 huss_words = []
-for k, c in enumerate([c for c in KICKS if c >= working_end]):
+for k, c in enumerate([c for c in KICKS if c >= working_end][:HUSS_BURSTS]):
     for i in range(3):
         t = c + i * HUSS_EVERY
         x = breaths[(k * 3 + i) % 6]
