@@ -35,11 +35,11 @@ def fit(draw, text, size, width):
     return ImageFont.truetype(FONT, size)
 
 
-def word_png(path, text):
+def word_png(path, text, color=WHITE):
     img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
     f = fit(d, text, SIZE, W - 160)
-    d.text((W / 2, BASELINE), text, font=f, fill=WHITE, stroke_width=STROKE, stroke_fill=BLACK, anchor="ms")
+    d.text((W / 2, BASELINE), text, font=f, fill=color, stroke_width=STROKE, stroke_fill=BLACK, anchor="ms")
     img.save(path)
 
 
@@ -118,13 +118,20 @@ def main():
         png = os.path.join(ov, "black.png")
         Image.new("RGBA", (W, H), BLACK).save(png)
         overlays.append({"png": png, "start": cut_time(black[0]), "end": cut_time(black[1])})
+    said = [re.sub(r"[^a-z0-9']", "", w[0].lower()) for w in words]
+    key = set()  # numbers of the words that are part of a YELLOW phrase
+    for phrase in getattr(V, "YELLOW", []):
+        p = [re.sub(r"[^a-z0-9']", "", w) for w in phrase.lower().split()]
+        for i in range(len(said)):
+            if said[i : i + len(p)] == p:
+                key.update(range(i, i + len(p)))
     for i, (text, a, b) in enumerate(words):
         if i + 1 < len(words):
             b = min(b, words[i + 1][1])
         if a < c0 < b:
             b = c0  # no subtitle runs over the cut
         png = os.path.join(ov, "word%03d.png" % i)
-        word_png(png, text)
+        word_png(png, text, YELLOW if i in key else WHITE)
         overlays.append({"png": png, "start": round(a, 3), "end": round(b, 3)})
     for name, track in (tags or {}).items():
         png = os.path.join(ov, "tag_%s.png" % name)

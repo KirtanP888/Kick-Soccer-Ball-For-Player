@@ -6,6 +6,7 @@
 -- Characters
 --   anim       who, name                     play a move (Actors.luau lists them)
 --   walk/run   who, to, time, after?         walk or run to a point, then `after` move
+--                                            (climb = true: up to the point's height, for stairs)
 --   face       who, to                       turn to face a point or someone
 --   lift       who, height, time             float up off the ground (or back down)
 --   hide/show  who
@@ -21,7 +22,12 @@
 --                                            the floating number counts to `to` and changes colour
 --                                            (give the actor a `meter` first, see Meter.luau)
 --   meterShake who, amount?, time?           the number rattles but doesn't change
+--   meterGlitch who, time                    it jumps wildly between red minus numbers and gold
+--   infinity   who, size?                    it snaps into a glowing infinity sign
 --   cleats     who, kind?, size?             lightning crawls round the boots (kind: "black" or a colour)
+--   boots      who, color?, glow?            golden boots over the ones they wear
+--   eyes       who, color?                   glowing eyes
+--   fall       who, time?                    falls flat on their back
 --   hold       who, ball, time?              carry the ball in both hands (time: seconds to reach them);
 --                                            another hold, a kick or drop ends it. Use with anim "offer"
 -- Ball
@@ -30,6 +36,11 @@
 --                rocket = direction Vector3: the ball shoots off that way, faster and faster
 --   roll       who, ball, dist, time          a feeble tap; the ball dribbles `dist` studs
 --   wallKick   who, ball, to, time?           kick against a wall at `to`, ball rolls back
+--   orbit      ball, around, radius, time, turns?, tilt?, from?   flies round something (from: degrees)
+--   bonk       ball, who, from, time?        the ball comes from `from` and bounces off who's head
+--   stop       ball                          frozen in mid-air
+--   split      ball, time?                   cracks in two glowing halves that fly apart sideways
+--   explode    ball, color?                  bursts into pieces
 --   fly        ball, to, time, height?, from?  move a ball without a kick
 -- World
 --   shockwave  where, color, size, time      pillar  where, color, height, radius, time
@@ -39,6 +50,8 @@
 --   sink       ball, time?, depth?           the ball trembles, then goes straight down
 --   swallow    what, time?                   the void eats it. what: "goal", a prop's name, or a
 --                                            list of set part names
+--   shards     where, color, count, speed, size, sharp?, clear?   broken pieces
+--   glitch     time, count?                  coloured bars jump over the picture
 --   flash      color, time                   full-screen flash
 --   shake      amount, time                  camera shake
 --   crowd      height (0 stops)              stadium fans jump
@@ -202,7 +215,7 @@ function A.anim(ctx, a)
 end
 
 function A.walk(ctx, a)
-	who(ctx, a):moveTo(a.to, a.time or 1.5, a.gait or "walk", a.after)
+	who(ctx, a):moveTo(a.to, a.time or 1.5, a.gait or "walk", a.after, a.climb)
 end
 
 function A.run(ctx, a)
@@ -424,6 +437,154 @@ function A.swallow(ctx, a)
 		end
 	end
 	Void.swallow(ctx, ctx.void, parts, a.time)
+end
+
+function A.meterGlitch(ctx, a)
+	who(ctx, a).meter:glitch(a.time or 1)
+end
+
+function A.infinity(ctx, a)
+	who(ctx, a).meter:infinity(a.size)
+end
+
+function A.boots(ctx, a)
+	Fx.boots(ctx, who(ctx, a), a.color, a.glow)
+end
+
+function A.eyes(ctx, a)
+	Fx.eyes(ctx, who(ctx, a), a.color)
+end
+
+function A.fall(ctx, a)
+	local actor = who(ctx, a)
+	local base = actor.base
+	local t0 = ctx.t
+	ctx:every(function()
+		local k = math.clamp((ctx.t - t0) / (a.time or 0.45), 0, 1)
+		actor.base = base * CFrame.new(0, 0.5 * k * actor.scale, 0) * CFrame.Angles(k * k * 1.5, 0, 0)
+		return k >= 1
+	end)
+end
+
+function A.orbit(ctx, a)
+	local ball = ctx:thing(a.ball or "ball")
+	local center = ctx:point(a.around)
+	local t0 = ctx.t
+	local tilt = CFrame.Angles(math.rad(a.tilt or 20), 0, math.rad(a.roll or 0))
+	ball.moving = (ball.moving or 0) + 1
+	local id = ball.moving
+	if a.trail then
+		Fx.trail(ctx, ball.part, a.trail, a.trailWidth or ball.size, a.trailLife)
+	end
+	ctx:every(function()
+		if ball.moving ~= id then
+			return true
+		end
+		local k = math.clamp((ctx.t - t0) / (a.time or 2), 0, 1)
+		local ang = math.rad(a.from or 0) + k * (a.turns or 1) * 2 * math.pi
+		ball.part.CFrame = CFrame.new(center) * tilt * CFrame.Angles(0, ang, 0) * CFrame.new(0, 0, a.radius or 10) * CFrame.Angles(0, 0, k * 40)
+		return k >= 1
+	end)
+end
+
+function A.bonk(ctx, a)
+	local ball = ctx:thing(a.ball or "ball")
+	local actor = who(ctx, a)
+	local time = a.time or 0.35
+	local from = ctx:point(a.from)
+	local t0 = ctx.t
+	ball.moving = (ball.moving or 0) + 1
+	local id = ball.moving
+	local hit
+	ctx:every(function()
+		if ball.moving ~= id then
+			return true
+		end
+		local t = ctx.t - t0
+		local head = actor.model:FindFirstChild("Head").Position
+		if t < time then
+			ball.part.CFrame = CFrame.new(from:Lerp(head, t / time)) * CFrame.Angles(t * 20, 0, 0)
+			return false
+		end
+		if not hit then
+			hit = head + (from - head).Unit * ball.size / 2
+			Fx.burst(ctx, head, { color = "gold", count = 26, speed = 14, size = 1 })
+			ctx:shake(0.5, 0.3)
+		end
+		local k = t - time
+		local away = (from - head) * Vector3.new(1, 0, 1)
+		ball.part.CFrame = CFrame.new(hit + away.Unit * k * 7 + Vector3.new(0, 14 * k - 30 * k * k, 0)) * CFrame.Angles(-k * 14, 0, 0)
+		return k > 1.2
+	end)
+end
+
+function A.stop(ctx, a)
+	local ball = ctx:thing(a.ball or "ball")
+	ball.moving = (ball.moving or 0) + 1
+end
+
+function A.explode(ctx, a)
+	local ball = ctx:thing(a.ball or "ball")
+	A.stop(ctx, a)
+	local at = if ball.look == "glass" then ball.model:GetPivot().Position else ball.part.Position
+	if ball.look == "glass" then
+		Fx.shards(ctx, at, { color = { "cyan", "white", "lightning" }, count = 90, size = 5, sharp = true, clear = 0.2, spread = 14, speed = 60, up = 26 })
+		ball:destroy()
+		ball.gone = true
+		return
+	end
+	local color = a.color or (if ball.look == "rock" then { "rock", "rockDark" } elseif ball.look == "meteor" then { "coal", "orange" } else "white")
+	Fx.shards(ctx, at, { color = color, count = a.count or 30, size = ball.size * 0.28, spread = ball.size * 0.3, speed = a.speed or 26, push = a.push })
+	Fx.burst(ctx, at, { color = a.burst or (if ball.look == "meteor" then "orange" else "white"), count = 40, speed = 26, size = ball.size * 0.5 })
+	ball:destroy()
+	ball.gone = true
+end
+
+function A.split(ctx, a)
+	local ball = ctx:thing(a.ball or "ball")
+	A.stop(ctx, a)
+	local at, d = ball.part.Position, ball.size
+	ball:destroy()
+	ball.gone = true
+	local halves = {}
+	for _, side in { -1, 1 } do
+		local shell = Util.part({ Name = "Half", Size = Vector3.new(d * 0.5, d, d), Color = Util.color("coal"), Material = Enum.Material.Slate, Parent = ctx.folder })
+		local mesh = Instance.new("SpecialMesh")
+		mesh.MeshType = Enum.MeshType.Sphere
+		mesh.Parent = shell
+		local inside = Util.part({ Name = "Half", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.12, d * 0.86, d * 0.86), Color = Color3.fromRGB(255, 150, 40), Material = Enum.Material.Neon, Parent = ctx.folder })
+		local core = Util.part({ Name = "Half", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.16, d * 0.5, d * 0.5), Color = Color3.fromRGB(255, 235, 150), Material = Enum.Material.Neon, Parent = ctx.folder })
+		local light = Instance.new("PointLight")
+		light.Color = Color3.fromRGB(255, 150, 60)
+		light.Range = d * 4
+		light.Brightness = 2
+		light.Parent = inside
+		table.insert(halves, { side, shell, inside, core })
+	end
+	local t0, time = ctx.t, a.time or 0.9
+	local floor = ctx.origin.Y + d / 4
+	ctx:every(function()
+		local k = math.clamp((ctx.t - t0) / time, 0, 1)
+		local out = Util.ease("out", k)
+		for _, h in halves do
+			local y = Util.lerp(at.Y, floor, k * k) + 5 * k * (1 - k)
+			local cf = CFrame.new(at.X + h[1] * (0.1 + (a.dist or 5) * out), y, at.Z + out * (a.push or 2)) * CFrame.Angles(0, h[1] * out * -0.5, h[1] * out * -1.35)
+			h[2].CFrame = cf * CFrame.new(h[1] * d * 0.22, 0, 0)
+			h[3].CFrame = cf * CFrame.new(h[1] * d * -0.02, 0, 0)
+			h[4].CFrame = cf * CFrame.new(h[1] * d * -0.035, 0, 0)
+		end
+		return false
+	end)
+	Fx.shards(ctx, at, { color = { "coal", "orange" }, count = 34, size = d * 0.16, spread = d * 0.3, speed = 24 })
+	Fx.burst(ctx, at, { color = "orange", count = 60, speed = 34, size = d * 0.5 })
+end
+
+function A.shards(ctx, a)
+	Fx.shards(ctx, ctx:point(a.where), a)
+end
+
+function A.glitch(ctx, a)
+	Fx.glitch(ctx, a.time or 0.5, a.count)
 end
 
 function A.flash(_ctx, a)

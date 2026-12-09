@@ -108,6 +108,31 @@ Outfits.Avatars = {
 		height = 0.68,
 		head = 1.05,
 	},
+	-- The same little sister as champion of the sky stadium: blue hoodie, golden crown
+	champ = {
+		skin = SKIN.tan,
+		shirt = rgb(50, 110, 225),
+		sleeves = rgb(50, 110, 225),
+		longSleeves = true,
+		pants = rgb(245, 245, 250),
+		shorts = true,
+		socks = rgb(130, 205, 250),
+		shoes = rgb(245, 245, 250),
+		hair = { HAIR.pigtails },
+		face = FACE.winning,
+		height = 0.74,
+		head = 1.05,
+		extras = {
+			{ on = "UpperTorso", size = V(1.04, 0.2, 1.06), at = V(0, 0.44, 0.03), color = rgb(38, 88, 190) }, -- hood
+			{ on = "UpperTorso", size = V(0.56, 0.3, 0.08), at = V(0, -0.24, -0.52), color = rgb(38, 88, 190) }, -- pocket
+			{ on = "UpperTorso", size = V(0.05, 0.34, 0.06), at = V(-0.14, 0.18, -0.53), color = rgb(255, 255, 255) }, -- strings
+			{ on = "UpperTorso", size = V(0.05, 0.34, 0.06), at = V(0.14, 0.18, -0.53), color = rgb(255, 255, 255) },
+			{ on = "Head", size = V(0.8, 0.16, 0.8), at = V(0, 0.64, 0), color = GOLD, reflect = 0.2, shape = "Cylinder" }, -- crown
+			{ on = "Head", size = V(0.13, 0.26, 0.1), at = V(0, 0.8, -0.36), color = GOLD, reflect = 0.2 },
+			{ on = "Head", size = V(0.13, 0.22, 0.1), at = V(-0.26, 0.78, -0.26), color = GOLD, reflect = 0.2 },
+			{ on = "Head", size = V(0.13, 0.22, 0.1), at = V(0.26, 0.78, -0.26), color = GOLD, reflect = 0.2 },
+		},
+	},
 	-- The blindfolded coach who turns up at night: dark tracksuit, grey beard, whistle
 	coach = {
 		skin = SKIN.mid,
@@ -189,6 +214,21 @@ Outfits.Rigs = {
 		socks = rgb(220, 40, 50),
 		number = 10,
 		scale = 1.1,
+	},
+	-- The ten-foot giant of the sky stadium: black and gold
+	giant = {
+		base = "Haalamb",
+		shirt = rgb(38, 30, 52),
+		stripes = rgb(255, 200, 60),
+		sleeves = rgb(38, 30, 52),
+		trim = rgb(255, 200, 60),
+		shorts = rgb(28, 22, 38),
+		socks = rgb(255, 200, 60),
+		boots = rgb(255, 200, 60),
+		skin = rgb(150, 105, 85),
+		hair = rgb(245, 235, 215),
+		number = false,
+		scale = 2.6,
 	},
 	-- Grey nobody who turns up when your kick goes nowhere
 	noob = {

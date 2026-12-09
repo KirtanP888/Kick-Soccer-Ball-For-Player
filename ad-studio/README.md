@@ -86,8 +86,8 @@ It writes `output/PowerKick.mp4` and `ad-studio/out/PowerKick/check.png`, one pi
 ```lua
 {
 	name = "rivals laugh",
-	set = "stadium",           -- town, night, stadium or space
-	lighting = "dusk",         -- optional: day, dusk, night, space
+	set = "stadium",           -- town, night, stadium, space, beach, sky or summit (kit/Sets.luau)
+	lighting = "dusk",         -- optional: day, dusk, night, skyday, skynight, sunrise, skyhorror, party...
 	duration = 3.5,            -- seconds
 	actors = {
 		me = { as = "me", at = V(0, 0, -13), face = 0 },
@@ -112,6 +112,8 @@ Where to look things up:
 - `kit/Void.luau`: the swirling hole in the pitch (actions `void`, `sink` and `swallow`).
 - `kit/Cam.luau`: camera moves (static, push, crane, tilt, track, orbit, whip, keys).
 - `kit/Sets.luau`: the four sets and where each one's origin is. All positions in a shot are relative to it.
+- `kit/Cam.luau`: camera moves. `cuts` is several quick cuts inside one shot (a shot of its own must last over half a second to be found in the recording).
+- `kit/Props.luau`: balls (also `look = "rock"` or `"meteor"`), signs, broom, planets, clouds, party lights, sky barrier. Any prop can carry a `meter`.
 - `kit/Fx.luau`: the effects (auras, lightning, rings, trails). `tools/sfx.py`: the sound effects.
 
 Framing: the picture is narrow, so keep actors within about 5 studs of the centre line at 15 studs from the camera. Field of view is vertical; 55 to 70 works well.
@@ -132,6 +134,8 @@ python3 tools/look.py ../output/YourVideo.mp4 out/grid.png --grid 11 11.5 12
 ```
 
 Read off the middle of the head (x) and its top (y), and put them in the edit: `TAGS = {"Pessi": [[11, 325, 370], [11.5, 300, 270], [12, 290, 250]]}`. The name glides between the points. Times in the edit are before any `CUT`.
+
+Key words can be yellow in the subtitles: `YELLOW = ["one million meters", "infinity"]`.
 
 ## Voice-overs
 Write the script in short lines, paste it into a voice site (fish.audio and ElevenLabs both work), and save the MP3 in `out/in/`. Then:

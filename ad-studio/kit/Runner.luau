@@ -207,7 +207,22 @@ local function playShot(shot, settings, hold: number?)
 		end
 	end
 	for name, spec in shot.props or {} do
-		ctx.things[name] = Props.new(ctx, name, spec)
+		local prop = Props.new(ctx, name, spec)
+		ctx.things[name] = prop
+		if spec.meter then
+			-- (a meter only needs to know where the top of its thing is)
+			prop.meter = Meter.new(ctx, {
+				scale = 1,
+				model = prop.part,
+				centerCF = function()
+					return CFrame.new(prop.part.Position + Vector3.new(0, prop.size / 2 - 2, 0))
+				end,
+			}, spec.meter)
+			ctx:every(function(dt)
+				prop.meter:update(dt)
+				return false
+			end)
+		end
 	end
 	for name, spec in shot.actors or {} do
 		local actor = Actors.new(ctx, name, spec)
@@ -283,7 +298,7 @@ local function playShot(shot, settings, hold: number?)
 		camera.CFrame = cf * CFrame.Angles(0, 0, roll)
 		camera.FieldOfView = fov
 		-- Motion blur on fast turns (whip pans)
-		if lastDir and dt > 0 then
+		if lastDir and dt > 0 and (shot.camera or {}).move ~= "cuts" then
 			local turn = math.acos(math.clamp(lastDir:Dot(dir.Unit), -1, 1)) / dt
 			blur.Size = math.clamp((turn - 2.5) * 3, 0, 22)
 		end

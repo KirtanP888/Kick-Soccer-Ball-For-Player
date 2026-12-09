@@ -181,7 +181,7 @@ end
 ------------------------------------------------------------------------
 
 -- kind: any colour name ("gold", "purple"...), "rainbow", "lightning", "goat" (rainbow and
--- lightning together), "whitegold" (white flames with gold edges: Penaldo) or "grey" (dull
+-- lightning together), "whitegold" (white flames with gold edges: Penaldo), "ice" (the same in sky blue: the sister) or "grey" (dull
 -- dust, no glow).
 -- opts.size scales the flames, opts.bolts adds lightning to any kind.
 function Fx.aura(ctx, actor, kind: string, opts)
@@ -190,8 +190,8 @@ function Fx.aura(ctx, actor, kind: string, opts)
 	local rainbow = kind == "rainbow" or kind == "goat"
 	local bolts = kind == "lightning" or kind == "goat" or opts.bolts
 	local dull = kind == "grey"
-	local whitegold = kind == "whitegold"
-	local color = if whitegold then Util.COLORS.gold elseif rainbow then Util.COLORS.white elseif kind == "lightning" then Util.COLORS.lightning else Util.color(kind)
+	local whitegold = kind == "whitegold" or kind == "ice"
+	local color = if kind == "ice" then Util.COLORS.cyan elseif whitegold then Util.COLORS.gold elseif rainbow then Util.COLORS.white elseif kind == "lightning" then Util.COLORS.lightning else Util.color(kind)
 	local cs = if rainbow then Util.RAINBOW elseif whitegold then ColorSequence.new(Util.COLORS.white, color) else ColorSequence.new(color)
 
 	local holder = Util.part({
@@ -509,6 +509,144 @@ function Fx.flash(color, time: number?)
 		end
 		f:Destroy()
 	end)
+end
+
+-- Broken pieces flying out and falling to the ground. opts: color, count, speed, size, material,
+-- clear (transparency), up (extra upward speed)
+function Fx.shards(ctx, pos: Vector3, opts)
+	local floor = ctx.origin.Y
+	local list = {}
+	for i = 1, opts.count or 24 do
+		local s = (opts.size or 0.7) * (0.5 + math.random())
+		local p = Util.part({
+			Name = "Shard",
+			ClassName = if opts.sharp then "WedgePart" else "Part",
+			Size = if opts.sharp then Vector3.new(0.08, s, s * 0.8) else Vector3.new(s, s * 0.8, s * 0.9),
+			CFrame = CFrame.new(pos),
+			Color = Util.color(if type(opts.color) == "table" then opts.color[i % #opts.color + 1] else opts.color),
+			Material = opts.material or Enum.Material.SmoothPlastic,
+			Transparency = opts.clear or 0,
+			CastShadow = false,
+			Parent = ctx.folder,
+		})
+		local dir = Vector3.new(math.random() - 0.5, math.random() * 0.8 - 0.1, math.random() - 0.5).Unit
+		list[i] = {
+			part = p,
+			at = pos + dir * (opts.spread or 0.5),
+			v = dir * (opts.speed or 22) * (0.5 + math.random() * 0.7) + Vector3.new(0, opts.up or 8, 0) + (opts.push or Vector3.zero),
+			spin = Vector3.new(math.random(), math.random(), math.random()) * 12,
+		}
+	end
+	local t0 = ctx.t
+	ctx:every(function()
+		local t = ctx.t - t0
+		for _, x in list do
+			local y = x.at.Y + x.v.Y * t - 30 * t * t
+			local k = t
+			if y < floor + 0.15 then
+				-- (stops where it lands)
+				k = x.k or t
+				x.k = k
+				y = floor + 0.15
+			end
+			x.part.CFrame = CFrame.new(x.at.X + x.v.X * k, y, x.at.Z + x.v.Z * k) * CFrame.Angles(x.spin.X * k, x.spin.Y * k, x.spin.Z * k)
+		end
+		return false
+	end)
+end
+
+-- The picture breaks up: coloured bars jump about for `time` seconds
+function Fx.glitch(ctx, time: number, count: number?)
+	local pg = Players.LocalPlayer:FindFirstChildOfClass("PlayerGui")
+	local gui = Instance.new("ScreenGui")
+	gui.IgnoreGuiInset = true
+	gui.ScreenInsets = Enum.ScreenInsets.None
+	gui.DisplayOrder = 4
+	gui.Parent = pg
+	ctx:keep(gui)
+	local bars = {}
+	local colors = { Color3.fromRGB(0, 255, 255), Color3.fromRGB(255, 0, 90), Color3.new(1, 1, 1), Color3.fromRGB(80, 255, 120) }
+	for i = 1, count or 14 do
+		local b = Instance.new("Frame")
+		b.BorderSizePixel = 0
+		b.BackgroundColor3 = colors[i % #colors + 1]
+		b.Parent = gui
+		bars[i] = b
+	end
+	local t0, nextT = ctx.t, 0
+	ctx:every(function()
+		if ctx.t - t0 >= time then
+			gui:Destroy()
+			return true
+		end
+		if ctx.t >= nextT then
+			nextT = ctx.t + 0.05
+			for _, b in bars do
+				b.Visible = math.random() < 0.6
+				b.Size = UDim2.fromScale(0.04 + math.random() * 0.25, 0.004 + math.random() ^ 3 * 0.05)
+				b.Position = UDim2.fromScale(0.3 + math.random() * 0.35, math.random())
+				b.BackgroundTransparency = 0.15 + math.random() * 0.5
+			end
+		end
+		return false
+	end)
+end
+
+-- Both feet of an avatar or a footballer
+function Fx.feet(actor): (BasePart, BasePart)
+	local m = actor.model
+	return m:FindFirstChild("LeftFoot") or m:FindFirstChild("LeftBoot"), m:FindFirstChild("RightFoot") or m:FindFirstChild("RightBoot")
+end
+
+-- Golden (or any colour) boots over the ones they wear
+function Fx.boots(ctx, actor, color, glow: boolean?)
+	local l, r = Fx.feet(actor)
+	for _, foot in { l, r } do
+		local shell = Util.part({ Name = "Boot", Size = Vector3.new(foot.Size.X * 1.14, math.max(foot.Size.Y * 1.5, 0.5), foot.Size.Z * 1.14), Color = if glow then Color3.fromRGB(255, 176, 20) else Util.color(color or "gold"), Reflectance = 0.08, Parent = ctx.folder })
+		local cuff = Util.part({ Name = "Boot", Size = Vector3.new(foot.Size.X * 1.2, 0.16, foot.Size.Z * 1.2), Color = Color3.fromRGB(255, 244, 200), Material = Enum.Material.Neon, Parent = ctx.folder })
+		local light = Instance.new("PointLight")
+		light.Color = Util.color(color or "gold")
+		light.Range = 6
+		light.Brightness = 0.7
+		light.Parent = shell
+		ctx:every(function()
+			local cf = foot.CFrame * CFrame.new(0, (shell.Size.Y - foot.Size.Y) / 2, 0)
+			shell.CFrame = cf
+			cuff.CFrame = cf * CFrame.new(0, shell.Size.Y / 2, 0)
+			return false
+		end)
+	end
+	emitter(l, { Texture = SPARKLE, Color = ColorSequence.new(Util.color(color or "gold")), Rate = 14, Lifetime = NumberRange.new(0.5, 0.9), Speed = NumberRange.new(1, 3), SpreadAngle = Vector2.new(180, 180), Size = seq(0.45, 0), LightEmission = 1 })
+end
+
+-- The face turns angry: glowing eyes, slanted brows, a hard mouth
+function Fx.eyes(ctx, actor, color)
+	local head = actor.model:FindFirstChild("Head")
+	local s = head.Size
+	for _, d in head:GetChildren() do
+		if d:IsA("Decal") then
+			d.Transparency = 1
+		end
+	end
+	local function bit(x, y, w, h, tilt, c, neon)
+		local p = Util.part({ Name = "Eye", Size = Vector3.new(s.X * w, s.Y * h, 0.12), Color = c, Material = if neon then Enum.Material.Neon else Enum.Material.SmoothPlastic, CastShadow = false, Parent = ctx.folder })
+		ctx:every(function()
+			p.CFrame = head.CFrame * CFrame.new(x * s.X, y * s.Y, -s.Z / 2 - 0.04) * CFrame.Angles(0, 0, tilt)
+			return false
+		end)
+		return p
+	end
+	local DARK = Color3.fromRGB(25, 14, 18)
+	for _, side in { -1, 1 } do
+		local eye = bit(side * 0.2, 0.1, 0.2, 0.13, side * 0.2, Util.color(color or "red"), true)
+		local light = Instance.new("PointLight")
+		light.Color = Util.color(color or "red")
+		light.Range = 2 * actor.scale
+		light.Brightness = 0.35
+		light.Parent = eye
+		bit(side * 0.2, 0.23, 0.3, 0.08, side * 0.38, DARK)
+	end
+	bit(0, -0.24, 0.42, 0.07, 0, DARK)
 end
 
 return Fx

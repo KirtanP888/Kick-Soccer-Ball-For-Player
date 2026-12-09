@@ -75,7 +75,7 @@ def reverb(x, decay=1.2, mix=0.3):
     ir = rng.standard_normal(n) * np.exp(-6 * np.arange(n) / n)
     ir = lp_fast(ir, 5000)
     ir /= np.sqrt(np.sum(ir**2))
-    wet = np.fft.irfft(np.fft.rfft(x, len(x) + n) * np.fft.rfft(ir, len(x) + n))[: len(x) + n]
+    wet = np.fft.irfft(np.fft.rfft(x, len(x) + n) * np.fft.rfft(ir, len(x) + n), len(x) + n)
     out = np.zeros(len(x) + n)
     out[: len(x)] += x * (1 - mix)
     return out + wet * mix
@@ -235,6 +235,57 @@ def void_suck(d=3.0):
     t = np.arange(n) / SR
     x = whoosh(d, 150, 1600) * 1.2 + tone(75, 38, d) * 0.5 + tone(113, 52, d) * 0.25
     return x * (0.25 + 0.75 * t / d) * np.minimum(1, t / 0.1) * np.minimum(1, (d - t) / 0.03)
+
+
+def sting(d=2.2):
+    """Horror: a screeching cluster of strings over a deep hit."""
+    n = int(d * SR)
+    t = np.arange(n) / SR
+    x = sum(tone(f, f * 1.03, d, "saw") for f in (466, 494, 523, 698, 740)) * 0.13
+    x = lp_fast(x, 5000) * (1 + 0.4 * np.sin(2 * np.pi * 11 * t)) * np.exp(-1.7 * t)
+    hit = tone(90, 32, d) * np.exp(-2.5 * t)
+    return reverb(x * np.minimum(1, t / 0.01) + hit, 1.4, 0.35)
+
+
+def heaven(d=2.4):
+    """A bright major chord swelling up: a secret place revealed."""
+    n = int(d * SR)
+    t = np.arange(n) / SR
+    x = sum(tone(f * k, f * k, d, "saw") for f in (262, 330, 392, 523, 659) for k in (1, 1.004)) * 0.06
+    return reverb(lp_fast(x, 3800) * np.minimum(1, t / 0.35) * np.minimum(1, (d - t) / 0.7), 1.6, 0.4)
+
+
+def glitch(d=0.7):
+    """A frozen computer: a stuck buzz chopped into pieces."""
+    n = int(d * SR)
+    step = int(0.045 * SR)
+    f = np.repeat(rng.choice([110, 220, 440, 1760, 3520, 55], n // step + 1), step)[:n]
+    on = np.repeat(rng.random(n // step + 1) > 0.25, step)[:n]
+    x = np.sign(np.sin(2 * np.pi * np.cumsum(f) / SR)) * on * 0.3 + noise(d) * on * 0.1
+    return x * np.minimum(1, (d - np.arange(n) / SR) / 0.03)
+
+
+def fire(d=1.5):
+    """Something burning flies past."""
+    n = int(d * SR)
+    t = np.arange(n) / SR
+    crackle = np.repeat(rng.random(n // 220 + 1) ** 4, 220)[:n]
+    return lp_fast(noise(d), 900) * 1.4 * np.exp(-((t - d * 0.35) ** 2) / (0.06 * d)) + hp_fast(noise(d), 1500) * crackle * 0.4 * np.minimum(1, (d - t) / 0.2)
+
+
+def beat(d=2.0):
+    """Muffled party music from down the street."""
+    out = np.zeros(int(d * SR) + SR)
+    for k in range(int(d / 0.24)):
+        i = int(k * 0.24 * SR)
+        if k % 2 == 0:
+            x = tone(120, 45, 0.25) * adsr(SR // 4, 0.002, 0.1)
+        else:
+            x = hp_fast(noise(0.08), 5000) * adsr(int(0.08 * SR), 0.001, 0.02) * 0.3
+        out[i : i + len(x)] += x
+        x = tone([392, 466, 523, 466][k % 4], 392, 0.2, "saw") * adsr(int(0.2 * SR), 0.005, 0.08) * 0.14
+        out[i : i + len(x)] += lp_fast(x, 2500)
+    return out[: int(d * SR)] * np.minimum(1, (d - np.arange(int(d * SR)) / SR) / 0.1)
 
 
 def crowd_laugh(dur=2.4):

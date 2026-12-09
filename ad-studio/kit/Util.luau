@@ -27,6 +27,10 @@ Util.COLORS = {
 	steel = Color3.fromRGB(165, 172, 190),
 	rust = Color3.fromRGB(190, 95, 45),
 	violet = Color3.fromRGB(150, 60, 255),
+	rock = Color3.fromRGB(172, 168, 182),
+	rockDark = Color3.fromRGB(132, 127, 145),
+	coal = Color3.fromRGB(52, 36, 34),
+	bronze = Color3.fromRGB(205, 127, 50),
 	black = Color3.fromRGB(0, 0, 0),
 }
 

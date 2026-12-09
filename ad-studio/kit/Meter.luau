@@ -5,6 +5,8 @@
 --   color   colour name or Color3 (default: grey for 0, red below 0, white above)
 --   size    1 = about 1.2 studs tall
 --   up      extra studs above the head
+--   unit    what stands after the number (default "m"; "x" for a multiplier: 10,000x)
+-- Props can have one too: the number floats over the ball (or cup, planet...) and follows it.
 --   light   true: the number lights up the person under it in its own colour
 local Util = require(script.Parent.Util)
 
@@ -14,7 +16,7 @@ Meter.__index = Meter
 local PX = 100 -- canvas pixels per stud
 local HEIGHT = 1.2
 
-function Meter.text(value: number): string
+function Meter.text(value: number, unit: string?): string
 	local n = math.floor(math.abs(value) + 0.5)
 	local s = tostring(n)
 	while true do
@@ -24,7 +26,7 @@ function Meter.text(value: number): string
 			break
 		end
 	end
-	return (if value < 0 and n > 0 then "-" else "") .. s .. "m"
+	return (if value < 0 and n > 0 then "-" else "") .. s .. (unit or "m")
 end
 
 local function natural(value: number)
@@ -40,6 +42,7 @@ function Meter.new(ctx, actor, spec)
 		actor = actor,
 		value = spec.value or 0,
 		size = spec.size or 1,
+		unit = spec.unit,
 		up = spec.up or 0,
 		pop = 0, -- 1 right after a change, fades to 0
 		jolt = 0, -- how hard the number rattles
@@ -89,12 +92,12 @@ function Meter.new(ctx, actor, spec)
 end
 
 function Meter:draw()
-	local text = Meter.text(self.value)
+	local text = Meter.text(self.value, self.unit)
 	self.label.Text = text
 	-- Fredoka's digits are all about as wide; commas and the minus sign are thinner
 	local wide = 0
 	for c in string.gmatch(text, ".") do
-		wide += if c == "," then 0.3 elseif c == "-" then 0.45 elseif c == "m" then 0.85 else 0.57
+		wide += if c == "," then 0.3 elseif c == "-" then 0.45 elseif c == "m" or c == "x" then 0.85 else 0.57
 	end
 	self.wide = wide * 0.95 + 0.75
 end
@@ -148,6 +151,45 @@ function Meter:shake(amount: number, time: number)
 	end)
 end
 
+-- Jumps wildly between red minus numbers and bright gold ones for `time` seconds
+function Meter:glitch(time: number)
+	local t0, nextT = self.ctx.t, 0
+	local value, color, size = self.value, self.color, self.size
+	self.run = (self.run or 0) + 1
+	local run = self.run
+	self.ctx:every(function()
+		if self.run ~= run then
+			return true
+		end
+		if self.ctx.t - t0 >= time then
+			self.value, self.color, self.size, self.jolt = value, color, size, 0
+			self:draw()
+			return true
+		end
+		if self.ctx.t >= nextT then
+			nextT = self.ctx.t + 0.06 + math.random() * 0.05
+			local bad = math.random() < 0.5
+			self.value = (if bad then -1 else 1) * math.floor(10 ^ (2 + math.random() * 7))
+			self.color = Util.color(if bad then "blood" else "gold")
+			self.size = size * (0.85 + math.random() * 0.4)
+			self.jolt = 0.5
+			self:draw()
+		end
+		return false
+	end)
+end
+
+-- The number snaps into a glowing infinity sign (an 8 lying down) that shifts through the rainbow
+function Meter:infinity(size: number?)
+	self.run = (self.run or 0) + 1
+	self.forever = true
+	self.value, self.jolt, self.pop = 0, 0, 0.7
+	self.size = size or self.size * 1.5
+	self.label.Text = "8"
+	self.label.Rotation = 90
+	self.wide = 2.3
+end
+
 function Meter:update(dt)
 	local actor = self.actor
 	self.gui.Enabled = not (actor.hidden or self.off)
@@ -159,6 +201,9 @@ function Meter:update(dt)
 		return
 	end
 	self.pop = math.max(0, self.pop - dt * 1.6)
+	if self.forever then
+		self.color = Util.rainbowAt(self.ctx.t, 0.5)
+	end
 	local t = self.ctx.t
 	local head = actor.model:FindFirstChild("Head")
 	local top = if head then head.Position + Vector3.new(0, head.Size.Y / 2, 0) else actor:centerCF().Position + Vector3.new(0, 2, 0)
@@ -174,7 +219,7 @@ function Meter:update(dt)
 	self.pill.Size = UDim2.new(1, -12 * s, 1, -12 * s)
 	self.rim.Thickness = 6 * s
 	self.rim.Color = self.color
-	self.label.TextSize = 86 * s
+	self.label.TextSize = (if self.forever then 150 else 86) * s
 	self.label.TextColor3 = self.color:Lerp(Color3.new(1, 1, 1), 0.12)
 end
 

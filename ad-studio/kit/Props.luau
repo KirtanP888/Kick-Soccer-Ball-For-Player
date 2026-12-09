@@ -1,14 +1,13 @@
 -- Props. `kind` in the spec picks one (default "ball").
 --   ball  looks like the game's ball: white with 12 dark pentagons (BallLook).
 --         at (set-relative ground point under the ball), size (default 2), glow (bright neon
---         ball with a light, for space shots), color, look = "rusted" (old, brown, flaking)
---   sign  a round red warning sign on a pole with a crossed-out number: at, face (yaw in
---         degrees, 0 = +Z), text (default "-1m"), size
---   lamp  an invisible soft light for dark shots: at, color, range (24), bright (0.7)
---   bleachers  school bleachers packed with kids who bounce: at (middle of the front row), width
---         (34), rows (6), bounce (0.7). They face -Z.
---   goal  a school-size goal facing -Z, so it fits a tall picture: at, width (14), height (7.5).
---         The stadium's own huge goal is hidden while it is there.
+--         ball with a light, for space shots), color, look = "rusted" (old, brown, flaking),
+--         "rock" (a boulder) or "meteor" (black rock on fire)
+--   broom   at, by = "pessi" (swept by them)
+--   planet  at, size, color, look = "earth", ring = colour
+--   barrier the sky's glass ceiling, for a ball to smash through ("explode"): at
+--   clouds  puffy clouds around an upright line: at (its foot), height, count, radius
+--   party   coloured lights, confetti and speakers across the town street: at
 local BallLook = require(script.Parent.BallLook)
 local Util = require(script.Parent.Util)
 
@@ -26,19 +25,68 @@ function Prop:position(): Vector3
 end
 
 function Prop:destroy()
-	(self.model or self.part):Destroy()
+	if not self.gone then
+		(self.model or self.part):Destroy()
+	end
+end
+
+-- Lumps on a boulder; on a meteor they glow, and it burns
+local function rocky(ball: BasePart, size: number, burning: boolean)
+	local rng = Random.new(math.floor(size * 10))
+	for i = 1, if burning then 30 else 14 do
+		local dir = Vector3.new(rng:NextNumber(-1, 1), rng:NextNumber(-1, 1), rng:NextNumber(-1, 1)).Unit
+		local hot = burning and i % 2 == 0
+		local s = size * (if hot then rng:NextNumber(0.12, 0.22) else rng:NextNumber(0.3, 0.46))
+		local p = Util.part({
+			Name = "Lump",
+			Size = Vector3.new(s, s * 0.8, s * 0.5),
+			CFrame = CFrame.lookAt(ball.Position + dir * size * (if hot then 0.47 else 0.36), ball.Position) * CFrame.Angles(0, 0, i),
+			Color = Util.color(if hot then "orange" elseif burning then "coal" else "rockDark"),
+			Material = if hot then Enum.Material.Neon else Enum.Material.Slate,
+			Parent = ball,
+		})
+		p.Anchored = false
+		p.Massless = true
+		local w = Instance.new("WeldConstraint")
+		w.Part0 = ball
+		w.Part1 = p
+		w.Parent = p
+	end
+	if burning then
+		for _, f in { { Color3.fromRGB(255, 120, 20), 0.9, 40 }, { Color3.fromRGB(255, 220, 90), 0.5, 30 } } do
+			local pe = Instance.new("ParticleEmitter")
+			pe.Texture = "rbxasset://textures/particles/fire_main.dds"
+			pe.Color = ColorSequence.new(f[1])
+			pe.LightEmission = 0.9
+			pe.Rate = f[3]
+			pe.Lifetime = NumberRange.new(0.35, 0.7)
+			pe.Speed = NumberRange.new(2, 5)
+			pe.EmissionDirection = Enum.NormalId.Top
+			pe.SpreadAngle = Vector2.new(60, 60)
+			pe.Acceleration = Vector3.new(0, 12, 0)
+			pe.Size = NumberSequence.new(size * f[2], 0)
+			pe.Transparency = NumberSequence.new(0.2, 1)
+			pe.Parent = ball
+		end
+		local light = Instance.new("PointLight")
+		light.Color = Color3.fromRGB(255, 140, 50)
+		light.Range = size * 5
+		light.Brightness = 2
+		light.Parent = ball
+	end
 end
 
 function Props.ball(ctx, name: string, spec)
 	local size = spec.size or 2
 	local rusted = spec.look == "rusted"
+	local rock = spec.look == "rock" or spec.look == "meteor"
 	local at = ctx:at(spec.at or Vector3.zero) + Vector3.new(0, size / 2, 0)
 	local ball = Util.part({
 		Name = name,
 		Shape = Enum.PartType.Ball,
 		Size = Vector3.new(size, size, size),
-		Color = if rusted then Color3.fromRGB(176, 98, 56) else Util.color(spec.color or "white"),
-		Material = if spec.glow then Enum.Material.Neon elseif rusted then Enum.Material.CorrodedMetal else Enum.Material.SmoothPlastic,
+		Color = if rusted then Color3.fromRGB(176, 98, 56) elseif rock then Util.color(if spec.look == "rock" then "rock" else "coal") else Util.color(spec.color or "white"),
+		Material = if spec.glow then Enum.Material.Neon elseif rusted then Enum.Material.CorrodedMetal elseif rock then Enum.Material.Slate else Enum.Material.SmoothPlastic,
 		CFrame = CFrame.new(at),
 		Parent = ctx.folder,
 	})
@@ -48,7 +96,11 @@ function Props.ball(ctx, name: string, spec)
 		light.Brightness = 4
 		light.Parent = ball
 	end
-	BallLook.Dress(ball, "full")
+	if rock then
+		rocky(ball, size, spec.look == "meteor")
+	else
+		BallLook.Dress(ball, "full")
+	end
 	if rusted then
 		for _, p in ball:GetChildren() do
 			if p:IsA("BasePart") then
@@ -69,7 +121,7 @@ function Props.ball(ctx, name: string, spec)
 		pe.Size = NumberSequence.new(0.14 * size)
 		pe.Parent = ball
 	end
-	return setmetatable({ kind = "prop", name = name, part = ball, size = size }, Prop)
+	return setmetatable({ kind = "prop", name = name, part = ball, size = size, look = spec.look }, Prop)
 end
 
 function Props.sign(ctx, name: string, spec)
@@ -102,7 +154,7 @@ function Props.sign(ctx, name: string, spec)
 	label.TextColor3 = Color3.fromRGB(20, 20, 25)
 	label.FontFace = Font.new("rbxasset://fonts/families/FredokaOne.json")
 	label.Parent = gui
-	local bar = add({ Name = "Slash", Size = Vector3.new(3.9, 0.36, 0.14) * s, CFrame = face * CFrame.new(0, 0, 0.26 * s) * CFrame.Angles(0, 0, math.rad(-45)), Color = Color3.fromRGB(225, 30, 40) })
+	local bar = add({ Name = "Slash", Transparency = if spec.slash == false then 1 else 0, Size = Vector3.new(3.9, 0.36, 0.14) * s, CFrame = face * CFrame.new(0, 0, 0.26 * s) * CFrame.Angles(0, 0, math.rad(-45)), Color = Color3.fromRGB(225, 30, 40) })
 	model.Parent = ctx.folder
 	return setmetatable({ kind = "prop", name = name, part = bar, model = model, size = 4 * s }, Prop)
 end
@@ -200,10 +252,154 @@ function Props.bleachers(ctx, name: string, spec)
 	return setmetatable({ kind = "prop", name = name, part = fans[1][1], model = model, size = rows * 2 }, Prop)
 end
 
+------------------------------------------------------------------------
+-- Season 1, episodes 3 to 8: broom, planets, clouds, the party
+------------------------------------------------------------------------
+
+
+-- Parts in a model, placed relative to the prop's spot. Returns add(props) and the finished prop.
+local function builder(ctx, name: string, spec)
+	local model = Instance.new("Model")
+	model.Name = name
+	local cf = CFrame.new(ctx:at(spec.at or Vector3.zero)) * CFrame.Angles(0, math.rad(spec.face or 0), 0)
+	local function add(props)
+		props.CFrame = cf * (props.CFrame or CFrame.new(props.at))
+		props.at = nil
+		props.Parent = model
+		return Util.part(props)
+	end
+	local function done(part, size, extra)
+		model.Parent = ctx.folder
+		local prop = extra or {}
+		prop.kind, prop.name, prop.part, prop.model, prop.size = "prop", name, part, model, size
+		return setmetatable(prop, Prop)
+	end
+	return add, done, cf, model
+end
+
+-- Keeps a prop's parts together while it moves: fn() gives its CFrame every frame
+local function follow(ctx, model: Model, cf: CFrame, fn)
+	local list = {}
+	for _, p in model:GetDescendants() do
+		if p:IsA("BasePart") then
+			table.insert(list, { p, cf:ToObjectSpace(p.CFrame) })
+		end
+	end
+	ctx:every(function()
+		local now = fn()
+		for _, x in list do
+			x[1].CFrame = now * x[2]
+		end
+		return false
+	end)
+end
+
+function Props.broom(ctx, name: string, spec)
+	local add, done, cf, model = builder(ctx, name, spec)
+	local stick = add({ Size = Vector3.new(0.22, 5, 0.22), at = Vector3.new(0, 3, 0), Color = Color3.fromRGB(190, 140, 80), Material = Enum.Material.Wood })
+	add({ Size = Vector3.new(1.7, 0.9, 0.6), at = Vector3.new(0, 0.45, 0), Color = Color3.fromRGB(235, 200, 100), Material = Enum.Material.Fabric })
+	follow(ctx, model, cf, function()
+		local actor = ctx:thing(spec.by)
+		return actor.base * CFrame.new(0.5, 0, -1.5) * CFrame.Angles(0.12, 0, math.sin(ctx.t * 5) * 0.35)
+	end)
+	return done(stick, 5)
+end
+
+-- The glass ceiling of the sky: hexagon-ish panes with glowing edges
+function Props.barrier(ctx, name: string, spec)
+	local add, done = builder(ctx, name, spec)
+	local first
+	for x = -5, 5 do
+		for z = -5, 5 do
+			local at = Vector3.new((x + (z % 2) / 2) * 17, 0, z * 15)
+			first = add({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.5, 16, 16), CFrame = CFrame.new(at) * CFrame.Angles(0, 0, math.pi / 2), Color = Color3.fromRGB(120, 215, 255), Material = Enum.Material.Neon, Transparency = 0.55, CastShadow = false })
+			add({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.7, 13.6, 13.6), CFrame = CFrame.new(at) * CFrame.Angles(0, 0, math.pi / 2), Color = Color3.fromRGB(70, 150, 235), Transparency = 0.35, CastShadow = false })
+		end
+	end
+	return done(first, 9, { look = "glass" })
+end
+
+function Props.planet(ctx, name: string, spec)
+	local add, done = builder(ctx, name, spec)
+	local d = spec.size or 20
+	local earth = spec.look == "earth"
+	local ball = add({ Shape = Enum.PartType.Ball, Size = Vector3.one * d, at = Vector3.zero, Color = if earth then Color3.fromRGB(40, 120, 235) else Util.color(spec.color), CastShadow = false })
+	add({ Shape = Enum.PartType.Ball, Size = Vector3.one * d * 1.07, at = Vector3.zero, Color = if earth then Color3.fromRGB(130, 210, 255) else Util.color(spec.color), Material = Enum.Material.Neon, Transparency = 0.86, CastShadow = false })
+	local rng = Random.new(spec.seed or 3)
+	for i = 1, if earth then 16 else 9 do
+		local dir = Vector3.new(rng:NextNumber(-1, 1), rng:NextNumber(-1, 1), rng:NextNumber(-1, 1)).Unit
+		local s = d * rng:NextNumber(0.22, 0.48)
+		local white = earth and i > 10
+		add({ Shape = Enum.PartType.Ball, Size = Vector3.one * s, at = dir * (d / 2 - s * (if white then 0.4 else 0.43)), Color = if white then Color3.new(1, 1, 1) elseif earth then Color3.fromRGB(85, 200, 95) else Util.color(spec.color):Lerp(Color3.new(0, 0, 0), 0.25), CastShadow = false })
+	end
+	if spec.ring then
+		for a = 0, 350, 10 do
+			add({ Size = Vector3.new(d * 0.16, d * 0.015, d * 0.2), CFrame = CFrame.Angles(0.35, 0, 0.25) * CFrame.Angles(0, math.rad(a), 0) * CFrame.new(0, 0, d * 0.82), Color = Util.color(spec.ring), CastShadow = false })
+		end
+	end
+	return done(ball, d)
+end
+
+function Props.clouds(ctx, name: string, spec)
+	local add, done = builder(ctx, name, spec)
+	local rng = Random.new(6)
+	local first
+	local count, high, wide = spec.count or 30, spec.height or 300, spec.radius or 16
+	for i = 1, count do
+		local a = rng:NextNumber() * 6.28
+		local at = Vector3.new(math.cos(a) * wide, i / count * high, math.sin(a) * wide) * Vector3.new(rng:NextNumber(0.5, 1.6), 1, rng:NextNumber(0.5, 1.6))
+		for j = -1, 1 do
+			first = add({ Shape = Enum.PartType.Ball, Size = Vector3.one * rng:NextNumber(8, 15), at = at + Vector3.new(j * 6, rng:NextNumber(-1, 1), rng:NextNumber(-2, 2)), Color = Color3.new(1, 1, 1), Transparency = 0.08, CastShadow = false })
+		end
+	end
+	return done(first, 10)
+end
+
+function Props.party(ctx, name: string, spec)
+	local add, done = builder(ctx, name, spec)
+	local bulbs = {}
+	for z = 0, 48, 12 do
+		for k = 0, 16 do
+			local x = -14 + k * 1.75
+			local y = 11 + ((x / 14) ^ 2) * 4
+			table.insert(bulbs, add({ Shape = Enum.PartType.Ball, Size = Vector3.one * 0.75, at = Vector3.new(x, y, z), Material = Enum.Material.Neon, CastShadow = false }))
+		end
+	end
+	local first
+	for _, x in { -7.5, 7.5 } do
+		first = add({ Size = Vector3.new(3.4, 6.5, 2.6), at = Vector3.new(x, 3.25, 6), Color = Color3.fromRGB(28, 26, 38) })
+		for _, y in { 1.9, 4.7 } do
+			add({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.3, 2.3, 2.3), CFrame = CFrame.new(x, y, 4.65) * CFrame.Angles(0, math.pi / 2, 0), Color = Color3.fromRGB(90, 80, 120) })
+		end
+	end
+	local top = add({ Size = Vector3.new(16, 0.2, 20), at = Vector3.new(0, 15, 4), Transparency = 1 })
+	for i = 0, 4 do
+		local pe = Instance.new("ParticleEmitter")
+		pe.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+		pe.Color = ColorSequence.new(Color3.fromHSV(i / 5, 0.8, 1))
+		pe.LightEmission = 0.6
+		pe.Rate = 16
+		pe.EmissionDirection = Enum.NormalId.Bottom
+		pe.Lifetime = NumberRange.new(2, 3)
+		pe.Speed = NumberRange.new(4, 7)
+		pe.SpreadAngle = Vector2.new(30, 30)
+		pe.Size = NumberSequence.new(0.45)
+		pe.Parent = top
+		pe:Emit(20)
+	end
+	ctx:every(function()
+		for i, b in bulbs do
+			b.Color = Color3.fromHSV((i * 0.13 + math.floor(ctx.t * 5) * 0.21) % 1, 0.75, 1)
+		end
+		return false
+	end)
+	return done(first, 6)
+end
+
 -- Everything a shot's `props` can ask for
 function Props.new(ctx, name: string, spec)
-	local make = { ball = Props.ball, sign = Props.sign, goal = Props.goal, bleachers = Props.bleachers, lamp = Props.lamp }
-	return (make[spec.kind or "ball"] or error("no prop called " .. tostring(spec.kind)))(ctx, name, spec)
+	local make = Props[spec.kind or "ball"]
+	return (if make and make ~= Props.new then make else error("no prop called " .. tostring(spec.kind)))(ctx, name, spec)
 end
 
 return Props

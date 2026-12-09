@@ -6,6 +6,7 @@
 -- Moves any actor understands (actor:play(name)):
 --   idle, walk, run, wave, point, laugh, laughPoint, cheer, celebrate, dance, sad, charge,
 --   offer (both hands held out, for handing over a ball),
+--   sit, kneel (footballers also kneelPoint: one knee down, pointing up),
 --   jumpSpin (jump, full spin, land arms-out), siu (the landing pose)
 -- One-off overlays on top of any move: actor:kick(power)
 local ContentProvider = game:GetService("ContentProvider")
@@ -32,6 +33,7 @@ local EMOTES = {
 	dance = 507771019,
 	dance2 = 507776043,
 	dance3 = 507777268,
+	sit = 2506281703,
 }
 Actors.EMOTES = EMOTES
 -- What an avatar plays for each move (moves without an entry are done with joints only)
@@ -53,6 +55,8 @@ local AVATAR_ANIM = {
 	offer = "idle",
 	jumpSpin = "cheer",
 	siu = "cheer",
+	sit = "sit",
+	kneel = "idle",
 }
 
 local animations = {}
@@ -132,6 +136,15 @@ function RIG_POSES.charge(t)
 end
 function RIG_POSES.offer(t)
 	return { armL = 1.25, armR = 1.25, bob = 0.02 * math.sin(t * 2) }
+end
+-- Down on one knee, and the same while pointing up at something
+function RIG_POSES.kneel(t)
+	local k = Util.ease("inOut", t / 0.5)
+	return { bob = -1.05 * k, legL = 1.25 * k, legR = -1.2 * k, lean = 0.12 * k, nod = -0.3 * k, armL = 0.5 * k }
+end
+function RIG_POSES.kneelPoint(t)
+	local k = Util.ease("inOut", t / 0.4)
+	return { bob = -1.05, legL = 1.25, legR = -1.2, lean = 0.12 - 0.15 * k, nod = -0.3 + 0.75 * k, armL = 0.5, armR = 2.45 * k }
 end
 function RIG_POSES.jumpSpin()
 	return { raise = 0.7, legL = 0.5, legR = -0.3 }
@@ -525,11 +538,13 @@ function Actor:kick(power: number?)
 end
 
 -- Walk or run to a set-relative point over `time` seconds
-function Actor:moveTo(to: Vector3, time: number, gait: string?, after: string?)
+-- (climb: up or down to the point's height too, for stairs)
+function Actor:moveTo(to: Vector3, time: number, gait: string?, after: string?, climb: boolean?)
 	local from = self.base.Position
 	local target = self.ctx:at(to)
-	target = Vector3.new(target.X, from.Y, target.Z)
-	self:face(target)
+	local flat = Vector3.new(target.X, from.Y, target.Z)
+	target = if climb then target else flat
+	self:face(flat)
 	self:play(gait or "walk")
 	local t0 = self.ctx.t
 	self.ctx:every(function()
@@ -668,6 +683,12 @@ function Actor:update(_dt)
 			offsets.RightShoulder = CFrame.Angles(0, 0, 0.7 + shake)
 			offsets.LeftShoulder = CFrame.Angles(0, 0, -0.7 - shake)
 			offsets.Neck = CFrame.Angles(-0.1, 0, 0)
+		elseif self.mode == "kneel" then
+			local k = Util.ease("inOut", mt / 0.4)
+			offsets.LeftKnee = CFrame.Angles(-1.5 * k, 0, 0)
+			offsets.RightKnee = CFrame.Angles(-1.5 * k, 0, 0)
+			offsets.Neck = CFrame.Angles(0.3 * k, 0, 0)
+			self.root.CFrame = root * CFrame.new(0, -1.05 * self.scale * k, 0)
 		elseif self.mode == "offer" then
 			offsets.RightShoulder = CFrame.Angles(1.25, 0, -0.12)
 			offsets.LeftShoulder = CFrame.Angles(1.25, 0, 0.12)
