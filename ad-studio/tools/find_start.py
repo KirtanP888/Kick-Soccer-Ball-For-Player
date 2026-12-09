@@ -1,6 +1,7 @@
 """Finds every shot in a recording made with ShotHold (black between shots):
 python3 tools/find_start.py rec.mp4
 Prints "start length" in seconds for each stretch that isn't black, at 30 frames a second."""
+import json
 import os
 import subprocess
 import sys
@@ -9,13 +10,24 @@ from PIL import Image, ImageStat
 
 BLACK = 1.5  # mean brightness of the 9:16 strip, 0-255
 FPS = 30
+LONGEST = 180  # s of a recording that are searched
 
 
 def shots(rec):
+    """[(start, length)], remembered next to the recording, since looking at every frame is slow."""
+    done = os.path.join(os.path.dirname(os.path.abspath(rec)), "start_" + os.path.basename(rec), "shots.json")
+    if not os.path.exists(done) or os.path.getmtime(done) < os.path.getmtime(rec):
+        found = search(rec)
+        with open(done, "w") as f:
+            json.dump(found, f)
+    return [tuple(x) for x in json.load(open(done))]
+
+
+def search(rec):
     d = os.path.join(os.path.dirname(os.path.abspath(rec)), "start_" + os.path.basename(rec))
     os.makedirs(d, exist_ok=True)
     grab = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "out", "grab")
-    ts = ["%.3f" % (i / FPS) for i in range(0, 30 * FPS)]
+    ts = ["%.3f" % (i / FPS) for i in range(0, LONGEST * FPS)]
     # (grab stops at the end of the recording)
     subprocess.run([grab, rec, os.path.join(d, "t")] + ts, capture_output=True)
     lit = []

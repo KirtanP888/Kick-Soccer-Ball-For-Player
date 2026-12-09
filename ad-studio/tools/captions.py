@@ -1,13 +1,12 @@
-"""Draws the subtitles and end banner as full-frame PNGs and writes the plan for tools/mux.swift.
-
-Run from ad-studio/:
-  python3 tools/captions.py --dir out/v4 --out ../output/final.mp4 out/v4/A.mp4 out/v4/B.mp4
+"""Draws the subtitles, name tags and end banner, and writes the plan for tools/mux.swift.
+tools/make.py runs it; on its own, from ad-studio/:
+  python3 tools/captions.py PowerKick --out ../output/PowerKick.mp4 out/PowerKick/A.mp4 out/PowerKick/B.mp4
 The recordings are in order, made with Letterbox and ShotHold (black between shots). Each shot is
 found by the black around it and used for the length it has in the video's shot list.
-Reads <dir>/timeline.json (tools/build_vo.py); writes <dir>/overlays/*.png and <dir>/plan.json.
+Reads edits/<name>.py and out/<name>/timeline.json; writes overlays/ and plan.json next to it.
 
 Subtitles: one word at a time, all white, lowercase, in the same place near the bottom.
-Name tags: the players in tools/tags.json get their name in yellow, following their head.
+Name tags: yellow, following a head (TAGS in the edit).
 """
 import argparse
 import json
@@ -17,9 +16,8 @@ import re
 from PIL import Image, ImageDraw, ImageFont
 
 import find_start
+import video
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-VIDEO = os.path.join(HERE, "..", "videos", "PowerKick.luau")
 W, H = 1080, 1920
 FONT = "/System/Library/Fonts/Supplemental/Arial Rounded Bold.ttf"
 WHITE = (255, 255, 255, 255)
@@ -28,18 +26,7 @@ BLACK = (0, 0, 0, 255)
 SIZE, STROKE, BASELINE = 104, 11, 1500  # above the buttons and description the apps draw over a short
 LINGER = 0.3  # a word stays this long after it ends, unless the next one starts
 
-# Words that keep their capitals
-KEEP = {"i": "I", "i've": "I've", "goat": "GOAT"}
-# Names nobody says out loud, shown as subtitles in gaps in the voice: (word, start, end as filmed)
-NAMES = [
-    ("Bronze", 7.45, 7.95),
-    ("Noob", 7.95, 8.5),
-]
-# Yellow name tags over the players' heads: {name: [[time as filmed, x of the head, y of its top], ...]},
-# one entry a frame, measured on these recordings (measure again if those shots are filmed again)
-TAGS = os.path.join(HERE, "tags.json")
 TAG_SIZE, TAG_STROKE, TAG_GAP, TAG_MARGIN = 76, 9, 30, 36
-BANNER = (("Play Power Kick", "on Roblox"), 36.0, 39.0)
 
 
 def fit(draw, text, size, width):
@@ -76,29 +63,31 @@ def banner_png(path, lines):
     img.save(path)
 
 
-def spell(word):
-    w = re.sub(r"[^a-z']", "", word.lower())
-    return KEEP.get(w, w)
+def spell(word, capitals):
+    w = re.sub(r"[^a-z0-9']", "", word.lower())
+    return {c.lower(): c for c in capitals}.get(w, "I" + w[1:] if w == "i" or w.startswith("i'") else w)
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--dir", required=True)
+    ap.add_argument("name")
     ap.add_argument("--out", required=True)
     ap.add_argument("recordings", nargs="+")
     args = ap.parse_args()
-    ov = os.path.abspath(os.path.join(args.dir, "overlays"))
+    V = video.load(args.name)
+    folder = os.path.join(video.OUT, args.name)
+    ov = os.path.join(folder, "overlays")
     os.makedirs(ov, exist_ok=True)
-    tl = json.load(open(os.path.join(args.dir, "timeline.json")))
+    tl = json.load(open(os.path.join(folder, "timeline.json")))
 
-    lengths = [float(x) for x in re.findall(r"^\t\t\tduration = ([\d.]+),", open(VIDEO).read(), re.M)]
+    lengths = video.lengths(args.name)
     found = [(rec, a, n) for rec in args.recordings for a, n in find_start.shots(rec)]
     if len(found) != len(lengths):
         raise SystemExit("the video has %d shots, the recordings have %d" % (len(lengths), len(found)))
-    c0, c1 = tl["cut"]  # as filmed; must run to the end of its shot
+    c0, c1 = V.CUT or (1e9, 1e9)
 
     def cut_time(t):
-        return t - max(0.0, min(t, c1) - c0)
+        return video.cut_time(t, V.CUT)
 
     segments, at = [], 0.0
     for (rec, a, n), want in zip(found, lengths):
@@ -114,10 +103,11 @@ def main():
     if abs(total - tl["duration"]) > 0.01:
         raise SystemExit("shots add up to %.2f s, the audio is %.2f s" % (total, tl["duration"]))
     w, h = find_start.size(args.recordings[0])
-    crop = [(w - h * 9 / 16) / 2, 0, h * 9 / 16, h]
+    cw, ch = min(w, h * 9 / 16), min(h, w * 16 / 9)  # the 9:16 picture in the middle
+    crop = [(w - cw) / 2, (h - ch) / 2, cw, ch]
 
-    names = [(t, cut_time(a), cut_time(b)) for t, a, b in NAMES]
-    words = [(spell(x["word"]), x["start"], x["end"]) for x in tl["words"]]
+    names = [(t, cut_time(a), cut_time(b)) for t, a, b in V.EXTRA_WORDS]
+    words = [(spell(x["word"], V.CAPITALS), x["start"], x["end"]) for x in tl["words"]]
     words = sorted([(t, a, b + LINGER) for t, a, b in words] + names, key=lambda x: x[1])
     overlays = []
     for i, (text, a, b) in enumerate(words):
@@ -128,24 +118,26 @@ def main():
         png = os.path.join(ov, "word%03d.png" % i)
         word_png(png, text)
         overlays.append({"png": png, "start": round(a, 3), "end": round(b, 3)})
-    for name, track in json.load(open(TAGS)).items():
+    tags = json.load(open(os.path.join(video.ROOT, "edits", V.TAGS))) if isinstance(V.TAGS, str) else V.TAGS
+    for name, track in (tags or {}).items():
         png = os.path.join(ov, "tag_%s.png" % name)
         half = tag_png(png, name) + TAG_MARGIN
         path = [[round(cut_time(t), 3), min(max(x, half), W - half), y - TAG_GAP] for t, x, y in track]
         overlays.append({"png": png, "start": path[0][0], "end": round(path[-1][0] + 1 / 30, 3), "path": path})
-    png = os.path.join(ov, "banner.png")
-    banner_png(png, BANNER[0])
-    overlays.append({"png": png, "start": cut_time(BANNER[1]), "end": cut_time(BANNER[2])})
+    if V.BANNER:
+        png = os.path.join(ov, "banner.png")
+        banner_png(png, V.BANNER[0])
+        overlays.append({"png": png, "start": cut_time(V.BANNER[1]), "end": cut_time(V.BANNER[2])})
     plan = {
         "segments": segments,
-        "audio": os.path.abspath(os.path.join(args.dir, "mix.wav")),
+        "audio": os.path.abspath(os.path.join(folder, "mix.wav")),
         "out": os.path.abspath(args.out),
         "duration": tl["duration"],
         "crop": crop,
         "size": [W, H],
         "overlays": overlays,
     }
-    json.dump(plan, open(os.path.join(args.dir, "plan.json"), "w"), indent=1)
+    json.dump(plan, open(os.path.join(folder, "plan.json"), "w"), indent=1)
     print("%d words, %d shots, crop %s" % (len(words), len(segments), crop))
 
 

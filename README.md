@@ -6,6 +6,9 @@ Roblox game: kick a soccer ball down the pitch, a parody footballer runs to it a
 1. `rojo serve` in this folder.
 2. In Studio, connect the Rojo plugin, then press Play.
 
+## Make "In this town" videos
+The whole video kit (sets, characters, font and sizes, one-command editing) is in [`ad-studio/`](ad-studio/README.md).
+
 ## Where things are
 - `src/shared/Roster.luau`: every player (name, rarity, rating, kit, looks). Add or rename players here.
 - `src/shared/Config.luau`: rarities, zones and odds, upgrade costs, income. All balancing is here.

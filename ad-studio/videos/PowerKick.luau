@@ -1,6 +1,6 @@
 -- "In this town..." ad #1: Power Kick. 39 seconds, 9 shots (shot 7 is two halves).
--- Shot times follow the voice-over in tools/build_vo.py (times in the comments);
--- README.md, "Make the finished MP4", turns a recording into the final video.
+-- Shot times follow the voice-over in edits/PowerKick.py (times in the comments).
+-- README.md says how to record it and turn it into the final video.
 --
 -- Shot fields:
 --   name, set (town | night | stadium | space), lighting (optional preset), duration (s)
