@@ -64,7 +64,7 @@ def banner_png(path, lines):
 
 
 def spell(word, capitals):
-    w = re.sub(r"[^a-z0-9']", "", word.lower())
+    w = re.sub(r"[^a-z0-9'-]", "", word.lower()).strip("-")  # "zero-boy" keeps its dash
     return {c.lower(): c for c in capitals}.get(w, "I" + w[1:] if w == "i" or w.startswith("i'") else w)
 
 
@@ -106,8 +106,11 @@ def main():
     cw, ch = min(w, h * 9 / 16), min(h, w * 16 / 9)  # the 9:16 picture in the middle
     crop = [(w - cw) / 2, (h - ch) / 2, cw, ch]
 
+    tags = json.load(open(os.path.join(video.ROOT, "edits", V.TAGS))) if isinstance(V.TAGS, str) else V.TAGS
+    tagged = {name.lower() for name in tags or {}}  # a spoken name stands in yellow over the head, not here
     names = [(t, cut_time(a), cut_time(b)) for t, a, b in V.EXTRA_WORDS]
     words = [(spell(x["word"], V.CAPITALS), x["start"], x["end"]) for x in tl["words"]]
+    words = [x for x in words if x[0].lower() not in tagged]
     words = sorted([(t, a, b + LINGER) for t, a, b in words] + names, key=lambda x: x[1])
     overlays = []
     black = getattr(V, "BLACK", None)  # (start, end): the picture is black, words and banner still show
@@ -123,7 +126,6 @@ def main():
         png = os.path.join(ov, "word%03d.png" % i)
         word_png(png, text)
         overlays.append({"png": png, "start": round(a, 3), "end": round(b, 3)})
-    tags = json.load(open(os.path.join(video.ROOT, "edits", V.TAGS))) if isinstance(V.TAGS, str) else V.TAGS
     for name, track in (tags or {}).items():
         png = os.path.join(ov, "tag_%s.png" % name)
         half = tag_png(png, name) + TAG_MARGIN

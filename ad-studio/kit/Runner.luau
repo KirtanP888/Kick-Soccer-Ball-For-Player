@@ -352,7 +352,8 @@ function Runner.play(video, settings)
 					end
 				end
 			end
-			for i = first, #video.shots do
+			local last = math.min(settings.ToShot or #video.shots, #video.shots)
+			for i = first, last do
 				local shot = video.shots[i]
 				local ok, err = pcall(playShot, shot, settings, hold)
 				hold = settings.ShotHold

@@ -7,6 +7,8 @@ return {
 	-- Start the video at this shot (number or name) and play to the end. nil = from shot 1.
 	-- Studio's video capture stops at 30 s, so a long video is recorded in two parts.
 	FromShot = nil,
+	-- Stop after this shot number. nil = play to the end.
+	ToShot = nil,
 	-- Stop the clock this many seconds into each shot (use with OnlyShot to line up a frame).
 	FreezeAt = nil,
 	-- Play the whole video again when it ends.

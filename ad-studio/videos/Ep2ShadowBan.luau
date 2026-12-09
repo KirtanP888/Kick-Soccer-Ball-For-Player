@@ -11,12 +11,12 @@ return {
 	title = "The Shadow Ban",
 	shots = {
 		------------------------------------------------------------------
-		-- 1 (0:00-0:03.4) "In this town, negative kick distance is strictly illegal."
+		-- 1 (0:00.0-0:03.3) "In this town, negative kick distance is strictly illegal."
 		------------------------------------------------------------------
 		{
 			name = "negative is illegal",
 			set = "town",
-			duration = 3.4,
+			duration = 3.3,
 			actors = {
 				me = { as = "me", at = V(1.5, 0, 29.5), face = 0, meter = { value = -1000000, size = 0.68 } },
 				k2 = { as = "kid2", at = V(-3.6, 0, 24), face = "me", anim = "point", meter = { value = 450, size = 0.8 } },
@@ -34,23 +34,21 @@ return {
 					{ t = 0, pos = V(-1.9, 5.5, 39.5), look = V(-2, 5.2, 31), fov = 46 },
 					{ t = 1, pos = V(-1.9, 5.5, 38.8) },
 					{ t = 1.9, pos = V(0.2, 4, 44), look = V(0, 4, 30), fov = 58 },
-					{ t = 3.4, pos = V(0.2, 4, 42.8), ease = "out" },
+					{ t = 3.3, pos = V(0.2, 4, 42.8), ease = "out" },
 				},
 			},
 		},
 
 		------------------------------------------------------------------
-		-- 2 (0:03.4-0:07.9) "When my meter hit negative one million, black lightning wrapped around my cleats."
+		-- 2 (0:03.3-0:07.8) "When my meter hit negative one million, black lightning wrapped around my cleats."
 		------------------------------------------------------------------
 		{
 			name = "black lightning",
 			set = "night",
+			lighting = "lamplit",
 			duration = 4.5,
 			actors = {
-				me = { as = "me", at = V(0, 0, 1), face = 180, meter = { value = 0, size = 0.9, light = true } },
-			},
-			props = {
-				lamp = { kind = "lamp", at = V(-3, 6.5, -6) },
+				me = { as = "me", at = V(0, 0, 1), face = 180, meter = { value = 0, size = 0.9 } },
 			},
 			actions = {
 				{ at = 0.1, act = "meter", who = "me", to = -1000000, time = 1.4, color = "blood", jolt = 0.18, pop = 0.1 },
@@ -72,13 +70,13 @@ return {
 		},
 
 		------------------------------------------------------------------
-		-- 3 (0:07.9-0:11.6) "Today at school, the richest kid - who just unlocked Penaldo -"
+		-- 3 (0:07.8-0:11.1) "Today at school, the richest kid - who just unlocked Penaldo -"
 		------------------------------------------------------------------
 		{
 			name = "the richest kid",
 			set = "stadium",
 			hide = HIDE,
-			duration = 3.7,
+			duration = 3.3,
 			actors = {
 				rival = { as = "rival", at = V(2, 0, 0), face = 180, meter = { value = 540, color = "gold" } },
 				penaldo = { as = "penaldo", at = V(-1.8, 0, 0.6), face = 180, hidden = true },
@@ -98,19 +96,19 @@ return {
 				keys = {
 					{ t = 0, pos = V(0, 3.4, -8), look = V(0, 9, 24), fov = 60 },
 					{ t = 1.2, pos = V(0, 2.6, -14), look = V(0, 4.4, 0), fov = 58 },
-					{ t = 3.7, pos = V(0, 2.4, -13), ease = "out" },
+					{ t = 3.3, pos = V(0, 2.4, -13), ease = "out" },
 				},
 			},
 		},
 
 		------------------------------------------------------------------
-		-- 4 (0:11.6-0:13.8) "challenged me in front of the whole bleachers."
+		-- 4 (0:11.1-0:13.1) "challenged me in front of the whole bleachers."
 		------------------------------------------------------------------
 		{
 			name = "the challenge",
 			set = "stadium",
 			hide = HIDE,
-			duration = 2.2,
+			duration = 2.0,
 			actors = {
 				me = { as = "me", at = V(-2.5, 0, 0), face = 90, meter = { value = -1000000, size = 0.62 } },
 				rival = { as = "rival", at = V(2.6, 0, 0), face = -90, anim = "point", aura = "whitegold", meter = { value = 540, color = "gold", size = 0.85 } },
@@ -124,7 +122,7 @@ return {
 		},
 
 		------------------------------------------------------------------
-		-- 5 (0:13.8-0:16.4) "He blasted his ball six hundred meters."
+		-- 5 (0:13.1-0:15.7) "He blasted his ball six hundred meters."
 		------------------------------------------------------------------
 		{
 			name = "six hundred meters",
@@ -146,11 +144,11 @@ return {
 					who = "rival",
 					ball = "ball",
 					power = 1.4,
-					rocket = V(0.12, 0.3, -1),
+					rocket = V(-0.1, 0.3, -1),
 					speed = 45,
 					accel = 60,
 					trail = "gold",
-					trailWidth = 2.2,
+					trailWidth = 3,
 					trailLife = 0.9,
 					color = "gold",
 					shake = 0.6,
@@ -163,13 +161,13 @@ return {
 		},
 
 		------------------------------------------------------------------
-		-- 6 (0:16.4-0:18.9) "Then I barely tapped mine with my toe..."
+		-- 6 (0:15.7-0:19.2) "Then I barely tapped mine with my toe..."
 		------------------------------------------------------------------
 		{
 			name = "the tiny tap",
 			set = "stadium",
 			hide = HIDE,
-			duration = 2.5,
+			duration = 3.5,
 			actors = {
 				me = { as = "me", at = V(0, 0, -1.8), face = 0 },
 			},
@@ -185,14 +183,14 @@ return {
 		},
 
 		------------------------------------------------------------------
-		-- 7 (0:18.9-0:28.0) "and my ball didn't fly forward. It ripped a hole straight through the grass."
-		-- The edit cuts the picture to black at 0:25.2, as the goal goes in.
+		-- 7 (0:19.2-0:28.0) "and my ball didn't fly forward. It ripped a hole straight through the grass."
+		-- The edit cuts the picture to black at 0:25.4, as the goal goes in.
 		------------------------------------------------------------------
 		{
 			name = "the void",
 			set = "stadium",
 			hide = HIDE,
-			duration = 9.1,
+			duration = 8.8,
 			actors = {
 				me = { as = "me", at = V(0, 0, -1.8), face = 0, meter = { value = -1000000, size = 0.6 } },
 			},
@@ -203,18 +201,18 @@ return {
 			},
 			actions = {
 				{ at = 0, act = "cleats", who = "me" },
-				{ at = 0.5, act = "sink", ball = "ball", time = 1.7, depth = 3 },
-				{ at = 1.9, act = "void", where = V(0, 0, 2), size = 7.2, time = 2.6, ease = "inOut", grow = V(0, 0, 1) },
-				{ at = 2.1, act = "lighting", preset = "doom" },
-				{ at = 2.1, act = "flash", color = "violet", time = 0.35 },
-				{ at = 2.1, act = "shake", amount = 0.7, time = 1.5 },
-				{ at = 4.6, act = "swallow", what = "goal", time = 1.5 },
+				{ at = 0.4, act = "sink", ball = "ball", time = 1.7, depth = 3 },
+				{ at = 1.8, act = "void", where = V(0, 0, 2), size = 7.2, time = 2.6, ease = "inOut", grow = V(0, 0, 1) },
+				{ at = 1.9, act = "lighting", preset = "doom" },
+				{ at = 1.9, act = "flash", color = "violet", time = 0.35 },
+				{ at = 1.9, act = "shake", amount = 0.7, time = 1.5 },
+				{ at = 4.2, act = "swallow", what = "goal", time = 1.5 },
 				{ at = 3.8, act = "shake", amount = 0.5, time = 3 },
 			},
 			camera = {
 				move = "keys",
 				keys = {
-					{ t = 0, pos = V(9, 3.4, -3.4), look = V(0, 3, -0.2), fov = 60 },
+					{ t = 0, pos = V(9, 3.4, -3.4), look = V(0, 3, -0.9), fov = 62 },
 					{ t = 1.9, pos = V(7.6, 3.2, -3) },
 					{ t = 3.3, pos = V(4.8, 13, -12), look = V(0.4, 1.8, 7), fov = 62 },
 					{ t = 6.3, pos = V(2, 13.5, -7.5), look = V(0, 0.8, 8.5), fov = 64 },

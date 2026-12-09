@@ -5,7 +5,8 @@
 --   stadium  the game's GOAT stadium end with a packed crowd. Origin: the penalty spot,
 --            goal 18 studs ahead (+Z). Side stands from x = +-152 outwards.
 --   space    stars, Earth below and ahead (-Y, -Z), the Moon off to the side.
--- Lighting presets (shot.lighting overrides the set's own): day, night, dusk, doom, space.
+-- Lighting presets (shot.lighting overrides the set's own): day, night, lamplit,
+-- bloodlit, dusk, doom, space.
 local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -90,6 +91,37 @@ local PRESETS = {
 		cc = { Saturation = 0.05, Contrast = 0.15, Brightness = 0, TintColor = rgb(220, 225, 255) },
 		bloom = { Intensity = 1.2, Size = 30, Threshold = 1.1 },
 		clouds = { Cover = 0.3, Density = 0.3, Color = rgb(60, 65, 90) },
+		celestial = true,
+	},
+	-- Night with people lit as if by a lamp. Studio turns real lamps off when it is busy; this
+	-- look doesn't need them.
+	lamplit = {
+		ClockTime = 0,
+		Brightness = 2.4,
+		Ambient = rgb(150, 128, 112),
+		OutdoorAmbient = rgb(165, 142, 128),
+		FogStart = 40,
+		FogEnd = 300,
+		FogColor = rgb(14, 15, 32),
+		atmo = { Density = 0.25, Offset = 0, Color = rgb(40, 45, 80), Decay = rgb(10, 12, 30), Glare = 0, Haze = 0.4 },
+		cc = { Saturation = 0.15, Contrast = 0.12, Brightness = 0.02, TintColor = rgb(255, 236, 214) },
+		bloom = { Intensity = 0.8, Size = 26, Threshold = 1.4 },
+		clouds = { Cover = 0.3, Density = 0.3, Color = rgb(60, 65, 90) },
+		celestial = true,
+	},
+	-- The same night, drenched in red
+	bloodlit = {
+		ClockTime = 0,
+		Brightness = 2,
+		Ambient = rgb(165, 95, 95),
+		OutdoorAmbient = rgb(175, 100, 100),
+		FogStart = 40,
+		FogEnd = 300,
+		FogColor = rgb(40, 5, 10),
+		atmo = { Density = 0.3, Offset = 0, Color = rgb(110, 15, 25), Decay = rgb(50, 5, 12), Glare = 0, Haze = 1 },
+		cc = { Saturation = 0.1, Contrast = 0.2, Brightness = 0.02, TintColor = rgb(255, 170, 165) },
+		bloom = { Intensity = 1, Size = 30, Threshold = 1.2 },
+		clouds = { Cover = 0.6, Density = 0.5, Color = rgb(90, 15, 25) },
 		celestial = true,
 	},
 	-- Something is very wrong: a purple-black sky over a lit pitch
