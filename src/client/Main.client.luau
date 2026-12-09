@@ -1933,6 +1933,11 @@ local function revealMoment(result)
 			end
 			if kicking then
 				setHud(true)
+				-- The big 3D rarity title lands where the quest tracker is; it comes back
+				-- when the kick ends
+				if questPanelRef then
+					questPanelRef.Visible = false
+				end
 			end
 		end)
 	end
