@@ -558,7 +558,9 @@ RunService:BindToRenderStep("KickCamera", Enum.RenderPriority.Camera.Value + 1, 
 	if camMode ~= "default" and camTarget then
 		camera.CameraType = Enum.CameraType.Scriptable
 		local alpha = 1 - math.exp(-dt * camSpeed)
-		camera.CFrame = camera.CFrame:Lerp(camTarget, alpha) + offset
+		local cf = camera.CFrame:Lerp(camTarget, alpha)
+		-- A big shake on a low shot must not push the view down through the pitch (at y = 0)
+		camera.CFrame = cf + Vector3.new(offset.X, math.max(offset.Y, math.min(0, 1 - cf.Y)), offset.Z)
 	else
 		local char = player.Character
 		local hum = char and char:FindFirstChildOfClass("Humanoid")
@@ -1433,7 +1435,13 @@ celebrateStadium = function(zone: number): boolean
 	shake(1.4, 0.5)
 	sound(S.Fanfare, 0.7)
 	sound(S.Cheer, 0.7, 1, 4)
+	-- A fast kick can reach two new stadiums in a row: the newest banner replaces the last
+	local old = gui:FindFirstChild("StadiumBanner")
+	if old then
+		old:Destroy()
+	end
 	local banner = new("Frame", {
+		Name = "StadiumBanner",
 		Size = UDim2.fromOffset(620, 150),
 		-- (at the bottom: GOAL! and then the odds are up top)
 		AnchorPoint = Vector2.new(0.5, 1),

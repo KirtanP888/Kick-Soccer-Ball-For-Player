@@ -227,7 +227,7 @@ local function oppRow(order, name, ovr, color, rewardText, btnLabel, onClick)
 	}, { Ui.corner(4) })
 	text({
 		Text = name,
-		Size = UDim2.fromOffset(230, 30),
+		Size = UDim2.new(1, -262, 0, 30), -- up to the OVR
 		Position = UDim2.fromOffset(26, 4),
 		TextXAlignment = Enum.TextXAlignment.Left,
 		ZIndex = 23,
@@ -235,7 +235,7 @@ local function oppRow(order, name, ovr, color, rewardText, btnLabel, onClick)
 	})
 	text({
 		Text = rewardText,
-		Size = UDim2.fromOffset(230, 22),
+		Size = UDim2.new(1, -262, 0, 22),
 		Position = UDim2.fromOffset(26, 36),
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextColor3 = Color3.fromRGB(140, 255, 140),
@@ -320,7 +320,7 @@ local function rankedCard(order)
 		Parent = card,
 	})
 	text({
-		Text = "Plays real squads from any server. Lose and you drop.",
+		Text = "Real squads from any server. Lose and you drop.",
 		Size = UDim2.new(1, -170, 0, 20),
 		Position = UDim2.fromOffset(12, 120),
 		TextXAlignment = Enum.TextXAlignment.Left,
@@ -603,8 +603,8 @@ local awayBadge = text({
 })
 local modeLabel = text({
 	Text = "",
-	Size = UDim2.fromOffset(200, 22),
-	Position = UDim2.new(0.5, -100, 0, -26),
+	Size = UDim2.new(1, -40, 0, 22),
+	Position = UDim2.fromOffset(20, -26),
 	TextColor3 = Color3.fromRGB(255, 170, 60),
 	ZIndex = 62,
 	Parent = board,
