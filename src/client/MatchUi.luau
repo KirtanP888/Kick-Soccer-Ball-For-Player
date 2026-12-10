@@ -701,7 +701,8 @@ local feed = new("Frame", {
 local banner = text({
 	Text = "",
 	Size = UDim2.fromOffset(700, 110),
-	Position = UDim2.new(0.5, -350, 0.4, -55),
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.fromScale(0.5, 0.4),
 	TextColor3 = Color3.fromRGB(255, 230, 80),
 	ZIndex = 70,
 	Visible = false,
@@ -754,7 +755,10 @@ local function addFeed(str, color)
 	end
 end
 
+local bannerId = 0
 local function popBanner(str, color, hold)
+	bannerId += 1
+	local id = bannerId
 	banner.Text = str
 	banner.TextColor3 = color
 	banner.Visible = true
@@ -762,7 +766,10 @@ local function popBanner(str, color, hold)
 	TweenService:Create(bannerScale, TweenInfo.new(0.35, Enum.EasingStyle.Back), { Scale = 1 }):Play()
 	if hold then
 		task.delay(hold, function()
-			banner.Visible = false
+			-- (not if another banner has taken over since)
+			if id == bannerId then
+				banner.Visible = false
+			end
 		end)
 	end
 end
@@ -864,6 +871,7 @@ local function play(packet)
 	local path = nil -- { points = {Vector2}, t0, dur }
 	local nextPass = 0
 	local nextEvent = 1
+	local attacks = 0 -- shots still on their way: full time waits for them, so a late goal counts
 	local hg, ag = 0, 0
 	local t0 = os.clock()
 	local duration = packet.duration
@@ -880,6 +888,9 @@ local function play(packet)
 		-- Fire events whose minute has come
 		while packet.events[nextEvent] and packet.events[nextEvent].minute <= minute do
 			local ev = packet.events[nextEvent]
+			if ev.kind == "ft" and attacks > 0 then
+				break
+			end
 			nextEvent += 1
 			if ev.kind == "ht" then
 				addFeed(ev.text, Color3.fromRGB(255, 220, 90))
@@ -913,7 +924,9 @@ local function play(packet)
 				push[side] = 0.12
 				push[other] = -0.05
 				local yours = side == mine
+				attacks += 1
 				task.delay(1.4, function()
+					attacks -= 1
 					if not overlay.Visible then
 						return
 					end
@@ -975,7 +988,7 @@ local function play(packet)
 			end
 		end
 
-		if el >= duration then
+		if el >= duration and attacks == 0 then
 			running:Disconnect()
 			running = nil
 			local myGoals = if mine == "home" then hg else ag
