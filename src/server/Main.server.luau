@@ -19,6 +19,7 @@ local Shop = require(script.Parent.Shop)
 local Trading = require(script.Parent.Trading)
 local Leaderboards = require(script.Parent.Leaderboards)
 local Rivals = require(script.Parent.Rivals)
+local Analytics = require(script.Parent.Analytics)
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 
@@ -1133,6 +1134,7 @@ local function spawnSquad(st)
 end
 
 local function onPlayerAdded(player)
+	Analytics.Onboard(player, "Joined")
 	local plot = nil
 	for _, p in plots do
 		if not p.owner then
@@ -1394,6 +1396,7 @@ local function onLand(st, landPos: Vector3, zone: number, distance: number, star
 	local isNew = not st.data.discovered[entry.id]
 	st.data.discovered[entry.id] = true
 	st.data.kicks += 1
+	Analytics.Kicked(st.player, st.data.kicks)
 	st.data.totalDistance += math.floor(distance)
 	questProgress(st, "kick", 1)
 	questProgress(st, "distance", math.floor(distance))
@@ -1970,6 +1973,7 @@ Remotes.BuyUpgrade.OnServerInvoke = function(player, name)
 	end
 	setMoney(st, st.data.money - cost)
 	st.data[key] = level + 1
+	Analytics.Onboard(player, "Upgrade")
 	if name == "Slots" then
 		refreshPads(st)
 	end
@@ -2066,6 +2070,7 @@ Remotes.ClaimQuest.OnServerInvoke = function(player, kind, key)
 	if coins == 0 and cash == 0 then
 		return false, "Nothing to claim"
 	end
+	Analytics.Onboard(player, "Quest")
 	pushData(st)
 	return true, { coins = coins, cash = cash }
 end
@@ -2119,6 +2124,7 @@ Remotes.Rebirth.OnServerInvoke = function(player)
 		st.data[Config.Upgrades[name].key] = 0
 	end
 	st.data.rebirths += 1
+	Analytics.Onboard(player, "Rebirth")
 	setMoney(st, 0)
 	refreshPads(st)
 	recomputeIncome(st)
@@ -2279,6 +2285,7 @@ Remotes.Training.OnServerInvoke = function(player, action, kind, aimX, aimY, pow
 			return false, "Finish your kick first!"
 		end
 		st.training = true
+		Analytics.Onboard(player, "TrainingEntered")
 		local at = Training.Origin(st.plot.index) + Vector3.new(0, 4, -48)
 		moveCharacter(player, CFrame.lookAt(at, at + Vector3.new(0, 0, 10)))
 		return true, trainingInfo(st)
@@ -2340,6 +2347,7 @@ Remotes.Training.OnServerInvoke = function(player, action, kind, aimX, aimY, pow
 		res.reward = 0
 		if res.outcome == "goal" then
 			st.data.trainGoals += 1
+			Analytics.Onboard(player, "TrainingGoal")
 			res.reward = Training.Reward(kind, st.income) * (if res.topCorner then Training.TopCornerMultiplier else 1)
 			-- Paid as the ball hits the net, so the cash counter doesn't spoil the shot
 			task.delay(Training.Kinds[kind].time + 0.4, function()
@@ -2370,8 +2378,13 @@ local function playMatch(homeSt, homeTeam, awayTeam, awaySt, onDone, mode)
 		mode = mode,
 	}
 	homeSt.inMatch = true
+	-- Match funnel: Started -> Finished. Someone who leaves mid-match shows up as drop-off.
+	local sessionId = Analytics.NewSession()
+	local filter = "Mode - " .. mode
+	Analytics.Step(homeSt.player, "Match", sessionId, 1, "Match Started", filter)
 	Remotes.MatchStart:FireClient(homeSt.player, packet)
 	if awaySt then
+		Analytics.Step(awaySt.player, "Match", sessionId, 1, "Match Started", filter)
 		awaySt.inMatch = true
 		local copy = table.clone(packet)
 		copy.youAre = "away"
@@ -2383,6 +2396,10 @@ local function playMatch(homeSt, homeTeam, awayTeam, awaySt, onDone, mode)
 		if awaySt then
 			awaySt.inMatch = false
 			awaySt.lastMatch = os.clock()
+		end
+		for _, side in { homeSt, awaySt } do
+			Analytics.Step(side.player, "Match", sessionId, 2, "Match Finished")
+			Analytics.Onboard(side.player, "Match")
 		end
 		onDone(sim.homeGoals, sim.awayGoals)
 	end)
