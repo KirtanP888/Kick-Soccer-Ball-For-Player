@@ -179,13 +179,13 @@ def div(a, b):
 def ig_scores(r):
     """Reach-normalised quality signals. Weights are OUR heuristic, not Meta's: sends > saves > comments > likes,
     because Instagram says sends/reach is its strongest signal for reaching non-followers."""
-    reach = r.get("reach") or 0
+    reach = r.get("reach") or r.get("views") or 0  # Instagram reports reach with a delay; views arrive first
     if not reach:  # insights permission missing: rank by raw counts so the report still says something
         raw = (r.get("likes") or 0) + 3 * (r.get("comments") or 0)
         return {"reach": None, "views": None, "send_rate": None, "save_rate": None, "like_rate": None,
                 "avg_watch_s": None, "score": raw, "raw": True, "likes": r.get("likes"), "comments": r.get("comments")}
     eng = div((r.get("shares") or 0) * 3 + (r.get("saved") or 0) * 2 + (r.get("comments") or 0) * 1.5 + (r.get("likes") or 0), reach)
-    return {"reach": reach, "views": r.get("views"), "send_rate": div(r.get("shares"), reach), "save_rate": div(r.get("saved"), reach),
+    return {"reach": reach, "views": r.get("views"), "reach_is_views": not r.get("reach"), "send_rate": div(r.get("shares"), reach), "save_rate": div(r.get("saved"), reach),
             "like_rate": div(r.get("likes"), reach), "avg_watch_s": (r.get("ig_reels_avg_watch_time") or 0) / 1000 or None,
             "score": eng, "raw": False}
 
@@ -252,7 +252,8 @@ def cmd_report():
         L.append("")
     else:
       L += ["## Instagram leaderboard (by quality score)", "",
-          "Score = (3×sends + 2×saves + 1.5×comments + likes) ÷ reach. Sends/reach is the signal Instagram says matters most for reaching new people.", "",
+          "Score = (3×sends + 2×saves + 1.5×comments + likes) ÷ reach. Sends/reach is the signal Instagram says matters most for reaching new people. "
+          "Where Instagram hasn't reported reach yet (it lags), views are used as the denominator.", "",
           "| # | Reel | Reach | Sends/reach | Saves/reach | Likes/reach | Avg watch | Score |", "|---|---|---|---|---|---|---|---|"]
       for i, it in enumerate(sorted(items, key=lambda x: -(x["s"]["score"] or 0)), 1):
         s = it["s"]
