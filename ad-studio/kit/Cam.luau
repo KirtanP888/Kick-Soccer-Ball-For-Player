@@ -8,6 +8,8 @@
 --   { move = "orbit", look = P, radius = n, height = n, from = deg, to = deg }
 --   { move = "whip",  pos = P, from = P, to = P, at = s, speed = s }  fast pan at time `at`
 --   { move = "keys",  keys = { { t = 0, pos = P, look = P, fov = n, ease = "out" }, ... } }
+--   { move = "cuts",  cuts = { { t = 0, pos = P, look = P, to = P?, lookTo = P?, fov = n }, ... } }
+--             hard cuts inside one shot; each angle drifts from pos to `to` until the next one
 -- Shared fields: fov (number or { from, to }), ease ("inOut", "in", "out", "linear", "snap",
 -- "back"), delay (s), time (s, default: the whole shot), lookTo (aim drifts from look to
 -- lookTo), smooth (0..1, lag behind a moving target), roll (degrees, dutch angle).
@@ -47,6 +49,24 @@ end
 
 -- Returns camera position, aim point, field of view and roll (radians) at time t
 function Cam.frame(spec, ctx, t: number, dur: number)
+	if spec.move == "cuts" then
+		local now, ends = spec.cuts[1], dur
+		for i, c in spec.cuts do
+			if c.t <= t + 1e-4 then
+				now = c
+				ends = if spec.cuts[i + 1] then spec.cuts[i + 1].t else dur
+			end
+		end
+		local k = Util.ease(now.ease or "linear", (t - now.t) / math.max(ends - now.t, 0.01))
+		local pos, look = ctx:point(now.pos), ctx:point(now.look)
+		if now.to then
+			pos = pos:Lerp(ctx:point(now.to), k)
+		end
+		if now.lookTo then
+			look = look:Lerp(ctx:point(now.lookTo), k)
+		end
+		return pos, look, now.fov or 60, math.rad(now.roll or 0)
+	end
 	local P = function(p)
 		return ctx:point(p)
 	end

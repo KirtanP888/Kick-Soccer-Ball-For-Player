@@ -5,6 +5,8 @@
 --
 -- Moves any actor understands (actor:play(name)):
 --   idle, walk, run, wave, point, laugh, laughPoint, cheer, celebrate, dance, sad, charge,
+--   offer (both hands held out, for handing over a ball),
+--   sit, kneel (footballers also kneelPoint: one knee down, pointing up),
 --   jumpSpin (jump, full spin, land arms-out), siu (the landing pose)
 -- One-off overlays on top of any move: actor:kick(power)
 local ContentProvider = game:GetService("ContentProvider")
@@ -31,6 +33,7 @@ local EMOTES = {
 	dance = 507771019,
 	dance2 = 507776043,
 	dance3 = 507777268,
+	sit = 2506281703,
 }
 Actors.EMOTES = EMOTES
 -- What an avatar plays for each move (moves without an entry are done with joints only)
@@ -49,8 +52,11 @@ local AVATAR_ANIM = {
 	dance3 = "dance3",
 	sad = "idle",
 	charge = "idle",
+	offer = "idle",
 	jumpSpin = "cheer",
 	siu = "cheer",
+	sit = "sit",
+	kneel = "idle",
 }
 
 local animations = {}
@@ -127,6 +133,26 @@ function RIG_POSES.siu()
 end
 function RIG_POSES.charge(t)
 	return { side = 0.55, lean = 0.08, nod = -0.05, bob = 0.03 * math.sin(t * 40) }
+end
+function RIG_POSES.offer(t)
+	return { armL = 1.25, armR = 1.25, bob = 0.02 * math.sin(t * 2) }
+end
+-- Down on one knee, and the same while pointing up at something
+function RIG_POSES.kneel(t)
+	local k = Util.ease("inOut", t / 0.5)
+	return { bob = -1.05 * k, legL = 1.25 * k, legR = -1.2 * k, lean = 0.12 * k, nod = -0.3 * k, armL = 0.5 * k }
+end
+function RIG_POSES.kneelPoint(t)
+	local k = Util.ease("inOut", t / 0.4)
+	return { bob = -1.05, legL = 1.25, legR = -1.2, lean = 0.12 - 0.15 * k, nod = -0.3 + 0.75 * k, armL = 0.5, armR = 2.45 * k }
+end
+-- Sliding on both knees, arms out
+function RIG_POSES.kneeSlide(t)
+	return { bob = -1.15, legL = -1.35, legR = -1.35, lean = -0.22, nod = 0.35, side = 1.05 + 0.08 * math.sin(t * 9), armL = 0.35, armR = 0.35 }
+end
+-- Arms crossed-ish, chin up: showing off
+function RIG_POSES.flex(t)
+	return { armL = 0.9, armR = 0.9, side = 0.75, nod = 0.25, lean = -0.1, bob = 0.04 * math.sin(t * 3) }
 end
 function RIG_POSES.jumpSpin()
 	return { raise = 0.7, legL = 0.5, legR = -0.3 }
@@ -363,14 +389,15 @@ function Actors.new(ctx, name: string, spec)
 		self:buildAvatar(Outfits.Avatars[spec.as] or {})
 	end
 	self.base = CFrame.new(ctx:at(spec.at or Vector3.zero))
-	self:face(spec.face or 0)
+	-- (someone's name: Runner turns them once everybody is there)
+	self:face(if type(spec.face) == "string" then 0 else spec.face or 0)
 	self.model.Parent = ctx.folder
 	self:play(spec.anim or "idle")
 	if spec.hidden then
 		self:hide()
 	end
 	if spec.silhouette then
-		self:setSilhouette(true)
+		self:setSilhouette(spec.silhouette)
 	end
 	self:update(0)
 	return self
@@ -519,11 +546,13 @@ function Actor:kick(power: number?)
 end
 
 -- Walk or run to a set-relative point over `time` seconds
-function Actor:moveTo(to: Vector3, time: number, gait: string?, after: string?)
+-- (climb: up or down to the point's height too, for stairs)
+function Actor:moveTo(to: Vector3, time: number, gait: string?, after: string?, climb: boolean?)
 	local from = self.base.Position
 	local target = self.ctx:at(to)
-	target = Vector3.new(target.X, from.Y, target.Z)
-	self:face(target)
+	local flat = Vector3.new(target.X, from.Y, target.Z)
+	target = if climb then target else flat
+	self:face(flat - self.ctx.origin)
 	self:play(gait or "walk")
 	local t0 = self.ctx.t
 	self.ctx:every(function()
@@ -555,8 +584,8 @@ function Actor:setGlow(glow)
 	self:refreshHighlight()
 end
 
--- Black faceless silhouette
-function Actor:setSilhouette(on: boolean)
+-- Black faceless silhouette; "light" = a shape of bright light instead
+function Actor:setSilhouette(on)
 	self.silhouette = on
 	for _, d in self.decals do
 		d.Transparency = if on then 1 else 0
@@ -582,7 +611,7 @@ function Actor:refreshHighlight()
 	hl.Enabled = true
 	local glow = if typeof(self.glow) == "Color3" then self.glow else Color3.new(1, 1, 1)
 	if self.silhouette then
-		hl.FillColor = Color3.new(0, 0, 0)
+		hl.FillColor = if self.silhouette == "light" then Color3.fromRGB(255, 250, 225) else Color3.new(0, 0, 0)
 		hl.FillTransparency = 0
 		hl.OutlineColor = glow
 		hl.OutlineTransparency = if self.glow then 0 else 1
@@ -631,6 +660,10 @@ function Actor:update(_dt)
 	end
 
 	local root = self.base * CFrame.new(0, self.rootH + self.lift, 0) * CFrame.Angles(0, self.spin, 0)
+	if self.jitter and self.jitter > 0 then
+		root += Vector3.new(math.noise(t * 27, 3), math.noise(t * 27, 5) * 0.5, math.noise(t * 27, 7)) * self.jitter * 2
+		root *= CFrame.Angles(0, 0, math.noise(t * 19, 9) * self.jitter * 0.3)
+	end
 
 	if self.kind == "rig" then
 		local fn = RIG_POSES[self.mode] or RIG_POSES.idle
@@ -662,6 +695,15 @@ function Actor:update(_dt)
 			offsets.RightShoulder = CFrame.Angles(0, 0, 0.7 + shake)
 			offsets.LeftShoulder = CFrame.Angles(0, 0, -0.7 - shake)
 			offsets.Neck = CFrame.Angles(-0.1, 0, 0)
+		elseif self.mode == "kneel" then
+			local k = Util.ease("inOut", mt / 0.4)
+			offsets.LeftKnee = CFrame.Angles(-1.5 * k, 0, 0)
+			offsets.RightKnee = CFrame.Angles(-1.5 * k, 0, 0)
+			offsets.Neck = CFrame.Angles(0.3 * k, 0, 0)
+			self.root.CFrame = root * CFrame.new(0, -1.05 * self.scale * k, 0)
+		elseif self.mode == "offer" then
+			offsets.RightShoulder = CFrame.Angles(1.25, 0, -0.12)
+			offsets.LeftShoulder = CFrame.Angles(1.25, 0, 0.12)
 		end
 		for name, set in self.joints do
 			local off = offsets[name]

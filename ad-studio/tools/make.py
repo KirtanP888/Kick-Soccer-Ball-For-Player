@@ -21,8 +21,8 @@ TOOLS = os.path.join(video.ROOT, "tools")
 
 
 def build_tools():
-    """Compiles the four small Mac programs, if they're missing or older than their source."""
-    for name in ("tts", "words", "grab", "mux"):
+    """Compiles the small Mac programs, if they're missing or older than their source."""
+    for name in ("tts", "words", "grab", "bright", "mux"):
         src, exe = os.path.join(TOOLS, name + ".swift"), os.path.join(video.OUT, name)
         if not os.path.exists(exe) or os.path.getmtime(exe) < os.path.getmtime(src):
             print("building", name)
@@ -68,7 +68,7 @@ def main():
     subprocess.run([sys.executable, os.path.join(TOOLS, "build_vo.py"), args.name], check=True)
     if args.sound:
         return
-    recs = args.recordings or [os.path.join(folder, f) for f in sorted(os.listdir(folder)) if f.lower().endswith((".mp4", ".mov"))]
+    recs = args.recordings or [os.path.join(folder, f) for f in sorted(os.listdir(folder)) if f.lower().endswith((".mp4", ".mov")) and os.path.isfile(os.path.join(folder, f))]
     if not recs:
         sys.exit("The sound is done. Now put the recording(s) in out/%s/ and run this again (README.md says how to record)." % args.name)
     out = os.path.abspath(args.out or os.path.join(video.ROOT, "..", "output", args.name + ".mp4"))
