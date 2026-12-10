@@ -52,7 +52,7 @@ function Bits.huss(o)
 			table.insert(actions, { at = cut, act = "hide", who = "me" .. (k + 1) % 3 + 1 })
 			table.insert(actions, { at = cut + 0.001, act = "show", who = "me" .. k })
 		end
-		table.insert(actions, { at = at, act = "kick", who = "me" .. k, ball = ball, power = 1.4, to = GOAL[i], height = if o.dummies then 9 else 2, time = if o.dummies then 0.5 else 0.3, trail = "white", trailWidth = 1.4, shake = 0.45 })
+		table.insert(actions, { at = at, act = "kick", who = "me" .. k, ball = ball, power = 1.28, to = GOAL[i], height = if o.dummies then 9 else 2, time = if o.dummies then 0.5 else 0.3, trail = "white", trailWidth = 1.4, shake = 0.45 })
 		table.insert(actions, { at = at + 0.25, act = "burst", where = there + V(0, 0.6, 0), color = "white", count = 14, speed = 14 })
 		local a = ANGLES[i]
 		local pos, look = a[1] * V(m, 1, 1), a[2] * V(m, 1, 1)
@@ -92,14 +92,14 @@ function Bits.grind(o)
 		actors = { me = { as = "me", at = V(0, 0, z), face = 0, meter = o.meter } },
 		props = props,
 		actions = {
-			{ at = 0.3, act = "kick", who = "me", ball = "b1", power = 1.3, to = V(-5, 4.6, 19), height = up, time = 0.7, trail = "white", trailWidth = 1.2, shake = 0.3 },
+			{ at = 0.3, act = "kick", who = "me", ball = "b1", power = 1.28, to = V(-5, 4.6, 19), height = up, time = 0.7, trail = "white", trailWidth = 1.2, shake = 0.3 },
 			{ at = 1.25, act = "fly", ball = "b2", from = there + V(0, 9, 0), to = there, time = 0.25 },
-			{ at = 1.6, act = "kick", who = "me", ball = "b2", power = 1.3, to = V(5, 5, 19), height = up, time = 0.7, trail = "white", trailWidth = 1.2, shake = 0.3 },
+			{ at = 1.6, act = "kick", who = "me", ball = "b2", power = 1.28, to = V(5, 5, 19), height = up, time = 0.7, trail = "white", trailWidth = 1.2, shake = 0.3 },
 		},
 		camera = {
 			move = "cuts",
 			cuts = {
-				{ t = 0, pos = V(5, 3.4, z - 13), to = V(3.6, 3.6, z - 10.5), look = V(0, 5.6, 14), fov = 62 },
+				{ t = 0, pos = V(3.4, 3.4, z - 13), to = V(2.6, 3.6, z - 10.5), look = V(-0.6, 5.2, 14), fov = 62 },
 				{ t = 1.3, pos = V(-4.4, 1.6, z + 9), to = V(-3.6, 1.7, z + 7.6), look = V(0, 2.8, z), fov = 56 },
 			},
 		},
@@ -147,8 +147,8 @@ end
 local ZONES = {
 	park = { 150, "Sunday Park", Color3.fromRGB(200, 200, 200), "day" },
 	pro = { 1600, "Pro Leagues", Color3.fromRGB(60, 150, 255), "day" },
-	champions = { 9000, "Champions", Color3.fromRGB(255, 195, 40), "dusk" },
-	dream = { 112000, "Dream Team", Color3.fromRGB(255, 90, 220), "dusk" },
+	champions = { 9000, "Champions", Color3.fromRGB(255, 195, 40), "evening" },
+	dream = { 112000, "Dream Team", Color3.fromRGB(255, 90, 220), "evening" },
 	goat = { 162000, "GOAT Zone", Color3.fromRGB(0, 255, 230), "goat" },
 }
 function Bits.flight(o)
@@ -187,7 +187,7 @@ end
 function Bits.hatch(o)
 	local color = o.color or "goat"
 	local actions = o.actions or {}
-	local sizes = o.scales or { 0.6, 1.1, 1.7 }
+	local sizes = o.scales or { 0.6, 1, 1.45 }
 	local actors = o.actors or {}
 	local names = {}
 	for i, s in sizes do
@@ -213,7 +213,7 @@ function Bits.hatch(o)
 		duration = d,
 		actors = actors,
 		actions = actions,
-		camera = o.camera or { move = "push", from = V(1.6, 2.2, -17), to = V(0, 2.4, -11.5), look = V(0, 4.6, 0), fov = 64, ease = "inOut" },
+		camera = o.camera or { move = "push", from = V(1.6, 2.2, -17), to = V(0, 2.4, -13), look = V(0, 4.8, 0), fov = 64, ease = "inOut" },
 	}
 end
 

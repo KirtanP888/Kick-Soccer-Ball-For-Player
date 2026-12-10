@@ -36,14 +36,14 @@ return {
 			actors = {
 				k1 = { as = "kid1", at = V(-3.9, 0, -2), face = 180, anim = "cheer" },
 				k2 = { as = "kid2", at = V(3.9, 0, -2), face = 180, anim = "cheer" },
-				i1 = { as = "icon1", at = V(-1.7, 0, 2), face = 180, anim = "flex", aura = "gold", meter = tag("ICON", "gold", 0.7) },
-				i2 = { as = "icon2", at = V(1.7, 0, 2), face = 180, anim = "cheer", aura = "gold", meter = tag("ICON", "gold", 0.7) },
+				i1 = { as = "icon1", at = V(-1.7, 0, 2), face = 180, anim = "flex", meter = tag("ICON", "gold", 0.7) },
+				i2 = { as = "icon2", at = V(1.7, 0, 2), face = 180, anim = "cheer", meter = tag("ICON", "gold", 0.7) },
 			},
 			actions = {
 				{ at = 0, act = "cash", where = V(-3, 2, 0), time = 3, every = 0.1, spread = 2 },
 				{ at = 0, act = "cash", where = V(3, 2, 0), time = 3, every = 0.1, spread = 2 },
-				{ at = 1.2, act = "meter", who = "i1", text = "x100", color = "cash", size = 0.95 },
-				{ at = 1.6, act = "meter", who = "i2", text = "x500", color = "cash", size = 0.95 },
+				{ at = 1.2, act = "meter", who = "i1", text = "x100", color = "cash", size = 0.8 },
+				{ at = 1.6, act = "meter", who = "i2", text = "x500", color = "cash", size = 0.8 },
 				{ at = 1.2, act = "burst", where = V(-1.7, 5, 2), color = "gold", count = 40, speed = 18 },
 				{ at = 1.6, act = "burst", where = V(1.7, 5, 2), color = "gold", count = 40, speed = 18 },
 			},
@@ -77,7 +77,7 @@ return {
 			set = "town",
 			duration = 1.9,
 			actors = {
-				noob = { as = "noob", at = V(0.9, 0, 0), face = 180, anim = "sad", meter = tag("+2 / hour", "steel", 0.8) },
+				noob = { as = "noob", at = V(0.9, 0, 0), face = 180, anim = "sad", meter = tag("+2 / hour", "steel", 0.6) },
 				me = { as = "me", at = V(-1.9, 0, 1), face = "noob", anim = "sad" },
 			},
 			actions = {
@@ -92,14 +92,14 @@ return {
 			set = "town",
 			duration = 2.2,
 			actors = {
-				bro = { as = "bro", at = V(0, 0, 0), face = 180, anim = "cheer", meter = tag("The GOAT", "goat", 1.05) },
+				bro = { as = "bro", at = V(0, 0, 0), face = 180, anim = "cheer", meter = tag("The GOAT", "goat", 0.8) },
 				b1 = { as = "icon1", at = V(-3.3, 0, 3), face = 180, anim = "flex" },
 				b2 = { as = "icon2", at = V(3.3, 0, 3), face = 180, anim = "flex" },
 			},
 			actions = {
 				{ at = 0, act = "aura", who = "bro", kind = "ice" },
 				{ at = 0, act = "cash", where = V(0, 1, 3), time = 2.2, every = 0.1, spread = 3 },
-				{ at = 0.9, act = "meter", who = "bro", text = "The GOAT", color = "goat", size = 1.2 },
+				{ at = 0.9, act = "meter", who = "bro", text = "The GOAT", color = "goat", size = 0.95 },
 			},
 			camera = { move = "push", from = V(0, 1.4, -12), to = V(0, 1.6, -9), look = V(0, 3.8, 0), fov = 62 },
 		},
@@ -124,7 +124,7 @@ return {
 		{
 			name = "the cash tournament",
 			set = "stadium",
-			lighting = "dusk",
+			lighting = "evening",
 			duration = 2.05,
 			actors = {
 				a = { as = "kid1", at = V(-4.2, 0, 2), face = 180, anim = "cheer" },
@@ -156,7 +156,7 @@ return {
 				{ at = 0.9, act = "flash", color = "green", time = 0.3 },
 				{ at = 0.95, act = "aura", who = "me", kind = "green" },
 				{ at = 0.95, act = "anim", who = "me", name = "charge" },
-				{ at = 0.95, act = "say", text = "LUCK x2", color = "green", time = 1.15, y = 420, size = 170 },
+				{ at = 0.95, act = "say", text = "LUCK x2", color = "green", time = 1.15, y = 270, size = 170 },
 				{ at = 0.95, act = "shake", amount = 0.4, time = 0.5 },
 			},
 			camera = { move = "push", from = V(0, 3, -11.5), to = V(0, 3.2, -9), look = V(0, 3.8, 0), fov = 58 },

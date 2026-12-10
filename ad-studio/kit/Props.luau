@@ -125,10 +125,10 @@ function Props.ball(ctx, name: string, spec)
 		pe.Parent = ball
 	end
 	if spec.look == "glitched" then
-		local gold = Util.COLORS.gold
+		local gold = Color3.fromRGB(240, 172, 28)
 		ball.Color, ball.Reflectance = gold, 0.12
 		local light = Instance.new("PointLight")
-		light.Color, light.Range, light.Brightness = gold, size * 6, 2.5
+		light.Color, light.Range, light.Brightness = gold, size * 5, 0.8
 		light.Parent = ball
 		local ghosts = {}
 		for i, c in { Color3.fromRGB(0, 255, 230), Color3.fromRGB(255, 40, 140) } do
@@ -475,8 +475,8 @@ function Props.plot(ctx, name: string, spec)
 	local w, d = spec.width or 22, spec.depth or 14
 	local base = add({ Size = Vector3.new(w, 0.5, d), at = Vector3.new(0, 0.05, 0), Color = Color3.fromRGB(62, 66, 84) })
 	for _, s in { -1, 1 } do
-		add({ Size = Vector3.new(0.5, 0.9, d), at = Vector3.new(s * w / 2, 0.3, 0), Color = color, Material = Enum.Material.Neon })
-		add({ Size = Vector3.new(w, 0.9, 0.5), at = Vector3.new(0, 0.3, s * d / 2), Color = color, Material = Enum.Material.Neon })
+		add({ Size = Vector3.new(0.5, 0.9, d), at = Vector3.new(s * w / 2, 0.3, 0), Color = color })
+		add({ Size = Vector3.new(w, 0.9, 0.5), at = Vector3.new(0, 0.3, s * d / 2), Color = color })
 	end
 	for _, at in spec.pads or {} do
 		add({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.3, 3.2, 3.2), CFrame = CFrame.new(at + Vector3.new(0, 0.35, 0)) * CFrame.Angles(0, 0, math.pi / 2), Color = color:Lerp(Color3.new(1, 1, 1), 0.2), Material = Enum.Material.Neon })

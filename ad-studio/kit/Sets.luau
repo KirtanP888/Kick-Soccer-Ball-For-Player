@@ -15,7 +15,7 @@
 --   flight   the game's pitch in five zones, for a long kick (see Bits.flight).
 --   training the training ground at night. Origin: the penalty spot, goal 18 studs ahead (+Z).
 -- Lighting presets (shot.lighting overrides the set's own): day, night, lamplit,
--- bloodlit, dusk, doom, space, skyday, skynight, sunrise, skyhorror, party, floodlit, goat.
+-- bloodlit, dusk, doom, space, skyday, skynight, sunrise, skyhorror, party, floodlit, evening, goat.
 local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -218,15 +218,29 @@ local PRESETS = {
 	-- The training ground at night under white floodlights
 	floodlit = {
 		ClockTime = 0,
-		Brightness = 2.4,
-		Ambient = rgb(138, 146, 170),
-		OutdoorAmbient = rgb(150, 158, 185),
+		Brightness = 3,
+		Ambient = rgb(182, 188, 206),
+		OutdoorAmbient = rgb(196, 202, 222),
 		FogEnd = 100000,
 		FogColor = rgb(14, 18, 36),
 		atmo = { Density = 0.15, Offset = 0, Color = rgb(40, 50, 90), Decay = rgb(10, 12, 30), Glare = 0, Haze = 0.3 },
 		cc = { Saturation = 0.25, Contrast = 0.12, Brightness = 0.02, TintColor = rgb(235, 242, 255) },
 		bloom = { Intensity = 0.9, Size = 26, Threshold = 1.3 },
 		clouds = { Cover = 0.3, Density = 0.3, Color = rgb(60, 65, 90) },
+		celestial = true,
+	},
+	-- A big match in the evening: warm sky, but the pitch and faces stay bright
+	evening = {
+		ClockTime = 17.7,
+		Brightness = 3,
+		Ambient = rgb(176, 156, 168),
+		OutdoorAmbient = rgb(196, 172, 182),
+		FogEnd = 100000,
+		FogColor = rgb(255, 180, 130),
+		atmo = { Density = 0.25, Offset = 0.1, Color = rgb(255, 190, 150), Decay = rgb(210, 110, 130), Glare = 0.2, Haze = 1 },
+		cc = { Saturation = 0.28, Contrast = 0.08, Brightness = 0.06, TintColor = rgb(255, 240, 230) },
+		bloom = { Intensity = 0.8, Size = 26, Threshold = 1.5 },
+		clouds = { Cover = 0.5, Density = 0.5, Color = rgb(255, 215, 195) },
 		celestial = true,
 	},
 	-- The GOAT Zone: night, everything tinted the zone's glowing cyan
@@ -805,16 +819,25 @@ end
 
 -- The game's pitch at its very start: Sunday Park, with muddy patches. Origin: the kick line
 -- (kicks go along +Z); behind it is the grass where the plots stand.
+local PITCH = V(12000, 0, 0) -- the town already stands where the pitch starts, so both move sideways
+local function pitchPiece(f: Folder, z0: number, z1: number)
+	local piece = Instance.new("Folder")
+	Stadium.Segment(z0, z1, piece, { base = { CanCollide = false, CanQuery = false } })
+	for _, d in piece:GetDescendants() do
+		if d:IsA("LayerCollector") then
+			d:Destroy()
+		elseif d:IsA("BasePart") then
+			d.CFrame += PITCH
+		end
+	end
+	piece.Parent = f
+end
+
 function Sets.park()
 	local f = Instance.new("Folder")
 	f.Name = "park"
-	Stadium.Segment(-195, 400, f, { base = { CanCollide = false, CanQuery = false } })
-	for _, d in f:GetDescendants() do
-		if d:IsA("LayerCollector") then
-			d:Destroy()
-		end
-	end
-	local P = maker(f, V(0, 0, 0))
+	pitchPiece(f, -195, 400)
+	local P = maker(f, PITCH)
 	P({ Name = "FarGrass", Size = V(1400, 2, 1400), Position = V(0, -2.6, 100), Color = rgb(86, 148, 62), Material = Enum.Material.Grass })
 	local rng = Random.new(4)
 	for i = 1, 34 do
@@ -822,7 +845,7 @@ function Sets.park()
 		P({ Name = "Mud", Shape = Enum.PartType.Cylinder, Size = V(0.1, s, s * rng:NextNumber(0.6, 1)), CFrame = CFrame.new(rng:NextNumber(-22, 22), 0.07 + i * 0.002, rng:NextNumber(-14, 90)) * CFrame.Angles(0, 0, math.pi / 2), Color = if i % 3 == 0 then rgb(96, 68, 42) else rgb(118, 86, 54), Material = Enum.Material.Mud, CastShadow = false })
 	end
 	f.Parent = root
-	return { folder = f, origin = V(0, 0, 0), lighting = "day" }
+	return { folder = f, origin = PITCH, lighting = "day" }
 end
 
 -- Pieces of the game's pitch in five zones, for a kick that flies through all of them. Origin:
@@ -832,17 +855,12 @@ function Sets.flight()
 	local f = Instance.new("Folder")
 	f.Name = "flight"
 	for _, z in { 1600, 9000, 112000, 162000 } do
-		Stadium.Segment(z - 120, z + 300, f, { base = { CanCollide = false, CanQuery = false } })
+		pitchPiece(f, z - 120, z + 300)
 		task.wait()
-	end
-	for _, d in f:GetDescendants() do
-		if d:IsA("LayerCollector") then
-			d:Destroy()
-		end
 	end
 	Sets.get("park")
 	f.Parent = root
-	return { folder = f, origin = V(0, 0, 0), lighting = "day" }
+	return { folder = f, origin = PITCH, lighting = "day" }
 end
 
 -- The game's training ground at night: a fenced bay with one goal. Origin: the penalty spot,
@@ -868,13 +886,8 @@ function Sets.training()
 		P({ Name = "Fence", Size = V(1, 18, 150), Position = V(x, 9, -32), Color = rgb(30, 42, 60) })
 		for _, z in { 24, -24 } do
 			P({ Name = "Pole", Size = V(0.9, 30, 0.9), Position = V(x * 0.96, 15, z), Color = rgb(120, 126, 140), Material = Enum.Material.Metal })
-			local bulb = P({ Name = "Floodlight", Size = V(6, 3.4, 0.8), CFrame = CFrame.lookAt(V(x * 0.96, 30, z), V(0, 0, z * 0.4)), Color = rgb(245, 250, 255), Material = Enum.Material.Neon })
-			local s = Instance.new("SpotLight")
-			s.Angle = 80
-			s.Range = 60
-			s.Brightness = 2
-			s.Color = rgb(225, 236, 255)
-			s.Parent = bulb
+			-- (no real lamps: Studio turns them off and on when it is busy)
+			P({ Name = "Floodlight", Size = V(6, 3.4, 0.8), CFrame = CFrame.lookAt(V(x * 0.96, 30, z), V(0, 0, z * 0.4)), Color = rgb(245, 250, 255), Material = Enum.Material.Neon })
 		end
 	end
 	local wall = P({ Name = "GoalWall", Size = V(66, 30, 1), Position = V(0, 15, 30), Color = rgb(30, 42, 60) })

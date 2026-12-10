@@ -14,8 +14,8 @@ return {
 			set = "town",
 			duration = 3.7,
 			actors = {
-				kid = { as = "kid1", at = V(-2.6, 0, 0), face = 180, anim = "offer", meter = tag("GOAT Zone", "goat", 0.75) },
-				me = { as = "me", at = V(2.6, 0, 0), face = 180, anim = "offer", meter = tag("Sunday Park", "steel", 0.75) },
+				kid = { as = "kid1", at = V(-2.3, 0, 0), face = 180, anim = "offer", meter = tag("GOAT Zone", "goat", 0.56) },
+				me = { as = "me", at = V(2.3, 0, 0), face = 180, anim = "offer", meter = tag("Sunday Park", "steel", 0.56) },
 			},
 			props = {
 				steak = { kind = "food", look = "steak", by = "kid" },
@@ -28,9 +28,9 @@ return {
 			camera = {
 				move = "cuts",
 				cuts = {
-					{ t = 0, pos = V(0, 4, -16), to = V(0, 4, -13.5), look = V(0, 4, 0), fov = 58 },
-					{ t = 1.95, pos = V(-2.2, 5.4, -8), to = V(-2.4, 5, -7), look = V(-2.6, 3.1, 0), fov = 52 },
-					{ t = 2.65, pos = V(2.2, 5.4, -8), to = V(2.4, 5, -7), look = V(2.6, 3.1, 0), fov = 52 },
+					{ t = 0, pos = V(0, 4, -18), to = V(0, 4, -15.5), look = V(0, 4, 0), fov = 58 },
+					{ t = 1.95, pos = V(-2.2, 5.4, -8), to = V(-2.4, 5, -7), look = V(-2.3, 3.5, 0), fov = 56 },
+					{ t = 2.65, pos = V(2.2, 5.4, -8), to = V(2.4, 5, -7), look = V(2.3, 3.5, 0), fov = 56 },
 				},
 			},
 		},
@@ -99,15 +99,15 @@ return {
 		{
 			name = "the ranked draft",
 			set = "stadium",
-			lighting = "dusk",
+			lighting = "evening",
 			duration = 3.1,
 			actors = {
 				me = { as = "me", at = V(0, 0, -3), face = 180, anim = "sad", meter = tag("$5 / min", "steel", 0.7) },
-				k1 = { as = "kid1", at = V(-3.4, 0, 2), face = "me", anim = "cheer" },
-				k2 = { as = "kid3", at = V(3.4, 0, 2), face = "me", anim = "cheer" },
-				clown = { as = "clown", at = V(-4.8, 0, 6), face = "me", anim = "cheer" },
-				ode = { as = "odegoat", at = V(0, 0, 6.5), face = 180, anim = "flex", scale = 1.25 },
-				r = { as = "rival", at = V(4.8, 0, 6), face = "me", anim = "cheer" },
+				k1 = { as = "kid1", at = V(-3.9, 0, 1), face = "me", anim = "cheer" },
+				k2 = { as = "kid3", at = V(3.9, 0, 1), face = "me", anim = "cheer" },
+				clown = { as = "clown", at = V(-2.1, 0, 4.5), face = "me", anim = "cheer" },
+				ode = { as = "odegoat", at = V(2.1, 0, 5.5), face = 180, anim = "flex", scale = 1.25 },
+				r = { as = "rival", at = V(-5.6, 0, 6), face = "me", anim = "cheer" },
 			},
 			actions = {
 				{ at = 0, act = "crowd", height = 1 },

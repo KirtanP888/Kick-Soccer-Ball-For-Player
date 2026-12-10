@@ -40,12 +40,12 @@ return {
 			duration = 1.1,
 			actors = {
 				k1 = { as = "kid1", at = V(0, 0, -2), face = 180, anim = "cheer" },
-				i1 = { as = "icon1", at = V(-2.6, 0, 2), face = 180, anim = "flex", aura = "gold", meter = tag("ICON", "gold", 0.75) },
+				i1 = { as = "icon1", at = V(-2.6, 0, 2), face = 180, anim = "flex", meter = tag("ICON", "gold", 0.75) },
 				i2 = { as = "icon2", at = V(2.6, 0, 2), face = 180, anim = "cheer", hidden = true, meter = tag("ICON", "gold", 0.75) },
 			},
 			actions = {
 				{ at = 0, act = "crowd", height = 1.3 },
-				{ at = 0.35, act = "appear", who = "i2", color = "gold", aura = "gold", anim = "siu" },
+				{ at = 0.35, act = "appear", who = "i2", color = "gold", anim = "siu" },
 			},
 			camera = { move = "push", from = V(0, 2.6, -14.5), to = V(0, 2.8, -12.5), look = V(0, 4.8, 0), fov = 62 },
 		},
@@ -85,7 +85,7 @@ return {
 		{
 			name = "choking",
 			set = "stadium",
-			lighting = "dusk",
+			lighting = "evening",
 			duration = 2.95,
 			actors = {
 				me = { as = "me", at = V(0, 0, -9), face = 0 },
@@ -106,7 +106,7 @@ return {
 				move = "cuts",
 				cuts = {
 					{ t = 0, pos = V(1.6, 3.6, -20), to = V(1.4, 3.4, -13), look = V(0, 5.2, 4), fov = 62 },
-					{ t = 1.65, pos = V(-6.5, 2.2, 2.5), to = V(-5.6, 2.2, 1.8), look = V(0, 1.9, -2), fov = 60 },
+					{ t = 1.65, pos = V(-9, 3, 1), to = V(-8, 3, 0), look = V(0, 1.7, -3.6), fov = 58 },
 				},
 			},
 		},
@@ -115,12 +115,12 @@ return {
 		-- 9 (0:16.6-0:18.65) huss huss huss, huss huss huss
 		Bits.huss({ duration = 2.05, mirror = true }),
 		-- 10 (0:18.65-0:20.0) "I missed the green bar,"
-		Bits.kick({ name = "missed again", lighting = "dusk", duration = 1.35, stop = 0.8, value = 0.7, result = "MISS!", broken = true, speed = 4.2, trail = "orange" }),
+		Bits.kick({ name = "missed again", lighting = "evening", duration = 1.35, stop = 0.8, value = 0.7, result = "MISS!", broken = true, speed = 4.2, trail = "orange" }),
 		-- 11 (0:20.0-0:21.2) "clipped the crossbar,"
 		{
 			name = "the crossbar",
 			set = "stadium",
-			lighting = "dusk",
+			lighting = "evening",
 			duration = 1.2,
 			props = {
 				goal = { kind = "goal", at = V(0, 0, 18), width = 18, height = 8 },

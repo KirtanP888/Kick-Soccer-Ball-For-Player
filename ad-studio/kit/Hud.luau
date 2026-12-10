@@ -7,7 +7,7 @@
 --   zone      text, color, time?, y?            a sign with the zone's name (a new one replaces it)
 --   trade     time, accept, give, get           give/get = { name, rate, color }
 --   upgrades  time, rows                        rows = { { "POWER", "LV 3", "MAX", at }, ... }
---   board     time, rows, at                    the leaderboard; the last row ("me") climbs to #1 at `at`
+--   board     time, rows, moveAt                  the leaderboard; the last row ("me") climbs to #1 at `moveAt`
 --   count     from, to, time, hold?, prefix?, suffix?, decimals?, color?, y?, size?   a number counting
 --   say       text, color?, time, y?, size?     big words that pop in
 local Players = game:GetService("Players")
@@ -264,7 +264,7 @@ function Hud.board(ctx, o)
 		words(row, r[2], 826, 52, 52, Color3.fromRGB(120, 255, 140), "right")
 		rows[i] = { row, place }
 	end
-	ctx:after(o.at, function()
+	ctx:after(o.moveAt, function()
 		local t0 = ctx.t
 		for i = 1, n - 1 do
 			rows[i][2].Text = "#" .. i + 1

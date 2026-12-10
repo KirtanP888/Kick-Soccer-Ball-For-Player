@@ -324,6 +324,57 @@ def crowd_roar(dur):
 
 
 # ---------------------------------------------------------------------------- music
+def cash():
+    """Cha-ching: the drawer, then two bright bells."""
+    n = int(0.75 * SR)
+    x = np.zeros(n)
+    t = np.arange(n) / SR
+    for at, f, g in ((0.0, 2093, 0.5), (0.09, 2637, 0.7), (0.17, 3136, 0.9)):
+        k = int(at * SR)
+        tt = t[: n - k]
+        x[k:] += g * np.exp(-tt * 9) * (np.sin(2 * np.pi * f * tt) + 0.5 * np.sin(2 * np.pi * f * 2.76 * tt) * np.exp(-tt * 14))
+    c = hp_fast(noise(0.07), 2500) * np.linspace(1, 0, int(0.07 * SR))[: int(0.07 * SR)]
+    x[: len(c)] += c * 0.7
+    return x / np.abs(x).max() * 0.6
+
+
+def crack():
+    """Glass and stone breaking: a snap, then pieces falling."""
+    n = int(0.9 * SR)
+    t = np.arange(n) / SR
+    rng = np.random.default_rng(7)
+    x = hp_fast(noise(0.9), 1800)[:n] * np.exp(-t * 26) * 1.4 + lp_fast(noise(0.9), 300)[:n] * np.exp(-t * 12) * 2
+    for _ in range(26):
+        k = int(rng.uniform(0.02, 0.6) * SR)
+        f, tt = rng.uniform(2200, 6500), t[: n - k]
+        x[k:] += rng.uniform(0.1, 0.35) * np.exp(-tt * rng.uniform(25, 60)) * np.sin(2 * np.pi * f * tt)
+    return x / np.abs(x).max() * 0.8
+
+
+def rumble(d=2.0):
+    """A deep shaking that grows, with a flutter that speeds up."""
+    n = int(d * SR)
+    t = np.arange(n) / SR
+    x = lp_fast(noise(d), 130)[:n]
+    x = x / (np.abs(x).max() + 1e-9) + 0.5 * np.sin(2 * np.pi * 46 * t)
+    x *= (0.25 + 0.75 * (t / d) ** 1.5) * (0.7 + 0.3 * np.sin(2 * np.pi * (6 + 5 * t / d) * t))
+    k = int(0.04 * SR)
+    x[-k:] *= np.linspace(1, 0, k)
+    return x * 0.6
+
+
+def ticks(d=1.3, rate=7):
+    """The needle of the shot bar ticking along, `rate` a second."""
+    n = int(d * SR)
+    x = np.zeros(n + SR)
+    m = int(0.03 * SR)
+    t = np.arange(m) / SR
+    for i in range(int(d * rate)):
+        k = int(i / rate * SR)
+        x[k : k + m] += np.sin(2 * np.pi * (1500 + 60 * i) * t) * np.exp(-t * 150)
+    return x[:n] * 0.5
+
+
 def music(n, bpm=140):
     """A light phonk-ish loop: 808, clap, hats. Quiet under the voice."""
     out = np.zeros(n)
