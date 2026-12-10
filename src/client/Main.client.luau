@@ -3602,6 +3602,7 @@ TrainingUi.Init({
 	confetti = confetti,
 })
 LeaveScreen.Start()
+require(script.Parent:WaitForChild("Sprint")).Start()
 Idle.Start()
 Pitch.Start()
 Mystery.Start()
