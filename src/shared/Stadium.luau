@@ -411,24 +411,72 @@ Themes[1] = {
 		end
 		for row, x in { 16, 34, 52 } do
 			for z = gridFrom(z0, 22) + row * 7, z1 - 1, 22 do
+				-- Voxel tree: a dark square trunk and a crown of big tilted cubes, with a soft
+				-- shadow blob on the grass. Every block carries the tree's x, z so the
+				-- Trading Hut can clear whole trees.
 				local h = 12 + row * 5 + rng:NextNumber(0, 6)
 				local tx = side * (HALF + x + rng:NextNumber(-3, 3))
-				part({
-					Name = "Trunk",
-					Size = Vector3.new(2.5, h, 2.5),
-					Position = Vector3.new(tx, h / 2, z),
-					Color = rgb(105, 75, 50),
-					Material = Enum.Material.Wood,
-				})
-				local r = 16 + row * 4 + rng:NextNumber(0, 6)
-				part({
-					Name = "Leaves",
-					Shape = Enum.PartType.Ball,
-					Size = Vector3.new(r, r, r),
-					Position = Vector3.new(tx, h + r * 0.35, z),
-					Color = rgb(60, 140, 55):Lerp(rgb(95, 165, 60), rng:NextNumber()),
-					Material = Enum.Material.Grass,
-				})
+				local function block(name, size, cf, color, material, shadow)
+					local p = part({
+						Name = name,
+						Size = size,
+						CFrame = cf,
+						Color = color,
+						Material = material,
+						CanCollide = shadow == nil,
+						CanQuery = shadow == nil,
+						CastShadow = shadow == nil,
+					})
+					p:SetAttribute("TreeX", tx)
+					p:SetAttribute("TreeZ", z)
+					return p
+				end
+				local at = CFrame.new(tx, 0, z)
+				local trunkW = 2.6 + row * 0.4
+				block(
+					"Trunk",
+					Vector3.new(trunkW, h, trunkW),
+					at * CFrame.new(0, h / 2, 0) * CFrame.Angles(0, rng:NextNumber(0, 1.5), 0),
+					rgb(44, 28, 24),
+					Enum.Material.SmoothPlastic
+				)
+				-- Crown: one big cube on top and a ring of tilted ones round it, each a
+				-- slightly different green so the faces read in the light
+				local u = 10 + row * 3 -- main cube edge
+				local top = h + u * 0.35
+				local function leaf(edge, dx, dy, dz)
+					local green = rgb(36, 92, 38):Lerp(rgb(70, 140, 52), rng:NextNumber())
+					block(
+						"Leaves",
+						Vector3.new(edge, edge * rng:NextNumber(0.85, 1.1), edge),
+						at
+							* CFrame.new(dx, top + dy, dz)
+							* CFrame.Angles(
+								rng:NextNumber(-0.35, 0.35),
+								rng:NextNumber(0, math.pi),
+								rng:NextNumber(-0.35, 0.35)
+							),
+						green,
+						Enum.Material.SmoothPlastic
+					)
+				end
+				leaf(u, 0, 0, 0)
+				for i = 0, 2 do
+					local a = i * 2.1 + rng:NextNumber(0, 1)
+					leaf(u * 0.7, math.cos(a) * u * 0.65, -u * 0.15 + rng:NextNumber(-1, 2), math.sin(a) * u * 0.65)
+				end
+				-- Soft shadow blob on the grass under the crown
+				local d = u * 2.2
+				local blob = block(
+					"TreeShadow",
+					Vector3.new(0.2, d, d),
+					at * CFrame.new(0, 0.12, 0) * CFrame.Angles(0, 0, math.pi / 2),
+					rgb(20, 45, 18),
+					Enum.Material.SmoothPlastic,
+					true
+				)
+				blob.Shape = Enum.PartType.Cylinder
+				blob.Transparency = 0.55
 			end
 		end
 		-- A few people watching from the touchline

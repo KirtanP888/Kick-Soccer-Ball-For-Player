@@ -513,11 +513,13 @@ local function buildTradingHut(map)
 	local folder = Instance.new("Model")
 	folder.Name = "TradingHut"
 	folder.Parent = map
-	-- Clear the trees standing where the hut goes (trunk and crown share an x, z)
+	-- Clear the trees standing where the hut goes (every block of a voxel tree carries
+	-- the tree's own x, z, so a tree goes whole or not at all)
 	for _, d in map:GetDescendants() do
-		if d:IsA("BasePart") and (d.Name == "Trunk" or d.Name == "Leaves") then
-			local o = d.CFrame.Position - HUT
-			if math.abs(o.X) < 22 and math.abs(o.Z) < 26 then
+		if d:IsA("BasePart") and (d.Name == "Trunk" or d.Name == "Leaves" or d.Name == "TreeShadow") then
+			local tx = d:GetAttribute("TreeX") or d.CFrame.Position.X
+			local tz = d:GetAttribute("TreeZ") or d.CFrame.Position.Z
+			if math.abs(tx - HUT.X) < 22 and math.abs(tz - HUT.Z) < 26 then
 				d:Destroy()
 			end
 		end
