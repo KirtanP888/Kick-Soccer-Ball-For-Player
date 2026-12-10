@@ -188,11 +188,11 @@ local function swap(t): string?
 		for _, s in list do
 			local pad = api.freePad(st)
 			st.data.squad[tostring(pad)] = { id = s.id, golden = s.golden, paid = s.paid }
-			st.data.discovered[s.id] = true
 		end
 	end
+	local fromA, fromB
 	local ok, err = pcall(function()
-		local fromA, fromB = take(sa, outA), take(sb, outB)
+		fromA, fromB = take(sa, outA), take(sb, outB)
 		give(sa, fromB)
 		give(sb, fromA)
 	end)
@@ -213,10 +213,17 @@ local function swap(t): string?
 		end
 		return "Trade failed, nobody lost anyone. Try again"
 	end
-	for _, st in { sa, sb } do
+	for st, got in { [sa] = fromB, [sb] = fromA } do
 		local okL, errL = pcall(function()
 			api.recomputeIncome(st)
 			api.layoutSquad(st)
+			-- New faces count for the Index, and can finish a club or league
+			for _, s in got do
+				if not st.data.discovered[s.id] then
+					st.data.discovered[s.id] = true
+					api.checkCollection(st, Roster.ById[s.id])
+				end
+			end
 		end)
 		if not okL then
 			warn("[Trading] layout after swap failed:", errL)
@@ -281,6 +288,16 @@ local function tryStart(t)
 	end)
 end
 
+-- When a save couldn't be loaded, nothing that player gets is kept, so their partner would be
+-- giving players away for good. (Neither side saving, as in Studio, is fine.)
+local function saveProblem(a, b): string?
+	if a.canSave == b.canSave then
+		return nil
+	end
+	local who = if a.canSave then b else a
+	return who.player.DisplayName .. "'s save didn't load, so they can't trade until they rejoin"
+end
+
 local function handle(player, action, arg)
 	local st = api.states[player]
 	if not st or not st.loaded then
@@ -294,6 +311,10 @@ local function handle(player, action, arg)
 		local tst = api.states[target]
 		if not tst or not tst.loaded then
 			return false, "They're still loading"
+		end
+		local unsaved = saveProblem(st, tst)
+		if unsaved then
+			return false, unsaved
 		end
 		if trades[player] then
 			return false, "Finish your current trade first"
@@ -429,8 +450,8 @@ function Trading.SquadChanged(player)
 	api.notify(other(t, player), player.DisplayName .. "'s offer changed", Color3.fromRGB(255, 160, 120))
 end
 
--- deps: states, allow, notify, slotCount, freePad, recomputeIncome, layoutSquad, pushData,
--- saveData (all from Main.server)
+-- deps: states, allow, notify, slotCount, freePad, recomputeIncome, layoutSquad,
+-- checkCollection, pushData, saveData (all from Main.server)
 function Trading.Init(deps)
 	api = deps
 	Remotes.Trade.OnServerInvoke = handle

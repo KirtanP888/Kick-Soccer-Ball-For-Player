@@ -319,8 +319,10 @@ local function saveData(player): boolean
 		return false
 	end
 	st.data.lastSeen = os.time()
-	local payload = toSave(st.data)
 	for attempt = 1, 3 do
+		-- Built fresh for every try: a retry of an old snapshot could land after a newer save
+		-- and bring back a player who was just traded away
+		local payload = toSave(st.data)
 		local ok, err = pcall(function()
 			store:SetAsync("u_" .. player.UserId, payload)
 		end)
@@ -1264,6 +1266,7 @@ Trading.Init({
 	freePad = freePad,
 	recomputeIncome = recomputeIncome,
 	layoutSquad = layoutSquad,
+	checkCollection = checkCollection,
 	pushData = pushData,
 	saveData = saveData,
 })
