@@ -310,7 +310,7 @@ local function rankedCard(order)
 			"+%d%% income  |  %s per win  |  Opponents ~OVR %d",
 			math.floor(l.income * 100 + 0.5),
 			Config.FormatCoins(l.winCoins),
-			math.floor(Config.GhostOvr(t) + 0.5)
+			math.floor(Config.GhostOvr(t, data and data.teamOvr) + 0.5)
 		),
 		Size = UDim2.new(1, -170, 0, 22),
 		Position = UDim2.fromOffset(12, 94),
@@ -320,7 +320,7 @@ local function rankedCard(order)
 		Parent = card,
 	})
 	text({
-		Text = "Win trophies, climb leagues. Lose and you drop.",
+		Text = "Plays real squads from any server. Lose and you drop.",
 		Size = UDim2.new(1, -170, 0, 20),
 		Position = UDim2.fromOffset(12, 120),
 		TextXAlignment = Enum.TextXAlignment.Left,
@@ -405,6 +405,8 @@ function rebuild()
 	sectionTitle("RANKED", -2)
 	rankedCard(-1)
 	sectionTitle("FRIENDLIES VS AI CLUBS (cash)", 0)
+	local income = player:GetAttribute("Income") or 0
+	local cashMult = if data and data.passes and data.passes.DoubleCash then Config.DoubleCashMultiplier else 1
 	for i, opp in Config.MatchOpponents do
 		local odds = if myOvr >= opp.ovr + 4 then "Easy" elseif myOvr >= opp.ovr - 3 then "Fair" else "Hard"
 		oppRow(
@@ -413,7 +415,7 @@ function rebuild()
 			opp.ovr,
 			opp.color,
 			"Win: "
-				.. Config.FormatMoney(opp.reward)
+				.. Config.FormatMoney(Config.MatchWinCash(opp, myOvr, income, cashMult))
 				.. " + "
 				.. Config.FormatCoins(Config.FriendlyWinCoins)
 				.. "  |  "
@@ -822,7 +824,7 @@ local function play(packet)
 	modeLabel.Text = if packet.mode == "ranked"
 		then "RANKED  " .. (if home.league then league(home.league).name else "") .. (if away.league
 			then "  vs  " .. league(away.league).name
-			else "")
+			else "") .. (if away.real then "  -  REAL PLAYER'S SQUAD" else "")
 		else "FRIENDLY"
 	homeName.TextColor3 = if mine == "home" then Color3.fromRGB(140, 255, 160) else Color3.new(1, 1, 1)
 	awayName.TextColor3 = if mine == "away" then Color3.fromRGB(140, 255, 160) else Color3.new(1, 1, 1)

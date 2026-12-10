@@ -1155,6 +1155,8 @@ Remotes.BallKicked.OnClientEvent:Connect(
 			camSpeed = 7
 			distanceLabel.Visible = true
 			speedUntil = os.clock() + flight
+			-- The faster the ball, the wider the view opens up
+			fovTarget = 85 + 12 * math.clamp(carry / flight / 15000, 0, 1)
 			sound(S.Whoosh, 0.4, 1.4)
 		end
 
@@ -1330,7 +1332,8 @@ Remotes.BallKicked.OnClientEvent:Connect(
 						camera.CFrame += pos - chasePrev
 					end
 					chasePrev = pos
-					camSpeed = 3 + 5 * math.min(1, t / 0.6)
+					-- Settles in behind the ball in the first fifth of the flight, however short
+					camSpeed = 3 + 5 * math.min(1, t / (flight * 0.2))
 					-- Looks a short way along the flight path, so the ball sits just below the middle
 					local ahead = if lead.Magnitude > 0.01 then lead.Unit * 22 else dir * 22
 					camTarget = CFrame.lookAt(pos + Vector3.new(2.5, up, -back), pos + ahead)

@@ -17,6 +17,7 @@ local MapBuilder = require(script.Parent.MapBuilder)
 local Match = require(script.Parent.Match)
 local Shop = require(script.Parent.Shop)
 local Leaderboards = require(script.Parent.Leaderboards)
+local Rivals = require(script.Parent.Rivals)
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 
@@ -98,7 +99,9 @@ local function defaultData()
 		ballsAt = 0, -- os.time() the ball refill clock started
 		lastSeen = 0, -- os.time() of the last save, for offline earnings
 		tutorial = 0, -- tutorial steps finished (Config.TutorialSteps = done)
+		-- Daily and weekly quests (Config.QuestSets). day = the day or week they belong to
 		quests = { day = -1, goals = {}, progress = {}, done = {}, claimed = {}, bonus = false },
+		weekly = { day = -1, goals = {}, progress = {}, done = {}, claimed = {}, bonus = false },
 		potion = 0, -- seconds of Luck Potion left (counts down while playing)
 		-- Lifetime counters for the lifetime quests (never reset, not even on rebirth)
 		totalDistance = 0,
@@ -184,17 +187,22 @@ local function fromSave(saved)
 			data.discovered[e.id] = true
 		end
 	end
-	if type(saved.quests) == "table" and type(saved.quests.day) == "number" then
-		local q = data.quests
-		q.day = saved.quests.day
-		for i = 1, Config.QuestsPerDay do
-			q.goals[i] = tonumber(saved.quests.g and saved.quests.g[i]) or 1
-			q.progress[i] = tonumber(saved.quests.p and saved.quests.p[i]) or 0
-			q.done[i] = saved.quests.d and saved.quests.d[i] == true or false
-			-- Saves from before rewards were claimed by hand had already paid finished quests
-			q.claimed[i] = if saved.quests.c then saved.quests.c[i] == true else q.done[i]
+	for _, set in Config.QuestSets do
+		local from = saved[set.field]
+		if type(from) == "table" and type(from.day) == "number" then
+			local q = data[set.field]
+			local all = true
+			q.day = from.day
+			for i = 1, set.count do
+				q.goals[i] = tonumber(from.g and from.g[i]) or 1
+				q.progress[i] = tonumber(from.p and from.p[i]) or 0
+				q.done[i] = from.d and from.d[i] == true or false
+				-- Saves from before rewards were claimed by hand had already paid finished quests
+				q.claimed[i] = if from.c then from.c[i] == true else q.done[i]
+				all = all and q.done[i]
+			end
+			q.bonus = if from.c then from.b == true else all
 		end
-		q.bonus = if saved.quests.c then saved.quests.b == true else q.done[1] and q.done[2] and q.done[3]
 	end
 	for id, n in (if type(saved.life) == "table" then saved.life else {}) do
 		local track = Config.LifetimeById[id]
@@ -256,14 +264,10 @@ local function toSave(data)
 		out.discovered[Roster.ById[id].name] = true
 	end
 	out.daily = data.daily
-	out.quests = {
-		day = data.quests.day,
-		g = data.quests.goals,
-		p = data.quests.progress,
-		d = data.quests.done,
-		c = data.quests.claimed,
-		b = data.quests.bonus,
-	}
+	for _, set in Config.QuestSets do
+		local q = data[set.field]
+		out[set.field] = { day = q.day, g = q.goals, p = q.progress, d = q.done, c = q.claimed, b = q.bonus }
+	end
 	out.life = table.clone(data.life)
 	out.completed = data.completed
 	out.owned = data.owned
@@ -437,7 +441,7 @@ local function addCoins(st, amount: number, bought: boolean?)
 end
 
 ------------------------------------------------------------------------
--- Daily quests
+-- Daily and weekly quests (Config.QuestSets)
 ------------------------------------------------------------------------
 
 local pushData -- defined below, once snapshot() exists
@@ -446,16 +450,16 @@ local function fullReach(st)
 	return Config.MaxDistance(st.data.power) * (1 + Config.RollFraction(st.data.bounce))
 end
 
--- Starts today's quests if the day has changed. Returns today's quest kinds.
-local function ensureQuests(st)
-	local today = os.time() // 86400
-	local q = st.data.quests
-	local kinds = Config.QuestsFor(st.player.UserId, today)
-	if q.day ~= today then
-		q.day = today
+-- Starts a set's new quests if the day (or week) has changed. Returns its quest kinds.
+local function ensureQuests(st, set)
+	local period = set.period(os.time())
+	local q = st.data[set.field]
+	local kinds = set.kindsFor(st.player.UserId, period)
+	if q.day ~= period then
+		q.day = period
 		local info = { reach = fullReach(st) }
 		for i, kind in kinds do
-			q.goals[i] = Config.Quests[kind].goal(info)
+			q.goals[i] = set.defs[kind].goal(info)
 			q.progress[i] = 0
 			q.done[i] = false
 			q.claimed[i] = false
@@ -465,40 +469,47 @@ local function ensureQuests(st)
 	return kinds
 end
 
-local function questText(kind: string, goal: number): string
-	local def = Config.Quests[kind]
+local function questText(def, goal: number): string
 	if def.studs then
 		return string.format(def.text, string.sub(Config.FormatMoney(goal), 2))
 	end
 	return string.format(def.text, goal)
 end
 
--- Adds progress to every unfinished quest of this kind; pays out the ones that finish.
+-- Adds progress to every unfinished daily and weekly quest of this kind.
 local function questProgress(st, kind: string, amount: number)
-	local kinds = ensureQuests(st)
-	local q = st.data.quests
-	local finished = false
-	for i, k in kinds do
-		if k == kind and not q.done[i] then
-			q.progress[i] = math.min(q.goals[i], q.progress[i] + amount)
-			if q.progress[i] >= q.goals[i] then
-				q.done[i] = true
-				finished = true
-				notify(
-					st.player,
-					"QUEST COMPLETE! " .. questText(k, q.goals[i]) .. "  -  claim it in Quests",
-					Color3.fromRGB(120, 255, 140)
-				)
+	local finished, dailies = false, 0
+	for name, set in Config.QuestSets do
+		local q = st.data[set.field]
+		for i, k in ensureQuests(st, set) do
+			if k == kind and not q.done[i] then
+				q.progress[i] = math.min(q.goals[i], q.progress[i] + amount)
+				if q.progress[i] >= q.goals[i] then
+					q.done[i] = true
+					finished = true
+					if name == "daily" then
+						dailies += 1
+					end
+					notify(
+						st.player,
+						set.title .. questText(set.defs[k], q.goals[i]) .. "  -  claim it in Quests",
+						Color3.fromRGB(120, 255, 140)
+					)
+				end
 			end
 		end
+	end
+	-- Finishing a daily quest counts for the weekly "Finish daily quests"
+	if dailies > 0 then
+		questProgress(st, "daily", dailies)
 	end
 	if finished then
 		pushData(st)
 	end
 end
 
-local function questCash(st): number
-	return math.floor(math.max(Config.QuestCashMin, st.income * Config.QuestCashSeconds))
+local function questCash(st, set, seconds: number): number
+	return math.floor(math.max(set.cashMin, st.income * seconds))
 end
 
 -- Lifetime quests ------------------------------------------------------
@@ -549,15 +560,15 @@ local function lifeSnapshot(st)
 	return list
 end
 
-local function questSnapshot(st)
-	local kinds = ensureQuests(st)
-	local q = st.data.quests
+local function questSnapshot(st, set)
+	local kinds = ensureQuests(st, set)
+	local q = st.data[set.field]
 	local list = {}
 	local all = true
 	for i, kind in kinds do
 		all = all and q.done[i]
 		table.insert(list, {
-			text = questText(kind, q.goals[i]),
+			text = questText(set.defs[kind], q.goals[i]),
 			progress = q.progress[i],
 			goal = q.goals[i],
 			done = q.done[i],
@@ -566,10 +577,11 @@ local function questSnapshot(st)
 	end
 	return {
 		list = list,
-		resetAt = (q.day + 1) * 86400,
-		coins = Config.QuestCoins,
-		cash = questCash(st),
-		bonusCoins = Config.QuestAllBonusCoins,
+		resetAt = set.endsAt(q.day),
+		coins = set.coins,
+		cash = questCash(st, set, set.cashSeconds),
+		bonusCoins = set.bonusCoins,
+		bonusCash = questCash(st, set, set.bonusSeconds),
 		bonusReady = all and not q.bonus,
 		bonusClaimed = q.bonus,
 	}
@@ -623,7 +635,8 @@ local function snapshot(st)
 		incomeMult = incomeMultiplier(st),
 		settings = table.clone(d.settings),
 		daily = { claimable = claimable, streak = streak, reward = Config.DailyRewards[streak] },
-		quests = questSnapshot(st),
+		quests = questSnapshot(st, Config.QuestSets.daily),
+		weekly = questSnapshot(st, Config.QuestSets.weekly),
 		tutorial = d.tutorial,
 		tips = table.clone(d.tips),
 		trainLevel = d.trainLevel,
@@ -1494,6 +1507,15 @@ local function onLand(st, landPos: Vector3, zone: number, distance: number, star
 		speed = math.max(rest.Z / 7, Config.RunnerSpeed) + entry.rarity * 4,
 	})
 
+	if rarity >= Config.RarityIndex.Epic then
+		-- After the reveal, so finishing the quest doesn't spoil it
+		task.delay(hold + entrance + 0.5, function()
+			if states[st.player] == st then
+				questProgress(st, "epic", 1)
+			end
+		end)
+	end
+
 	result.model = rig.model
 	result.celebration = celeb
 	result.hold = hold
@@ -1951,33 +1973,37 @@ Remotes.BuyUpgrade.OnServerInvoke = function(player, name)
 end
 
 ------------------------------------------------------------------------
--- Quests page: claiming daily and lifetime rewards
+-- Quests page: claiming daily, weekly and lifetime rewards
 ------------------------------------------------------------------------
 
 -- Pays one reward. Returns coins and cash paid, or nil if there was nothing to claim.
+-- kind: "daily" or "weekly" (key = quest number, or "bonus" for the whole set), or "life".
 local function claimOne(st, kind, key): (number?, number?)
-	local q = st.data.quests
-	if kind == "daily" then
-		local kinds = ensureQuests(st)
+	local set = type(kind) == "string" and Config.QuestSets[kind]
+	if set then
+		local kinds = ensureQuests(st, set)
+		local q = st.data[set.field]
+		if key == "bonus" then
+			if q.bonus then
+				return nil
+			end
+			for i = 1, #kinds do
+				if not q.done[i] then
+					return nil
+				end
+			end
+			q.bonus = true
+			local cash = questCash(st, set, set.bonusSeconds)
+			addMoney(st, cash)
+			return addCoins(st, set.bonusCoins), cash
+		end
 		if type(key) ~= "number" or not kinds[key] or not q.done[key] or q.claimed[key] then
 			return nil
 		end
 		q.claimed[key] = true
-		local cash = questCash(st)
+		local cash = questCash(st, set, set.cashSeconds)
 		addMoney(st, cash)
-		return addCoins(st, Config.QuestCoins), cash
-	elseif kind == "bonus" then
-		local kinds = ensureQuests(st)
-		if q.bonus then
-			return nil
-		end
-		for i = 1, #kinds do
-			if not q.done[i] then
-				return nil
-			end
-		end
-		q.bonus = true
-		return addCoins(st, Config.QuestAllBonusCoins), 0
+		return addCoins(st, set.coins), cash
 	elseif kind == "life" then
 		local track = type(key) == "string" and Config.LifetimeById[key]
 		if not track then
@@ -2006,18 +2032,20 @@ Remotes.ClaimQuest.OnServerInvoke = function(player, kind, key)
 	end
 	local coins, cash = 0, 0
 	if kind == "all" then
-		-- Every reward that's ready: daily quests, the daily bonus and each lifetime goal
-		for i = 1, Config.QuestsPerDay do
-			local c, m = claimOne(st, "daily", i)
+		-- Every reward that's ready: daily and weekly quests, their bonuses, each lifetime goal
+		for name, set in Config.QuestSets do
+			for i = 1, set.count do
+				local c, m = claimOne(st, name, i)
+				coins += c or 0
+				cash += m or 0
+			end
+			local c, m = claimOne(st, name, "bonus")
 			coins += c or 0
 			cash += m or 0
 		end
-		local c, m = claimOne(st, "bonus")
-		coins += c or 0
-		cash += m or 0
 		for _, t in Config.Lifetime do
 			repeat
-				c, m = claimOne(st, "life", t.id)
+				local c, m = claimOne(st, "life", t.id)
 				coins += c or 0
 				cash += m or 0
 			until c == nil
@@ -2311,6 +2339,7 @@ Remotes.Training.OnServerInvoke = function(player, action, kind, aimX, aimY, pow
 			task.delay(Training.Kinds[kind].time + 0.4, function()
 				if states[player] == st then
 					addMoney(st, res.reward)
+					questProgress(st, "goals", 1)
 				end
 			end)
 		end
@@ -2353,13 +2382,14 @@ local function playMatch(homeSt, homeTeam, awayTeam, awaySt, onDone, mode)
 	end)
 end
 
--- Friendly results: cash (doubled by 2x Cash) and a couple of Coins for a win.
+local function cashMult(st): number
+	return if hasPass(st, "DoubleCash") then Config.DoubleCashMultiplier else 1
+end
+
+-- Friendly results: cash and a couple of Coins for a win.
 local function reward(st, cash, coins, text)
 	if not st.player.Parent then
 		return
-	end
-	if hasPass(st, "DoubleCash") then
-		cash *= Config.DoubleCashMultiplier
 	end
 	addMoney(st, cash)
 	local got = if coins > 0 then addCoins(st, coins) else 0
@@ -2384,6 +2414,7 @@ local function rankedResult(st, oppTrophies, mine, theirs, ghost, oppName)
 		st.data.wins += 1
 		questProgress(st, "win", 1)
 	end
+	questProgress(st, "ranked", 1)
 	local before = st.data.trophies
 	local delta = Config.TrophyDelta(before, oppTrophies, score, ghost)
 	setTrophies(st, before + delta)
@@ -2391,7 +2422,11 @@ local function rankedResult(st, oppTrophies, mine, theirs, ghost, oppName)
 	local league = Config.TrophyLeagues[leagueIndex(st)]
 	local coins = if score == 1 then league.winCoins else 1
 	local got = addCoins(st, coins)
-	local cash = math.floor(math.max(250, st.income * (if score == 1 then 45 elseif score == 0.5 then 15 else 5)))
+	local seconds = if score == 1
+		then Config.RankedWinSeconds
+		elseif score == 0.5 then Config.RankedDrawSeconds
+		else Config.RankedLossSeconds
+	local cash = math.floor(math.max(Config.RankedCashMin * seconds / Config.RankedWinSeconds, st.income * seconds))
 	addMoney(st, cash)
 	local verdict = if score == 1 then "RANKED WIN" elseif score == 0.5 then "RANKED DRAW" else "RANKED LOSS"
 	Remotes.MatchResult:FireClient(st.player, verdict .. " vs " .. oppName, cash, change, got)
@@ -2401,10 +2436,22 @@ end
 local function startGhostMatch(st)
 	local myT = st.data.trophies
 	local ghostT = math.max(0, myT + rng:NextInteger(-40, 40))
-	local away = Match.GhostTeam(Config.GhostOvr(ghostT) + rng:NextNumber(-1.5, 1.5))
+	local home = teamFor(st)
+	local away = Match.GhostTeam(Config.GhostOvr(ghostT, home.rating) + rng:NextNumber(-1, 1))
 	away.league = Config.TrophyLeagueFor(ghostT)
-	playMatch(st, teamFor(st), away, nil, function(hg, ag)
+	playMatch(st, home, away, nil, function(hg, ag)
 		rankedResult(st, ghostT, hg, ag, true, away.name)
+	end, "ranked")
+end
+
+-- A real player who isn't in this server, played by their saved squad. They don't need to be
+-- online and nothing of theirs changes; your trophies move as against any human.
+local function startRivalMatch(st, rival)
+	local away = Match.TeamFromSquad(rival.name .. " FC", rival.squad, Color3.fromRGB(255, 90, 70))
+	away.league = Config.TrophyLeagueFor(rival.trophies)
+	away.real = true
+	playMatch(st, teamFor(st), away, nil, function(hg, ag)
+		rankedResult(st, rival.trophies, hg, ag, false, rival.name)
 	end, "ranked")
 end
 
@@ -2445,15 +2492,17 @@ Remotes.MatchRequest.OnServerInvoke = function(player, kind, arg)
 		if not opp then
 			return false, "Unknown opponent"
 		end
-		playMatch(st, teamFor(st), Match.AiTeam(opp), nil, function(hg, ag)
+		local home = teamFor(st)
+		local winCash = Config.MatchWinCash(opp, home.rating, st.income, cashMult(st))
+		playMatch(st, home, Match.AiTeam(opp), nil, function(hg, ag)
 			if hg > ag then
-				reward(st, opp.reward, Config.FriendlyWinCoins, "WIN vs " .. opp.name)
+				reward(st, winCash, Config.FriendlyWinCoins, "WIN vs " .. opp.name)
 				st.data.wins += 1
 				questProgress(st, "win", 1)
 			elseif hg == ag then
-				reward(st, math.floor(opp.reward * 0.25), 0, "DRAW vs " .. opp.name)
+				reward(st, math.floor(winCash * Config.MatchDrawShare), 0, "DRAW vs " .. opp.name)
 			else
-				reward(st, math.floor(opp.reward * 0.05), 0, "LOSS vs " .. opp.name)
+				reward(st, math.floor(winCash * Config.MatchLossShare), 0, "LOSS vs " .. opp.name)
 			end
 		end, "friendly")
 		return true
@@ -2470,10 +2519,23 @@ Remotes.MatchRequest.OnServerInvoke = function(player, kind, arg)
 				return true, "Opponent found: " .. other.DisplayName
 			end
 		end
-		rankedQueue[player] = os.clock()
+		-- Nobody here: while waiting for someone to queue, look for a player in another server
+		-- with a similar squad. No luck (or the DataStore is slow) means an AI club.
+		local since = os.clock()
+		rankedQueue[player] = since
+		local rival = nil
+		task.spawn(function()
+			rival = Rivals.Find(player.UserId, st.data.trophies, Match.Rating(squadList(st)), st.lastRival)
+		end)
 		task.delay(Config.RankedWait, function()
-			if rankedQueue[player] and states[player] == st and not st.inMatch then
-				rankedQueue[player] = nil
+			if rankedQueue[player] ~= since or states[player] ~= st or st.inMatch then
+				return
+			end
+			rankedQueue[player] = nil
+			st.lastRival = rival and rival.userId
+			if rival then
+				startRivalMatch(st, rival)
+			else
 				startGhostMatch(st)
 			end
 		end)
@@ -2520,13 +2582,13 @@ Remotes.ChallengeRespond.OnServerEvent:Connect(function(player, fromUserId, acce
 	local pot = math.max(500, math.max(cst.income, tst.income) * Config.PvpRewardSeconds)
 	playMatch(cst, teamFor(cst), teamFor(tst), tst, function(hg, ag)
 		if hg == ag then
-			reward(cst, math.floor(pot * 0.4), 0, "DRAW vs " .. player.DisplayName)
-			reward(tst, math.floor(pot * 0.4), 0, "DRAW vs " .. challenger.DisplayName)
+			reward(cst, math.floor(pot * 0.4) * cashMult(cst), 0, "DRAW vs " .. player.DisplayName)
+			reward(tst, math.floor(pot * 0.4) * cashMult(tst), 0, "DRAW vs " .. challenger.DisplayName)
 		else
 			local winner = if hg > ag then cst else tst
 			local loser = if hg > ag then tst else cst
-			reward(winner, pot, 3, "FRIENDLY WIN vs " .. loser.player.DisplayName)
-			reward(loser, math.floor(pot * 0.1), 0, "FRIENDLY LOSS vs " .. winner.player.DisplayName)
+			reward(winner, pot * cashMult(winner), 3, "FRIENDLY WIN vs " .. loser.player.DisplayName)
+			reward(loser, math.floor(pot * 0.1) * cashMult(loser), 0, "FRIENDLY LOSS vs " .. winner.player.DisplayName)
 		end
 	end, "friendly")
 end)
@@ -2542,6 +2604,16 @@ Leaderboards.Start(function(player)
 		return nil
 	end
 	return { trophies = st.data.trophies, bestOvr = st.data.bestOvr, discovered = st.discoveredCount }
+end)
+
+-- Reads another player's save for ranked: their trophies and squad, never written back
+Rivals.Init(function(userId: number)
+	local saved = store and store:GetAsync("u_" .. userId)
+	if type(saved) ~= "table" then
+		return nil
+	end
+	local data = fromSave(saved)
+	return data.trophies, squadList({ data = data })
 end)
 
 Remotes.GetLeaderboards.OnServerInvoke = function(player)

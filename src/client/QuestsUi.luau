@@ -1,5 +1,6 @@
--- Quests page: claim daily quest rewards and lifetime milestones. The server keeps the
--- quests (Main.server); this only draws data.quests / data.life and sends ClaimQuest.
+-- Quests page: claim daily and weekly quest rewards and lifetime milestones. The server keeps
+-- the quests (Main.server); this only draws data.quests / data.weekly / data.life and sends
+-- ClaimQuest.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
@@ -142,8 +143,8 @@ end
 
 local function claimableCount(): number
 	local n = 0
-	local q = api.getData() and api.getData().quests
-	if q then
+	local data = api.getData()
+	for _, q in { data and data.quests, data and data.weekly } do
 		for _, quest in q.list do
 			if quest.done and not quest.claimed then
 				n += 1
@@ -153,7 +154,6 @@ local function claimableCount(): number
 			n += 1
 		end
 	end
-	local data = api.getData()
 	for _, t in (data and data.life or {}) do
 		if t.ready then
 			n += 1
@@ -183,14 +183,17 @@ function QuestsUi.Refresh()
 	end
 	qClaimAll.Visible = ready > 0
 	qClaimAll.Label.Text = string.format("CLAIM ALL (%d)", ready)
-	local q = data.quests
-	if qTab == "daily" then
+	if qTab == "daily" or qTab == "weekly" then
+		local q = if qTab == "daily" then data.quests else data.weekly
+		local kind = qTab
 		local left = math.max(0, (q.resetAt or 0) - os.time())
-		qInfo.Text = string.format("New quests in %dh %02dm", left // 3600, (left % 3600) // 60)
+		qInfo.Text = if left >= 86400
+			then string.format("New quests in %dd %dh", left // 86400, (left % 86400) // 3600)
+			else string.format("New quests in %dh %02dm", left // 3600, (left % 3600) // 60)
 		for i, quest in q.list do
 			local state = if quest.claimed then "done" elseif quest.done then "claim" else "locked"
 			questRow(i, quest.text, quest.progress, quest.goal, rewardText(q.coins, q.cash), state, function()
-				claim("daily", i)
+				claim(kind, i)
 			end)
 		end
 		local doneCount = 0
@@ -202,13 +205,13 @@ function QuestsUi.Refresh()
 		local state = if q.bonusClaimed then "done" elseif q.bonusReady then "claim" else "locked"
 		questRow(
 			#q.list + 1,
-			"Finish all daily quests",
+			"Finish all " .. kind .. " quests",
 			doneCount,
 			#q.list,
-			rewardText(q.bonusCoins, 0),
+			rewardText(q.bonusCoins, q.bonusCash or 0),
 			state,
 			function()
-				claim("bonus")
+				claim(kind, "bonus")
 			end,
 			"BONUS  "
 		)
@@ -245,13 +248,19 @@ function QuestsUi.Refresh()
 	end
 end
 
-for i, tab in { { "daily", "DAILY" }, { "life", "LIFETIME" } } do
+for i, tab in
+	{
+		{ "daily", "DAILY", Color3.fromRGB(60, 150, 255) },
+		{ "weekly", "WEEKLY", Color3.fromRGB(240, 130, 40) },
+		{ "life", "LIFETIME", Color3.fromRGB(170, 90, 230) },
+	}
+do
 	local b = button({
-		Size = UDim2.fromOffset(150, 48),
-		Position = UDim2.fromOffset(20 + (i - 1) * 162, 74),
+		Size = UDim2.fromOffset(134, 48),
+		Position = UDim2.fromOffset(20 + (i - 1) * 142, 74),
 		ZIndex = 21,
 		Parent = qPanel.frame,
-	}, tab[2], if tab[1] == "daily" then Color3.fromRGB(60, 150, 255) else Color3.fromRGB(170, 90, 230))
+	}, tab[2], tab[3])
 	b.Label.ZIndex = 22
 	qTabButtons[tab[1]] = b
 	b.Activated:Connect(function()

@@ -22,6 +22,10 @@ local PREFETCH_RANGE = 700 -- detail around a kicked ball's stopping point...
 local PREFETCH_VIEW = 3000 -- ...and cheap chunks around it...
 local PREFETCH_SECONDS = 25 -- ...for this long
 local BUILDS_PER_STEP = 2
+-- Riding along with a long kick the camera covers thousands of studs a second. Past this
+-- speed only cheap chunks ahead are built, and as many per step as it takes to keep up.
+local FAST = 3000
+local MAX_BUILDS = 6
 
 -- Client-only scenery: nothing to bump into (the server has invisible collision) or click.
 local BASE = { CanCollide = false, CanTouch = false, CanQuery = false }
@@ -32,7 +36,8 @@ local prefetch = {} -- { z = number, untilTime = number }
 
 local DETAIL, CHEAP, NONE = 2, 1, 0
 
-local function wanted(i: number, camZ: number, now: number, current: number): number
+-- heading: 1 or -1 while the camera is flying fast up or down the pitch, else 0
+local function wanted(i: number, camZ: number, now: number, current: number, heading: number): number
 	local z0, z1 = Stadium.ChunkRange(i)
 	local function dist(z)
 		if z < z0 then
@@ -46,12 +51,13 @@ local function wanted(i: number, camZ: number, now: number, current: number): nu
 	local detailLimit = if current == DETAIL then FAR else NEAR
 	local slack = if current ~= NONE then KEEP else 0
 	local d = dist(camZ)
-	if d <= detailLimit then
+	if d <= detailLimit and (heading == 0 or current == DETAIL) then
 		return DETAIL
 	end
 	local state = NONE
 	local ahead = z0 >= camZ
-	if d <= (if ahead then VIEW_AHEAD else VIEW_BEHIND) + slack then
+	local flownPast = heading ~= 0 and current == NONE and d > 0 and ahead ~= (heading > 0)
+	if d <= (if ahead then VIEW_AHEAD else VIEW_BEHIND) + slack and not flownPast then
 		state = CHEAP
 	end
 	for _, p in prefetch do
@@ -93,12 +99,19 @@ end
 
 -- Up to BUILDS_PER_STEP rebuilds per call. Missing chunks near the camera come first, then
 -- detail upgrades, then downgrades and removals. Returns whether anything changed.
-function FieldStream.Step(camZ: number, now: number?): boolean
+-- speed: studs a second the camera is moving up the pitch (negative = back), dt: frame time.
+function FieldStream.Step(camZ: number, now: number?, speed: number?, dt: number?): boolean
 	now = now or os.clock()
+	local v = speed or 0
+	local heading = if math.abs(v) > FAST then math.sign(v) else 0
+	local builds = BUILDS_PER_STEP
+	if heading ~= 0 then
+		builds = math.clamp(math.ceil(math.abs(v) * (dt or 1 / 60) / Stadium.CHUNK) + 1, BUILDS_PER_STEP, MAX_BUILDS)
+	end
 	local todo = {}
 	for i = 1, Stadium.ChunkCount() do
 		local have = stateOf(chunks[i])
-		local want = wanted(i, camZ, now, have)
+		local want = wanted(i, camZ, now, have, heading)
 		if want ~= have then
 			local z0, z1 = Stadium.ChunkRange(i)
 			local d = math.abs((z0 + z1) / 2 - camZ)
@@ -116,8 +129,17 @@ function FieldStream.Step(camZ: number, now: number?): boolean
 	table.sort(todo, function(a, b)
 		return a.d < b.d
 	end)
-	for n = 1, math.min(BUILDS_PER_STEP, #todo) do
+	local last = math.min(builds, #todo)
+	for n = 1, last do
 		build(todo[n].i, todo[n].want)
+	end
+	-- Flying past: also drop some of what's left far behind, so a long kick doesn't pile it up
+	if heading ~= 0 then
+		for n = #todo, math.max(last + 1, #todo - builds + 1), -1 do
+			if todo[n].want == NONE then
+				build(todo[n].i, NONE)
+			end
+		end
 	end
 	return true
 end
@@ -152,10 +174,14 @@ function FieldStream.Start(getCamera: () -> Camera?)
 	folder = Instance.new("Folder")
 	folder.Name = "FieldStream"
 	folder.Parent = workspace
-	RunService.Heartbeat:Connect(function()
+	local lastZ = nil
+	RunService.Heartbeat:Connect(function(dt)
 		local cam = getCamera()
 		if cam then
-			FieldStream.Step(cam.CFrame.Position.Z)
+			local z = cam.CFrame.Position.Z
+			local speed = if lastZ and dt and dt > 0 then (z - lastZ) / dt else 0
+			lastZ = z
+			FieldStream.Step(z, nil, speed, dt)
 		end
 	end)
 end
