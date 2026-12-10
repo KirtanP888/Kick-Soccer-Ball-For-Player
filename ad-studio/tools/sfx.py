@@ -75,7 +75,7 @@ def reverb(x, decay=1.2, mix=0.3):
     ir = rng.standard_normal(n) * np.exp(-6 * np.arange(n) / n)
     ir = lp_fast(ir, 5000)
     ir /= np.sqrt(np.sum(ir**2))
-    wet = np.fft.irfft(np.fft.rfft(x, len(x) + n) * np.fft.rfft(ir, len(x) + n))[: len(x) + n]
+    wet = np.fft.irfft(np.fft.rfft(x, len(x) + n) * np.fft.rfft(ir, len(x) + n), len(x) + n)
     out = np.zeros(len(x) + n)
     out[: len(x)] += x * (1 - mix)
     return out + wet * mix
@@ -186,6 +186,108 @@ def ding():
     return x * np.exp(-3 * t) * 0.5
 
 
+def spin(d=1.6, down=False):
+    """A number racing: ticks that get faster and change pitch (down for a number that falls)."""
+    n = int(d * SR)
+    out = np.zeros(n + SR // 10)
+    tick_n = int(0.025 * SR)
+    t = 0.0
+    while t < d:
+        a = t / d
+        f = (1500 - 1000 * a) if down else (700 + 900 * a)
+        x = np.sign(tone(f, f * 0.8, 0.025)) * adsr(tick_n, 0.0005, 0.008) * 0.4
+        i = int(t * SR)
+        out[i : i + tick_n] += x[:tick_n]
+        t += 0.09 - 0.06 * a
+    return lp_fast(out, 5000)
+
+
+def sad():
+    """Two sinking notes: wah, waaah."""
+    out = np.zeros(int(1.2 * SR))
+    for at, d, f in ((0.0, 0.28, 330), (0.3, 0.8, 277)):
+        x = lp_fast(tone(f, f * 0.9, d, "saw"), 1100) * adsr(int(d * SR), 0.03, d * 1.3)
+        out[int(at * SR) : int(at * SR) + len(x)] += x * 0.5
+    return out
+
+
+def zap(d=0.7):
+    """Crackling electricity with a low hum."""
+    n = int(d * SR)
+    gate = np.repeat(rng.random(n // 300 + 1) > 0.45, 300)[:n]
+    x = hp_fast(noise(d), 1200) * gate * 0.35 + lp_fast(tone(62, 55, d, "saw"), 500) * 0.35
+    t = np.arange(n) / SR
+    return x * np.minimum(1, t / 0.01) * np.minimum(1, (d - t) / 0.2)
+
+
+def rip(d=0.9):
+    """Grass and soil tearing open."""
+    n = int(d * SR)
+    grains = np.repeat(rng.random(n // 180 + 1) ** 3, 180)[:n]
+    x = lp_fast(hp_fast(noise(d), 250), 3500) * grains * 1.6 + lp_fast(noise(d), 160) * 1.2
+    t = np.arange(n) / SR
+    return x * np.minimum(1, t / 0.02) * np.exp(-1.6 * t)
+
+
+def void_suck(d=3.0):
+    """A deep wind that swells and is pulled down, for things falling into a hole."""
+    n = int(d * SR)
+    t = np.arange(n) / SR
+    x = whoosh(d, 150, 1600) * 1.2 + tone(75, 38, d) * 0.5 + tone(113, 52, d) * 0.25
+    return x * (0.25 + 0.75 * t / d) * np.minimum(1, t / 0.1) * np.minimum(1, (d - t) / 0.03)
+
+
+def sting(d=2.2):
+    """Horror: a screeching cluster of strings over a deep hit."""
+    n = int(d * SR)
+    t = np.arange(n) / SR
+    x = sum(tone(f, f * 1.03, d, "saw") for f in (466, 494, 523, 698, 740)) * 0.13
+    x = lp_fast(x, 5000) * (1 + 0.4 * np.sin(2 * np.pi * 11 * t)) * np.exp(-1.7 * t)
+    hit = tone(90, 32, d) * np.exp(-2.5 * t)
+    return reverb(x * np.minimum(1, t / 0.01) + hit, 1.4, 0.35)
+
+
+def heaven(d=2.4):
+    """A bright major chord swelling up: a secret place revealed."""
+    n = int(d * SR)
+    t = np.arange(n) / SR
+    x = sum(tone(f * k, f * k, d, "saw") for f in (262, 330, 392, 523, 659) for k in (1, 1.004)) * 0.06
+    return reverb(lp_fast(x, 3800) * np.minimum(1, t / 0.35) * np.minimum(1, (d - t) / 0.7), 1.6, 0.4)
+
+
+def glitch(d=0.7):
+    """A frozen computer: a stuck buzz chopped into pieces."""
+    n = int(d * SR)
+    step = int(0.045 * SR)
+    f = np.repeat(rng.choice([110, 220, 440, 1760, 3520, 55], n // step + 1), step)[:n]
+    on = np.repeat(rng.random(n // step + 1) > 0.25, step)[:n]
+    x = np.sign(np.sin(2 * np.pi * np.cumsum(f) / SR)) * on * 0.3 + noise(d) * on * 0.1
+    return x * np.minimum(1, (d - np.arange(n) / SR) / 0.03)
+
+
+def fire(d=1.5):
+    """Something burning flies past."""
+    n = int(d * SR)
+    t = np.arange(n) / SR
+    crackle = np.repeat(rng.random(n // 220 + 1) ** 4, 220)[:n]
+    return lp_fast(noise(d), 900) * 1.4 * np.exp(-((t - d * 0.35) ** 2) / (0.06 * d)) + hp_fast(noise(d), 1500) * crackle * 0.4 * np.minimum(1, (d - t) / 0.2)
+
+
+def beat(d=2.0):
+    """Muffled party music from down the street."""
+    out = np.zeros(int(d * SR) + SR)
+    for k in range(int(d / 0.24)):
+        i = int(k * 0.24 * SR)
+        if k % 2 == 0:
+            x = tone(120, 45, 0.25) * adsr(SR // 4, 0.002, 0.1)
+        else:
+            x = hp_fast(noise(0.08), 5000) * adsr(int(0.08 * SR), 0.001, 0.02) * 0.3
+        out[i : i + len(x)] += x
+        x = tone([392, 466, 523, 466][k % 4], 392, 0.2, "saw") * adsr(int(0.2 * SR), 0.005, 0.08) * 0.14
+        out[i : i + len(x)] += lp_fast(x, 2500)
+    return out[: int(d * SR)] * np.minimum(1, (d - np.arange(int(d * SR)) / SR) / 0.1)
+
+
 def crowd_laugh(dur=2.4):
     """A crowd laughing: many voices saying ha-ha at different pitches and offsets."""
     voices = ["Fred", "Ralph", "Junior", "Kathy", "Grandpa (English (US))", "Rocko (English (US))",
@@ -222,6 +324,57 @@ def crowd_roar(dur):
 
 
 # ---------------------------------------------------------------------------- music
+def cash():
+    """Cha-ching: the drawer, then two bright bells."""
+    n = int(0.75 * SR)
+    x = np.zeros(n)
+    t = np.arange(n) / SR
+    for at, f, g in ((0.0, 2093, 0.5), (0.09, 2637, 0.7), (0.17, 3136, 0.9)):
+        k = int(at * SR)
+        tt = t[: n - k]
+        x[k:] += g * np.exp(-tt * 9) * (np.sin(2 * np.pi * f * tt) + 0.5 * np.sin(2 * np.pi * f * 2.76 * tt) * np.exp(-tt * 14))
+    c = hp_fast(noise(0.07), 2500) * np.linspace(1, 0, int(0.07 * SR))[: int(0.07 * SR)]
+    x[: len(c)] += c * 0.7
+    return x / np.abs(x).max() * 0.6
+
+
+def crack():
+    """Glass and stone breaking: a snap, then pieces falling."""
+    n = int(0.9 * SR)
+    t = np.arange(n) / SR
+    rng = np.random.default_rng(7)
+    x = hp_fast(noise(0.9), 1800)[:n] * np.exp(-t * 26) * 1.4 + lp_fast(noise(0.9), 300)[:n] * np.exp(-t * 12) * 2
+    for _ in range(26):
+        k = int(rng.uniform(0.02, 0.6) * SR)
+        f, tt = rng.uniform(2200, 6500), t[: n - k]
+        x[k:] += rng.uniform(0.1, 0.35) * np.exp(-tt * rng.uniform(25, 60)) * np.sin(2 * np.pi * f * tt)
+    return x / np.abs(x).max() * 0.8
+
+
+def rumble(d=2.0):
+    """A deep shaking that grows, with a flutter that speeds up."""
+    n = int(d * SR)
+    t = np.arange(n) / SR
+    x = lp_fast(noise(d), 130)[:n]
+    x = x / (np.abs(x).max() + 1e-9) + 0.5 * np.sin(2 * np.pi * 46 * t)
+    x *= (0.25 + 0.75 * (t / d) ** 1.5) * (0.7 + 0.3 * np.sin(2 * np.pi * (6 + 5 * t / d) * t))
+    k = int(0.04 * SR)
+    x[-k:] *= np.linspace(1, 0, k)
+    return x * 0.6
+
+
+def ticks(d=1.3, rate=7):
+    """The needle of the shot bar ticking along, `rate` a second."""
+    n = int(d * SR)
+    x = np.zeros(n + SR)
+    m = int(0.03 * SR)
+    t = np.arange(m) / SR
+    for i in range(int(d * rate)):
+        k = int(i / rate * SR)
+        x[k : k + m] += np.sin(2 * np.pi * (1500 + 60 * i) * t) * np.exp(-t * 150)
+    return x[:n] * 0.5
+
+
 def music(n, bpm=140):
     """A light phonk-ish loop: 808, clap, hats. Quiet under the voice."""
     out = np.zeros(n)

@@ -86,8 +86,8 @@ It writes `output/PowerKick.mp4` and `ad-studio/out/PowerKick/check.png`, one pi
 ```lua
 {
 	name = "rivals laugh",
-	set = "stadium",           -- town, night, stadium or space
-	lighting = "dusk",         -- optional: day, dusk, night, space
+	set = "stadium",           -- town, night, stadium, space, beach, sky, summit, park, flight or training (kit/Sets.luau)
+	lighting = "dusk",         -- optional: day, dusk, night, skyday, skynight, sunrise, skyhorror, party...
 	duration = 3.5,            -- seconds
 	actors = {
 		me = { as = "me", at = V(0, 0, -13), face = 0 },
@@ -107,8 +107,15 @@ Where to look things up:
 - `kit/Outfits.luau`: every character. Avatars (real R15 avatars: shirt, sleeves, pants colours, hair and face ids, height) and rigs (the game's footballers recoloured: Pessi, Penaldo, Mbayype, the grey Noob, three pros). Add a new outfit here.
 - `kit/Actions.luau`: every action (kick, roll, wallKick, walk, run, anim, appear, glowUp, aura, silhouette, trail, shockwave, pillar, storm, flash, shake, crowd, lighting...) and its fields.
 - `kit/Actors.luau`: the moves for `anim` (idle, walk, run, wave, point, laugh, laughPoint, cheer, dance, sad, charge, jumpSpin, siu).
+- `kit/Meter.luau`: the floating number over a head. Give an actor `meter = 310`, then use the `meter` action to make it count to a new number and change colour.
+- `kit/Props.luau`: balls (also `look = "rusted"`), the crossed-out number sign, a school goal, school bleachers, a soft lamp for night shots.
+- `kit/Void.luau`: the swirling hole in the pitch (actions `void`, `sink` and `swallow`).
 - `kit/Cam.luau`: camera moves (static, push, crane, tilt, track, orbit, whip, keys).
 - `kit/Sets.luau`: the four sets and where each one's origin is. All positions in a shot are relative to it.
+- `kit/Cam.luau`: camera moves. `cuts` is several quick cuts inside one shot (a shot of its own must last over half a second to be found in the recording).
+- `kit/Props.luau`: balls (also `look = "rock"` or `"meteor"`), signs, broom, planets, clouds, party lights, sky barrier. Any prop can carry a `meter`.
+- `kit/Hud.luau`: things from the Power Kick game drawn on screen, used as actions: `bar` (the shot bar with the needle and green spot), `zone` (the zone's name), `trade`, `upgrades`, `board` (leaderboard), `count` and `say` (big words).
+- `kit/Bits.luau`: ready-made shots for Power Kick videos: `huss` (three training kicks on three husses), `grind`, `kick` (with the shot bar), `flight` (the ball through the zones), `hatch` (the shaking silhouette that cracks open), and `tag`/`name` for words over a head.
 - `kit/Fx.luau`: the effects (auras, lightning, rings, trails). `tools/sfx.py`: the sound effects.
 
 Framing: the picture is narrow, so keep actors within about 5 studs of the centre line at 15 studs from the camera. Field of view is vertical; 55 to 70 works well.
@@ -118,6 +125,9 @@ Faces: most avatar heads have the face built in, so a face id in `Outfits.luau` 
 ### Work on one shot
 In `settings.luau`, `OnlyShot = 5` (or the shot's name) loops just that shot. `Speed = 0.5` plays at half speed. `FreezeAt = 2` stops 2 seconds into the shot. Set them back before recording.
 
+### Cut to black
+In the edit, `BLACK = (25.2, 28.0)` turns the picture black between those times. Subtitles and the banner still show.
+
 ### Names over heads
 Make the video once, then draw a grid over the frames where the player is on screen:
 
@@ -126,6 +136,8 @@ python3 tools/look.py ../output/YourVideo.mp4 out/grid.png --grid 11 11.5 12
 ```
 
 Read off the middle of the head (x) and its top (y), and put them in the edit: `TAGS = {"Pessi": [[11, 325, 370], [11.5, 300, 270], [12, 290, 250]]}`. The name glides between the points. Times in the edit are before any `CUT`.
+
+Key words can be yellow in the subtitles: `YELLOW = ["one million meters", "infinity"]`. `CYAN = ["goat zone"]` does the same in cyan.
 
 ## Voice-overs
 Write the script in short lines, paste it into a voice site (fish.audio and ElevenLabs both work), and save the MP3 in `out/in/`. Then:

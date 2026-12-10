@@ -62,6 +62,20 @@ def pause_near(seg, t, reach=0.35):
     return best[1] if best[0] >= 4 else None
 
 
+def corrected(heard):
+    """HEARD in the edit is [(what the transcriber heard, what is said)]: puts the right words in,
+    spread evenly over the time of the wrong ones."""
+    for wrong, right in getattr(V, "HEARD", []):
+        wrong, right = [align.plain(w) for w in wrong.split()], right.split()
+        for i in range(len(heard) - len(wrong) + 1):
+            if [align.plain(w) for _, w in heard[i : i + len(wrong)]] == wrong:
+                a = heard[i][0]
+                b = heard[i + len(wrong)][0] if i + len(wrong) < len(heard) else heard[i + len(wrong) - 1][0] + 0.4
+                heard[i : i + len(wrong)] = [(a + (b - a) * k / len(right), w) for k, w in enumerate(right)]
+                break
+    return heard
+
+
 def draft():
     """The script in the Mac's own voice: (sound, stretches, [(time, word)])."""
     x, stretches, said = np.zeros(SR // 2), [], []
@@ -87,6 +101,7 @@ if os.path.exists(voice):
             len(RUNS), V.VOICE, len(runs), [(round(a, 2), round(b, 2)) for a, b in runs], voice))
     # What the transcriber hears must be the script, word for word
     heard = align.transcribe(os.path.join(DIR, "voice.wav"), os.path.join(video.OUT, "words"), os.path.join(DIR, "heard.json"))
+    heard = corrected(heard)
     if [align.plain(w) for _, w in heard] != [align.plain(w) for w in script]:
         sys.exit("the voice doesn't match LINES; heard: " + " ".join(w for _, w in heard))
 else:

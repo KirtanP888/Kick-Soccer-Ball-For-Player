@@ -7,6 +7,7 @@
 --   actors   { name = { as = outfit, at = V(...), face = point/name/degrees, hidden, aura, silhouette, anim } }
 --   props    { name = { at = V(...), size, glow } }      (balls)
 --   actions  { { at = s, act = "...", ... }, ... }      (kit/Actions.luau lists them all)
+--   hide     names of set parts to take away for this shot (optional)
 --   camera   one move (kit/Cam.luau lists them all)
 -- All positions are relative to the set's origin (kit/Sets.luau says where that is).
 local V = Vector3.new

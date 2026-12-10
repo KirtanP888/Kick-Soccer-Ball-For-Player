@@ -19,7 +19,7 @@ def load(name):
 def lengths(name):
     """How long each shot is, from the shot list."""
     text = open(os.path.join(ROOT, "videos", name + ".luau")).read()
-    return [float(x) for x in re.findall(r"^\t\t\tduration = ([\d.]+),", text, re.M)]
+    return [float(x) for x in re.findall(r"\bduration = ([\d.]+)", re.sub(r"--.*", "", text))]
 
 
 def cut_time(t, cut):
