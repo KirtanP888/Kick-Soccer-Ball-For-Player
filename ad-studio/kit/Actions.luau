@@ -16,7 +16,7 @@
 --                                            actor `into` takes their place, glowing
 --   aura       who, kind, size?, bolts?      kinds: colour name, "rainbow", "lightning", "goat", "grey"
 --   auraOff    who
---   silhouette who, on (default true)        black faceless silhouette
+--   silhouette who, on (default true)        black faceless silhouette, or on = "light" for a shape of bright light
 --   trail      who, kind, width?, life?      trail behind a running actor ("lightning", "rainbow"...)
 --   meter      who, to?, time?, color?, size?, jolt?, pop?, light?
 --                                            the floating number counts to `to` and changes colour

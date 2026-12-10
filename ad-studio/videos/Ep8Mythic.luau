@@ -41,8 +41,8 @@ return {
 			actions = {
 				{ at = 0, act = "boots", who = "me", color = "gold", glow = true },
 				{ at = 0, act = "cleats", who = "me", kind = "black" },
-				{ at = 0, act = "infinity", who = "me", size = 1.6 },
-				{ at = 0.9, act = "infinity", who = "me", size = 2 },
+				{ at = 0, act = "infinity", who = "me", size = 1.1 },
+				{ at = 0.9, act = "infinity", who = "me", size = 1.35 },
 				{ at = 0.9, act = "burst", where = V(0, 7.6, 0), color = "rainbow", count = 60, speed = 18 },
 				{ at = 0.9, act = "shake", amount = 0.5, time = 0.4 },
 				{ at = 0.9, act = "flash", color = "white", time = 0.2 },
@@ -80,7 +80,7 @@ return {
 			duration = 3.5,
 			actors = {
 				me = { as = "me", at = V(0, 0, 0), face = 180, anim = "charge", aura = "goat" },
-				legend = { as = "pessi", at = V(0, 0, 0), face = 180, scale = 1.5, hidden = true, silhouette = true, meter = INF },
+				legend = { as = "pessi", at = V(0, 0, 0), face = 180, scale = 1.5, hidden = true, silhouette = "light", meter = INF },
 			},
 			actions = {
 				{ at = 0, act = "infinity", who = "legend", size = 2 },
@@ -121,7 +121,7 @@ return {
 			set = "sky",
 			duration = 2.4,
 			actors = {
-				legend = { as = "pessi", at = V(0, 0, 0), face = 180, scale = 1.5, silhouette = true, aura = "goat", anim = "siu", meter = INF },
+				legend = { as = "pessi", at = V(0, 0, 0), face = 180, scale = 1.5, silhouette = "light", aura = "goat", anim = "siu", meter = INF },
 				giant = { as = "giant", at = V(1, 0, 13), face = 180, anim = "cheer" },
 				a = { as = "proPurple", at = V(-4.6, 0, 2), face = "legend", anim = "offer" },
 				b = { as = "proOrange", at = V(4.8, 0, 2), face = "legend", anim = "offer" },
@@ -158,11 +158,11 @@ return {
 			set = "stadium",
 			duration = 4.4,
 			props = {
-				ball = { at = V(0, 14, 0), size = 2.6, meter = { value = 0, color = "white", size = 2.4, up = 0.6 } },
+				ball = { at = V(0, 14, 0), size = 2.6, meter = { value = 0, color = "white", size = 1.45, up = 0.6 } },
 			},
 			actions = {
 				{ at = 0, act = "crowd", height = 1.6 },
-				{ at = 0, act = "fly", from = V(0, 14, -10), to = V(0, 14, -330), height = 34, time = 4.8, ease = "linear", trail = "rainbow", trailWidth = 2.6, trailLife = 0.8 },
+				{ at = 0, act = "fly", from = V(0, 14, -10), to = V(0, 14, -330), height = 34, time = 4.8, ease = "linear", trail = "gold", trailWidth = 2.6, trailLife = 0.8 },
 				{ at = 0, act = "meter", who = "ball", to = 9999999, time = 4, color = "gold", jolt = 0.12 },
 			},
 			camera = { move = "track", target = "ball", offset = V(0.6, 2.6, 17), look = { "ball", V(0, 1.4, 0) }, fov = 60 },

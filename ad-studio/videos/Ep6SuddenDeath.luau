@@ -41,7 +41,7 @@ return {
 			duration = 2.9,
 			actors = {
 				sis = { as = "champ", at = THRONE, face = 180, anim = "sit", aura = "ice", meter = { value = 0, color = "cyan", size = 0.8 } },
-				me = { as = "me", at = V(0, 0, 2), face = 0, meter = { value = 700000, color = "gold", size = 0.8 } },
+				me = { as = "me", at = V(0.9, 0, 2), face = 0, meter = { value = 700000, color = "gold", size = 0.6 } },
 			},
 			actions = {
 				{ at = 0, act = "boots", who = "me", color = "gold", glow = true },
@@ -53,7 +53,7 @@ return {
 				move = "cuts",
 				cuts = {
 					{ t = 0, pos = V(2.2, 3.2, -8), to = V(1.8, 3.6, -5), look = V(0, 6.4, 24), fov = 58 },
-					{ t = 1.7, pos = V(0.4, 4.2, 9.5), to = V(0.2, 4.4, 7.4), look = V(0, 4.8, 2), fov = 56, ease = "out" },
+					{ t = 1.7, pos = V(1.3, 4.2, 9.5), to = V(1.1, 4.4, 7.6), look = V(0.9, 4.8, 2), fov = 56, ease = "out" },
 				},
 			},
 		},
@@ -64,9 +64,9 @@ return {
 			duration = 3.2,
 			actors = {
 				sis = { as = "champ", at = V(0, 0, 8), face = 180, anim = "point", aura = "ice", meter = { value = 0, color = "cyan", size = 0.8 } },
-				me = { as = "me", at = V(-0.8, 0, -8), face = 0, meter = { value = 700000, color = "gold", size = 0.8 } },
+				me = { as = "me", at = V(0.2, 0, -8), face = 0, meter = { value = 700000, color = "gold", size = 0.6 } },
 			},
-			props = { ball = { at = V(0, 0, 0), size = 2.4 } },
+			props = { ball = { at = V(1.2, 0, -4.5), size = 2 } },
 			actions = {
 				{ at = 0, act = "boots", who = "me", color = "gold", glow = true },
 				{ at = 0, act = "cleats", who = "me", kind = "black" },
@@ -77,8 +77,8 @@ return {
 			camera = {
 				move = "cuts",
 				cuts = {
-					{ t = 0, pos = V(1.6, 3.4, -16), to = V(1.4, 3.4, -14.2), look = V(0, 4.6, 4), fov = 60 },
-					{ t = 1.5, pos = V(1, 2.4, -2.5), to = V(0.4, 2.6, -0.8), look = V(0, 4.2, 8), fov = 58, ease = "out" },
+					{ t = 0, pos = V(2.6, 3.6, -17), to = V(2.4, 3.6, -15.6), look = V(0.4, 4.4, 4), fov = 60 },
+					{ t = 1.5, pos = V(0.8, 2.6, -1.8), to = V(0.4, 2.8, -0.6), look = V(0, 4.2, 8), fov = 58, ease = "out" },
 				},
 			},
 		},
@@ -138,7 +138,7 @@ return {
 			set = "summit",
 			duration = 6.6,
 			actors = {
-				me = { as = "me", at = V(0, 0, -9), face = 0, meter = { value = 700000, color = "gold", size = 1 } },
+				me = { as = "me", at = V(0, 0, -9), face = 0, meter = { value = 700000, color = "gold", size = 0.7 } },
 				sis = { as = "champ", at = V(3.4, 0, 12), face = 190, aura = "ice", meter = { value = 1000000, color = "gold", size = 0.9 } },
 			},
 			props = { ball = { at = V(0, 0, 0), size = 2.4 } },

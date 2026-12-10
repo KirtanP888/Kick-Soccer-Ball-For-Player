@@ -169,7 +169,7 @@ function Meter:glitch(time: number)
 		if self.ctx.t >= nextT then
 			nextT = self.ctx.t + 0.06 + math.random() * 0.05
 			local bad = math.random() < 0.5
-			self.value = (if bad then -1 else 1) * math.floor(10 ^ (2 + math.random() * 7))
+			self.value = (if bad then -1 else 1) * math.floor(10 ^ (2 + math.random() * 5))
 			self.color = Util.color(if bad then "blood" else "gold")
 			self.size = size * (0.85 + math.random() * 0.4)
 			self.jolt = 0.5
@@ -187,7 +187,7 @@ function Meter:infinity(size: number?)
 	self.size = size or self.size * 1.5
 	self.label.Text = "8"
 	self.label.Rotation = 90
-	self.wide = 2.3
+	self.wide = 2
 end
 
 function Meter:update(dt)
@@ -216,10 +216,14 @@ function Meter:update(dt)
 	self.part.Size = Vector3.new(w, h, 0.05)
 	self.part.CFrame = CFrame.lookAt(at, workspace.CurrentCamera.CFrame.Position)
 	-- 12 px of room for the rim
-	self.pill.Size = UDim2.new(1, -12 * s, 1, -12 * s)
-	self.rim.Thickness = 6 * s
+	-- Text stops growing at size 100, so a big number gets a coarser canvas instead
+	local text = (if self.forever then 170 else 86) * s
+	local k = math.min(1, 96 / text)
+	self.gui.PixelsPerStud = PX * k
+	self.pill.Size = UDim2.new(1, -12 * s * k, 1, -12 * s * k)
+	self.rim.Thickness = 6 * s * k
 	self.rim.Color = self.color
-	self.label.TextSize = (if self.forever then 150 else 86) * s
+	self.label.TextSize = text * k
 	self.label.TextColor3 = self.color:Lerp(Color3.new(1, 1, 1), 0.12)
 end
 

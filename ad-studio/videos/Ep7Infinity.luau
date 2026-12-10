@@ -12,7 +12,7 @@ return {
 			set = "summit",
 			duration = 3.9,
 			actors = {
-				me = { as = "me", at = V(0, 0, -2.6), face = 0, anim = "charge", meter = { value = 700000, color = "gold", size = 1 } },
+				me = { as = "me", at = V(0, 0, -2.6), face = 0, anim = "charge", meter = { value = 700000, color = "gold", size = 0.7 } },
 			},
 			props = { ball = { at = V(0, 0, 0), size = 2.4 } },
 			actions = {
@@ -49,7 +49,7 @@ return {
 			lighting = "skyhorror",
 			duration = 3.1,
 			actors = {
-				me = { as = "me", at = V(0, 0, -2.6), face = 180, anim = "charge", meter = { value = -1000000, size = 0.9 } },
+				me = { as = "me", at = V(0, 0, -2.6), face = 180, anim = "charge", meter = { value = -1000000, size = 0.6 } },
 			},
 			actions = {
 				{ at = 0, act = "cleats", who = "me", kind = "black" },
@@ -57,7 +57,7 @@ return {
 				{ at = 0.5, act = "aura", who = "me", kind = "purple" },
 				{ at = 1.95, act = "boots", who = "me", color = "gold", glow = true },
 				{ at = 1.95, act = "aura", who = "me", kind = "whitegold", bolts = true },
-				{ at = 1.95, act = "pillar", where = V(0, 0, -2.6), color = "gold", height = 90, radius = 4, time = 0.9 },
+				{ at = 1.95, act = "pillar", where = V(0, 0, 5), color = "gold", height = 90, radius = 3, time = 0.9 },
 				{ at = 1.95, act = "shockwave", where = V(0, 0, -2.6), color = "gold", size = 26, time = 0.6 },
 				{ at = 1.95, act = "flash", color = "gold", time = 0.3 },
 				{ at = 1.95, act = "shake", amount = 0.8, time = 0.7 },
@@ -150,17 +150,17 @@ return {
 			set = "summit",
 			duration = 8.5,
 			actors = {
-				me = { as = "me", at = V(0, 0, -2.1), face = 180, meter = { value = 1000, color = "gold", size = 0.9 } },
-				sis = { as = "champ", at = V(3.2, 0, 9), face = 180, meter = { value = 1000000, color = "gold", size = 0.7 } },
+				me = { as = "me", at = V(0, 0, -2.1), face = 180, meter = { value = 1000, color = "gold", size = 0.65 } },
+				sis = { as = "champ", at = V(4.6, 0, 11), face = 190 },
 			},
 			actions = {
 				{ at = 0, act = "boots", who = "me", color = "gold", glow = true },
 				{ at = 0, act = "cleats", who = "me", kind = "black" },
-				{ at = 0.1, act = "meter", who = "me", to = 999999999999, time = 2.6, color = "gold", jolt = 0.2, size = 0.95 },
+				{ at = 0.1, act = "meter", who = "me", to = 999999999, time = 2.6, color = "gold", jolt = 0.2 },
 				{ at = 2.7, act = "meterGlitch", who = "me", time = 1.4 },
 				{ at = 2.7, act = "glitch", time = 1.2, count = 22 },
 				{ at = 2.7, act = "shake", amount = 0.5, time = 1.4 },
-				{ at = 4.15, act = "infinity", who = "me", size = 1.7 },
+				{ at = 4.15, act = "infinity", who = "me", size = 1.5 },
 				{ at = 4.15, act = "flash", color = "white", time = 0.4 },
 				{ at = 4.15, act = "burst", where = V(0, 7, -2.1), color = "rainbow", count = 90, speed = 26, size = 1.4 },
 				{ at = 4.15, act = "shockwave", where = V(0, 0, -2.1), color = "rainbow", size = 40, time = 0.9 },

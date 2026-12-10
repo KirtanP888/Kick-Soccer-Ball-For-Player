@@ -53,5 +53,5 @@ def sounds():
 CAPITALS = []
 EXTRA_WORDS = []
 YELLOW = ['black-hole', 'secret stadium', 'ten-foot giant', 'zero-meter']  # key words shown in yellow
-TAGS = {}
+TAGS = {"Pessi": [[8.2, 611, 640], [9.5, 615, 610], [10.7, 611, 595]]}
 BANNER = (("Play Power Kick", "on Roblox"), 21.0, 23.4)

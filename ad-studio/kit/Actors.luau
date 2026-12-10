@@ -389,7 +389,7 @@ function Actors.new(ctx, name: string, spec)
 		self:hide()
 	end
 	if spec.silhouette then
-		self:setSilhouette(true)
+		self:setSilhouette(spec.silhouette)
 	end
 	self:update(0)
 	return self
@@ -544,7 +544,7 @@ function Actor:moveTo(to: Vector3, time: number, gait: string?, after: string?, 
 	local target = self.ctx:at(to)
 	local flat = Vector3.new(target.X, from.Y, target.Z)
 	target = if climb then target else flat
-	self:face(flat)
+	self:face(flat - self.ctx.origin)
 	self:play(gait or "walk")
 	local t0 = self.ctx.t
 	self.ctx:every(function()
@@ -576,8 +576,8 @@ function Actor:setGlow(glow)
 	self:refreshHighlight()
 end
 
--- Black faceless silhouette
-function Actor:setSilhouette(on: boolean)
+-- Black faceless silhouette; "light" = a shape of bright light instead
+function Actor:setSilhouette(on)
 	self.silhouette = on
 	for _, d in self.decals do
 		d.Transparency = if on then 1 else 0
@@ -603,7 +603,7 @@ function Actor:refreshHighlight()
 	hl.Enabled = true
 	local glow = if typeof(self.glow) == "Color3" then self.glow else Color3.new(1, 1, 1)
 	if self.silhouette then
-		hl.FillColor = Color3.new(0, 0, 0)
+		hl.FillColor = if self.silhouette == "light" then Color3.fromRGB(255, 250, 225) else Color3.new(0, 0, 0)
 		hl.FillTransparency = 0
 		hl.OutlineColor = glow
 		hl.OutlineTransparency = if self.glow then 0 else 1
