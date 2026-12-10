@@ -480,17 +480,30 @@ local function questText(def, goal: number): string
 	return string.format(def.text, goal)
 end
 
+-- Sends the player fresh data once the code running now is done, unless that code does it
+local function queuePush(st)
+	if st.pushQueued then
+		return
+	end
+	st.pushQueued = true
+	task.defer(function()
+		if st.pushQueued and states[st.player] == st then
+			pushData(st)
+		end
+	end)
+end
+
 -- Adds progress to every unfinished daily and weekly quest of this kind.
 local function questProgress(st, kind: string, amount: number)
-	local finished, dailies = false, 0
+	local changed, dailies = false, 0
 	for name, set in Config.QuestSets do
 		local q = st.data[set.field]
 		for i, k in ensureQuests(st, set) do
 			if k == kind and not q.done[i] then
 				q.progress[i] = math.min(q.goals[i], q.progress[i] + amount)
+				changed = true
 				if q.progress[i] >= q.goals[i] then
 					q.done[i] = true
-					finished = true
 					if name == "daily" then
 						dailies += 1
 					end
@@ -507,9 +520,15 @@ local function questProgress(st, kind: string, amount: number)
 	if dailies > 0 then
 		questProgress(st, "daily", dailies)
 	end
-	if finished then
-		pushData(st)
+	if changed then
+		queuePush(st)
 	end
+end
+
+-- Every kind of match win (AI club, ranked, challenge) counts for quests through here
+local function countWin(st)
+	st.data.wins += 1
+	questProgress(st, "win", 1)
 end
 
 local function questCash(st, set, seconds: number): number
@@ -655,6 +674,7 @@ local function snapshot(st)
 end
 
 function pushData(st)
+	st.pushQueued = nil
 	Remotes.DataChanged:FireClient(st.player, snapshot(st))
 	Trading.SquadChanged(st.player)
 	st.offline = nil
@@ -1402,10 +1422,6 @@ local function onLand(st, landPos: Vector3, zone: number, distance: number, star
 	questProgress(st, "distance", math.floor(distance))
 	if rarity >= Config.RarityIndex.Rare then
 		st.data.rareCaught += 1
-		questProgress(st, "rare", 1)
-	end
-	if isNew then
-		questProgress(st, "new", 1)
 	end
 	if zone >= 3 then
 		questProgress(st, "far", 1)
@@ -1516,24 +1532,25 @@ local function onLand(st, landPos: Vector3, zone: number, distance: number, star
 		speed = math.max(rest.Z / 7, Config.RunnerSpeed) + entry.rarity * 4,
 	})
 
-	if rarity >= Config.RarityIndex.Epic then
-		-- After the reveal, so finishing the quest doesn't spoil it
-		task.delay(hold + entrance + 0.5, function()
-			if states[st.player] == st then
-				questProgress(st, "epic", 1)
-			end
-		end)
-	end
-
 	result.model = rig.model
 	result.celebration = celeb
 	result.hold = hold
 	result.odds = Roster.Odds(entry.id, golden)
 	Remotes.Caught:FireClient(st.player, result)
-	if isNew then
-		-- After the reveal, so the Coins pop doesn't spoil it
+	if isNew or rarity >= Config.RarityIndex.Rare then
+		-- After the reveal, so the Coins pop and the quest toasts don't spoil it
 		task.delay(hold + entrance + 0.5, function()
-			if states[st.player] == st then
+			if states[st.player] ~= st then
+				return
+			end
+			if rarity >= Config.RarityIndex.Rare then
+				questProgress(st, "rare", 1)
+			end
+			if rarity >= Config.RarityIndex.Epic then
+				questProgress(st, "epic", 1)
+			end
+			if isNew then
+				questProgress(st, "new", 1)
 				checkCollection(st, entry)
 				pushData(st)
 			end
@@ -2434,8 +2451,7 @@ local function rankedResult(st, oppTrophies, mine, theirs, ghost, oppName)
 	end
 	local score = if mine > theirs then 1 elseif mine == theirs then 0.5 else 0
 	if score == 1 then
-		st.data.wins += 1
-		questProgress(st, "win", 1)
+		countWin(st)
 	end
 	questProgress(st, "ranked", 1)
 	local before = st.data.trophies
@@ -2519,9 +2535,8 @@ Remotes.MatchRequest.OnServerInvoke = function(player, kind, arg)
 		local winCash = Config.MatchWinCash(opp, home.rating, st.income, cashMult(st))
 		playMatch(st, home, Match.AiTeam(opp), nil, function(hg, ag)
 			if hg > ag then
+				countWin(st)
 				reward(st, winCash, Config.FriendlyWinCoins, "WIN vs " .. opp.name)
-				st.data.wins += 1
-				questProgress(st, "win", 1)
 			elseif hg == ag then
 				reward(st, math.floor(winCash * Config.MatchDrawShare), 0, "DRAW vs " .. opp.name)
 			else
@@ -2610,6 +2625,7 @@ Remotes.ChallengeRespond.OnServerEvent:Connect(function(player, fromUserId, acce
 		else
 			local winner = if hg > ag then cst else tst
 			local loser = if hg > ag then tst else cst
+			countWin(winner)
 			reward(winner, pot * cashMult(winner), 3, "FRIENDLY WIN vs " .. loser.player.DisplayName)
 			reward(loser, math.floor(pot * 0.1) * cashMult(loser), 0, "FRIENDLY LOSS vs " .. winner.player.DisplayName)
 		end
