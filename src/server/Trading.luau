@@ -12,6 +12,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Roster = require(ReplicatedStorage:WaitForChild("Shared").Roster)
+local Analytics = require(script.Parent.Analytics)
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 
@@ -260,6 +261,8 @@ local function tryStart(t)
 		return
 	end
 	local version = t.version
+	Analytics.Step(t.a, "Trade", t.session, 3, "Both Ready")
+	Analytics.Step(t.b, "Trade", t.session, 3, "Both Ready")
 	t.goAt = os.clock() + COUNTDOWN
 	push(t)
 	task.delay(COUNTDOWN, function()
@@ -274,6 +277,10 @@ local function tryStart(t)
 			return
 		end
 		local gotA, gotB = #t.offer[t.b], #t.offer[t.a]
+		for _, p in { t.a, t.b } do
+			Analytics.Step(p, "Trade", t.session, 4, "Trade Complete")
+			Analytics.Onboard(p, "Trade")
+		end
 		close(t, "done")
 		api.notify(
 			t.a,
@@ -361,7 +368,10 @@ local function handle(player, action, arg)
 			picks = { [from] = {}, [player] = {} }, -- [key] = the squad entry that was offered
 			ready = {},
 			version = 0,
+			session = Analytics.NewSession(), -- Trade funnel: Opened -> Offer -> Both Ready -> Complete
 		}
+		Analytics.Step(from, "Trade", t.session, 1, "Trade Opened")
+		Analytics.Step(player, "Trade", t.session, 1, "Trade Opened")
 		trades[from] = t
 		trades[player] = t
 		push(t)
@@ -394,6 +404,9 @@ local function handle(player, action, arg)
 			end
 		end
 		t.offer[player] = keys
+		if #keys > 0 then
+			Analytics.Step(player, "Trade", t.session, 2, "Offer Made")
+		end
 		t.picks[player] = {}
 		for _, key in keys do
 			t.picks[player][key] = st.data.squad[key]
