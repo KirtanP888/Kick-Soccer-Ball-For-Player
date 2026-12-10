@@ -58,11 +58,11 @@ return {
 			duration = 1.1,
 			actors = {
 				me = { as = "me", at = V(0, 0, -1), face = 180, anim = "sad" },
-				n1 = { as = "noob", at = V(-2.7, 0, 3), face = 180, anim = "sad", meter = tag("COMMON", "steel", 0.7) },
-				n2 = { as = "noob", at = V(2.7, 0, 3), face = 180, anim = "sad", hidden = true, meter = tag("COMMON", "steel", 0.7) },
+				n1 = { as = "noob", at = V(-3.4, 0, 2), face = 180, anim = "sad", meter = tag("COMMON", "steel", 0.65) },
+				n2 = { as = "noob", at = V(3.4, 0, 2), face = 180, anim = "sad", hidden = true, meter = tag("COMMON", "steel", 0.65) },
 			},
 			actions = { { at = 0.3, act = "appear", who = "n2", fx = "poof", color = "grey", anim = "sad" } },
-			camera = { move = "push", from = V(0, 3, -12.5), to = V(0, 3.2, -11), look = V(0, 4.2, 1), fov = 60 },
+			camera = { move = "push", from = V(0, 3, -17), to = V(0, 3.2, -15.8), look = V(0, 4.2, 1), fov = 60 },
 		},
 		-- 6 (0:08.4-0:10.85) "Even a zero-rebirth kid beat me in ranked."
 		{

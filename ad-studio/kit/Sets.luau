@@ -71,7 +71,7 @@ local PRESETS = {
 		FogColor = rgb(200, 220, 255),
 		atmo = { Density = 0.28, Offset = 0.1, Color = rgb(200, 225, 255), Decay = rgb(120, 160, 230), Glare = 0, Haze = 0.5 },
 		cc = { Saturation = 0.3, Contrast = 0.06, Brightness = 0.03, TintColor = rgb(255, 255, 255) },
-		bloom = { Intensity = 0.7, Size = 24, Threshold = 1.6 },
+		bloom = { Intensity = 0.45, Size = 22, Threshold = 2.1 },
 		clouds = { Cover = 0.55, Density = 0.6, Color = rgb(255, 255, 255) },
 		celestial = true,
 	},

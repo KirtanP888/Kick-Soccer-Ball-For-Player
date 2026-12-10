@@ -23,6 +23,11 @@ README.md has the look, the setup and how every file is used. Read it first. Thi
 - Start the capture about 7 s after pressing Play. Studio resizes its view just after Play, which ends a capture. `PreRoll = 10` leaves room for it.
 - Keep the Studio window in front and visible, also for checking shots. Behind another window it drops to about 15 frames a second and turns the lamps off, so night shots look far too dark. With the Mac's screen locked it draws nothing and `video_capture` says "Request timeout".
 - Recordings land in `~/Library/Roblox/tmp-capture-storage/mcp/`. Copy them to `out/<Name>/A.mp4` and `B.mp4`.
+- Studio must be signed in to Roblox. Signed out, avatars have no heads and some moves don't load.
+- The first Play after opening the place stutters while characters download. Throw that take away and film again. `pts.json` next to the recording holds every frame's time (90,000 per second): a good take has about 30 frames a second and no gap over 0.3 s.
+- The black between two shots is really 1 to 2 s. A part fits when its shots' seconds + 2 x (shots - 1) + 2 is under 29.
+- Check each recording with `tools/find_start.py` right away (a few seconds): the last shot is the one that gets cut off.
+- To redo one shot, film only that shot and put it between copies of the old recording: `A.mp4`, `B.mp4`, `C.mp4`... in order, and cut each copy's `out/<Name>/start_<part>.mp4/shots.json` down to the shots it is used for.
 - Set `settings.luau` back (`Letterbox = false`, `ShotHold = nil`, `FromShot = nil`) when done.
 
 ## When make.py stops

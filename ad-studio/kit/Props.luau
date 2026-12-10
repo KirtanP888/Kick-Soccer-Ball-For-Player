@@ -430,8 +430,8 @@ end
 function Props.food(ctx, name: string, spec)
 	local add, done, cf, model = builder(ctx, name, spec)
 	local flat = CFrame.Angles(0, 0, math.pi / 2)
-	local plate = add({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.18, 3, 3), CFrame = flat, Color = Color3.fromRGB(245, 245, 250) })
-	add({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.2, 2.2, 2.2), CFrame = CFrame.new(0, 0.02, 0) * flat, Color = Color3.fromRGB(215, 220, 232) })
+	local plate = add({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.18, 3, 3), CFrame = flat, Color = Color3.fromRGB(205, 208, 216) })
+	add({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.2, 2.2, 2.2), CFrame = CFrame.new(0, 0.02, 0) * flat, Color = Color3.fromRGB(182, 187, 200) })
 	if spec.look == "steak" then
 		add({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.5, 1.9, 1.4), CFrame = CFrame.new(0, 0.36, 0) * flat, Color = Color3.fromRGB(140, 66, 38) })
 		add({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.46, 2.06, 1.56), CFrame = CFrame.new(0, 0.32, 0) * flat, Color = Color3.fromRGB(240, 205, 160) })

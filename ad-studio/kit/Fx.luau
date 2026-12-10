@@ -241,7 +241,7 @@ function Fx.aura(ctx, actor, kind: string, opts)
 		local light = Instance.new("PointLight")
 		light.Color = color
 		light.Range = 16 * (opts.size or 1)
-		light.Brightness = if whitegold then 0.6 else 3
+		light.Brightness = if whitegold then 0.6 else 1
 		light.Parent = holder
 		h.light = light
 	end

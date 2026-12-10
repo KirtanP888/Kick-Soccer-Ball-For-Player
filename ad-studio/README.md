@@ -86,7 +86,7 @@ It writes `output/PowerKick.mp4` and `ad-studio/out/PowerKick/check.png`, one pi
 ```lua
 {
 	name = "rivals laugh",
-	set = "stadium",           -- town, night, stadium, space, beach, sky or summit (kit/Sets.luau)
+	set = "stadium",           -- town, night, stadium, space, beach, sky, summit, park, flight or training (kit/Sets.luau)
 	lighting = "dusk",         -- optional: day, dusk, night, skyday, skynight, sunrise, skyhorror, party...
 	duration = 3.5,            -- seconds
 	actors = {
@@ -114,6 +114,8 @@ Where to look things up:
 - `kit/Sets.luau`: the four sets and where each one's origin is. All positions in a shot are relative to it.
 - `kit/Cam.luau`: camera moves. `cuts` is several quick cuts inside one shot (a shot of its own must last over half a second to be found in the recording).
 - `kit/Props.luau`: balls (also `look = "rock"` or `"meteor"`), signs, broom, planets, clouds, party lights, sky barrier. Any prop can carry a `meter`.
+- `kit/Hud.luau`: things from the Power Kick game drawn on screen, used as actions: `bar` (the shot bar with the needle and green spot), `zone` (the zone's name), `trade`, `upgrades`, `board` (leaderboard), `count` and `say` (big words).
+- `kit/Bits.luau`: ready-made shots for Power Kick videos: `huss` (three training kicks on three husses), `grind`, `kick` (with the shot bar), `flight` (the ball through the zones), `hatch` (the shaking silhouette that cracks open), and `tag`/`name` for words over a head.
 - `kit/Fx.luau`: the effects (auras, lightning, rings, trails). `tools/sfx.py`: the sound effects.
 
 Framing: the picture is narrow, so keep actors within about 5 studs of the centre line at 15 studs from the camera. Field of view is vertical; 55 to 70 works well.
@@ -135,7 +137,7 @@ python3 tools/look.py ../output/YourVideo.mp4 out/grid.png --grid 11 11.5 12
 
 Read off the middle of the head (x) and its top (y), and put them in the edit: `TAGS = {"Pessi": [[11, 325, 370], [11.5, 300, 270], [12, 290, 250]]}`. The name glides between the points. Times in the edit are before any `CUT`.
 
-Key words can be yellow in the subtitles: `YELLOW = ["one million meters", "infinity"]`.
+Key words can be yellow in the subtitles: `YELLOW = ["one million meters", "infinity"]`. `CYAN = ["goat zone"]` does the same in cyan.
 
 ## Voice-overs
 Write the script in short lines, paste it into a voice site (fish.audio and ElevenLabs both work), and save the MP3 in `out/in/`. Then:
