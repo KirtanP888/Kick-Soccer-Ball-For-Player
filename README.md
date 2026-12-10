@@ -17,10 +17,11 @@ The whole video kit (sets, characters, font and sizes, one-command editing) is i
 - `src/shared/Cosmetics.luau`: ball skins, trails, celebrations, name tags and plot themes, with prices.
 - `src/server/Main.server.luau`: kicking, catching, runners, income, upgrades, selling, saving, Coins, cosmetics, matches and ranked trophies.
 - `src/server/Shop.luau`: Robux game passes and developer product receipts.
+- `src/server/Rivals.luau`: finds real players from other servers to face in ranked (by trophies and team OVR, played by their saved squad).
 - `src/server/Leaderboards.luau`: global leaderboards (OrderedDataStores) and the boards behind the plots.
 - `src/client/Main.client.luau`: HUD, shot bar, ball flight, camera, reveal popups, upgrades, squad, index, settings, daily reward and hints.
 - `src/client/TrainingUi.luau` + `src/shared/Training.luau`: the training ground (penalties and free kicks for cash; rewards, ball refill and shot odds are in the shared file).
-- `src/client/QuestsUi.luau`: the Quests page (claim daily quests and lifetime milestones; the tracks are `Config.Lifetime`).
+- `src/client/QuestsUi.luau`: the Quests page (claim daily and weekly quests and lifetime milestones; the sets are `Config.QuestSets`, the tracks `Config.Lifetime`).
 - `src/client/Mystery.luau`: the catch reveal (silhouette grows and shakes harder for rarer players, cracks open, then the player knee-slides in).
 - `src/client/LeaveScreen.luau`: the rainbow reminder behind the Escape menu.
 - `src/client/Shop.luau`: the Shop panel. `src/client/MatchUi.luau`: matches, ranked and the leaderboard tab.

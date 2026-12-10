@@ -286,6 +286,7 @@ function Match.Pack(team)
 		rating = team.rating,
 		players = players,
 		league = team.league, -- trophy league index, for the badge on the scoreboard
+		real = team.real, -- a real player's squad from another server
 	}
 end
 

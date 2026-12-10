@@ -227,12 +227,12 @@ function Config.Shot(levels, meter: number, jitter: number)
 end
 
 -- Seconds in the air, and seconds bouncing and rolling after that.
--- Both grow slower and slower so a 30,000-stud kick is a long hang time, not a minute.
--- Past ~5,000 studs the ball just flies faster: a 150,000-stud GOAT Zone kick hangs for
--- about 5 s, not 7 (the chase camera rides along with it, so it reads as raw speed).
+-- A longer kick is a faster ball, not a longer wait: hang time grows up to ~500 studs (2.3 s)
+-- and then barely moves, so a 150,000-stud GOAT Zone kick still lands in under 3 s. The
+-- chase camera is carried along with the ball, so it reads as raw speed.
 function Config.FlightTime(carry: number): number
 	local l = math.log(1 + carry / 150)
-	return 1.0 + 0.85 * math.min(l, 3.6) + 0.3 * math.max(0, l - 3.6)
+	return 1.0 + 0.85 * math.min(l, 1.5) + 0.1 * math.max(0, l - 1.5)
 end
 
 function Config.FlightHeight(carry: number): number
@@ -242,7 +242,7 @@ end
 function Config.RollTime(carry: number, roll: number): number
 	-- Leaves the first bounce at the speed it landed, then slows down evenly
 	local landSpeed = carry / Config.FlightTime(carry)
-	return math.clamp(2 * roll / math.max(landSpeed, 1), 0.7, 2.4)
+	return math.clamp(2 * roll / math.max(landSpeed, 1), 0.7, 1.5)
 end
 
 -- Rebirth: resets cash, upgrades and squad for a permanent income boost.
@@ -325,8 +325,8 @@ Config.FeatureTips = {
 		title = "MATCHES",
 		lines = {
 			"Your squad plays for you: the better your players, the higher your team OVR.",
-			"Ranked wins earn trophies. Climb leagues for bonus income, but losses drop you.",
-			"Beat AI clubs for cash and Coins, or challenge someone in the server.",
+			"Ranked plays real squads from any server. Win trophies for bonus income!",
+			"Beat AI clubs for cash: a club at your level pays far more than an easy one.",
 		},
 	},
 }
@@ -384,21 +384,135 @@ Config.Quests = {
 Config.QuestKinds = { "kick", "rare", "new", "distance", "win", "far" }
 Config.QuestsPerDay = 3
 Config.QuestCoins = 10
-Config.QuestCashSeconds = 300
-Config.QuestCashMin = 500
+Config.QuestCashSeconds = 600
+Config.QuestCashMin = 2000
 Config.QuestAllBonusCoins = 20
+Config.QuestAllBonusSeconds = 900 -- the bonus for finishing all three pays cash too
 
--- The three quest kinds for a player on a day (the same every time it's asked)
-function Config.QuestsFor(userId: number, day: number): { string }
-	local r = Random.new((userId % 1000003) * 7919 + day)
-	local pool = table.clone(Config.QuestKinds)
+local function pickQuests(kinds: { string }, count: number, seed: number): { string }
+	local r = Random.new(seed)
+	local pool = table.clone(kinds)
 	local out = {}
-	for _ = 1, Config.QuestsPerDay do
+	for _ = 1, count do
 		local i = r:NextInteger(1, #pool)
 		table.insert(out, table.remove(pool, i))
 	end
 	return out
 end
+
+-- The three quest kinds for a player on a day (the same every time it's asked)
+function Config.QuestsFor(userId: number, day: number): { string }
+	return pickQuests(Config.QuestKinds, Config.QuestsPerDay, (userId % 1000003) * 7919 + day)
+end
+
+-- Weekly quests: four bigger ones a week, picked per player, reset Monday 00:00 UTC.
+Config.WeeklyQuests = {
+	kick = {
+		text = "Kick the ball %d times",
+		goal = function()
+			return 300
+		end,
+	},
+	rare = {
+		text = "Catch %d Rare or better players",
+		goal = function()
+			return 50
+		end,
+	},
+	epic = {
+		text = "Catch %d Epic or better players",
+		goal = function()
+			return 8
+		end,
+	},
+	new = {
+		text = "Catch %d players you've never had",
+		goal = function()
+			return 75
+		end,
+	},
+	distance = {
+		text = "Kick a total of %s studs",
+		goal = function(info)
+			return Config.Quests.distance.goal({ reach = info.reach * 8 })
+		end,
+		studs = true,
+	},
+	win = {
+		text = "Win %d matches",
+		goal = function()
+			return 12
+		end,
+	},
+	ranked = {
+		text = "Play %d ranked matches",
+		goal = function()
+			return 10
+		end,
+	},
+	goals = {
+		text = "Score %d training goals",
+		goal = function()
+			return 40
+		end,
+	},
+	daily = {
+		text = "Finish %d daily quests",
+		goal = function()
+			return 10
+		end,
+	},
+}
+Config.WeeklyQuestKinds = { "kick", "rare", "epic", "new", "distance", "win", "ranked", "goals", "daily" }
+Config.QuestsPerWeek = 4
+
+function Config.WeeklyQuestsFor(userId: number, week: number): { string }
+	return pickQuests(Config.WeeklyQuestKinds, Config.QuestsPerWeek, (userId % 1000003) * 6101 + week)
+end
+
+-- Both quest sets in one shape, so the server runs them with the same code.
+-- field: where the set lives in the save data. period / endsAt: which day or week it is, and
+-- the os.time() it ends. Each quest pays coins + cash worth cashSeconds of income (at least
+-- cashMin); finishing the whole set pays the bonus on top.
+Config.QuestSets = {
+	daily = {
+		field = "quests",
+		title = "QUEST COMPLETE! ",
+		defs = Config.Quests,
+		count = Config.QuestsPerDay,
+		kindsFor = Config.QuestsFor,
+		period = function(now: number): number
+			return now // 86400
+		end,
+		endsAt = function(day: number): number
+			return (day + 1) * 86400
+		end,
+		coins = Config.QuestCoins,
+		cashSeconds = Config.QuestCashSeconds,
+		cashMin = Config.QuestCashMin,
+		bonusCoins = Config.QuestAllBonusCoins,
+		bonusSeconds = Config.QuestAllBonusSeconds,
+	},
+	weekly = {
+		field = "weekly",
+		title = "WEEKLY QUEST COMPLETE! ",
+		defs = Config.WeeklyQuests,
+		count = Config.QuestsPerWeek,
+		kindsFor = Config.WeeklyQuestsFor,
+		-- 1 January 1970 was a Thursday, so shift by 3 days to turn over on Mondays
+		period = function(now: number): number
+			return (now // 86400 + 3) // 7
+		end,
+		endsAt = function(week: number): number
+			return ((week + 1) * 7 - 3) * 86400
+		end,
+		coins = 50,
+		cashSeconds = 30 * 60,
+		cashMin = 15000,
+		bonusCoins = 150,
+		bonusSeconds = 60 * 60,
+	},
+}
 
 -- Career titles earned by rebirthing, shown over your head. Past the last one the GOAT
 -- just keeps counting.
@@ -429,22 +543,39 @@ function Config.RebirthTitle(rebirths: number?): (string, Color3)
 	return string.format("%s #%d", last.name, n - #list + 1), last.color
 end
 
--- Friendlies against AI clubs: cash plus a couple of Coins, no trophies.
+-- Friendlies against AI clubs: cash plus a couple of Coins, no trophies. `reward` is the
+-- least a win pays; see Config.MatchWinCash for the share that grows with your income.
 Config.MatchOpponents = {
-	{ name = "Sunday Strollers", ovr = 50, reward = 120, color = Color3.fromRGB(150, 150, 150) },
-	{ name = "Pub Rovers FC", ovr = 57, reward = 400, color = Color3.fromRGB(120, 200, 120) },
-	{ name = "Lower League Lads", ovr = 63, reward = 1500, color = Color3.fromRGB(90, 220, 90) },
-	{ name = "Mid-Table Mediocrity", ovr = 69, reward = 6000, color = Color3.fromRGB(60, 150, 255) },
-	{ name = "Europa Nights", ovr = 75, reward = 25000, color = Color3.fromRGB(180, 80, 255) },
-	{ name = "Champions Elite", ovr = 80, reward = 100000, color = Color3.fromRGB(255, 195, 40) },
-	{ name = "Galacticoz XI", ovr = 85, reward = 400000, color = Color3.fromRGB(255, 60, 100) },
-	{ name = "All-Time Legends XI", ovr = 90, reward = 1600000, color = Color3.fromRGB(0, 255, 230) },
+	{ name = "Sunday Strollers", ovr = 50, reward = 240, color = Color3.fromRGB(150, 150, 150) },
+	{ name = "Pub Rovers FC", ovr = 57, reward = 800, color = Color3.fromRGB(120, 200, 120) },
+	{ name = "Lower League Lads", ovr = 63, reward = 3000, color = Color3.fromRGB(90, 220, 90) },
+	{ name = "Mid-Table Mediocrity", ovr = 69, reward = 12000, color = Color3.fromRGB(60, 150, 255) },
+	{ name = "Europa Nights", ovr = 75, reward = 50000, color = Color3.fromRGB(180, 80, 255) },
+	{ name = "Champions Elite", ovr = 80, reward = 200000, color = Color3.fromRGB(255, 195, 40) },
+	{ name = "Galacticoz XI", ovr = 85, reward = 800000, color = Color3.fromRGB(255, 60, 100) },
+	{ name = "All-Time Legends XI", ovr = 90, reward = 3200000, color = Color3.fromRGB(0, 255, 230) },
 }
 Config.MatchCooldown = 25
 Config.MatchDuration = 26 -- seconds the match viewer plays for
-Config.PvpRewardSeconds = 90 -- PvP winner gets this many seconds of the richer player's income
+Config.PvpRewardSeconds = 120 -- PvP winner gets this many seconds of the richer player's income
 Config.YouthOvr = 40 -- filler when a squad has fewer than 11 players
 Config.FriendlyWinCoins = 2
+Config.MatchDrawShare = 0.35 -- of a win's cash
+Config.MatchLossShare = 0.1
+Config.MatchWinSeconds = 90 -- a win over a club at your own level pays this much income...
+Config.MatchSecondsPerOvr = 0.125 -- ...this share more (or less) per OVR they're above (below) you
+Config.RankedCashMin = 1000
+Config.RankedWinSeconds = 100
+Config.RankedDrawSeconds = 40
+Config.RankedLossSeconds = 15
+
+-- Cash for beating an AI club. The income part shrinks fast against clubs below your level,
+-- so a fair fight always pays better than farming an easy one.
+-- income already counts every bonus; cashMult (the 2x Cash pass) is for the flat part.
+function Config.MatchWinCash(opp, myOvr: number, income: number, cashMult: number): number
+	local share = math.clamp(1 + Config.MatchSecondsPerOvr * (opp.ovr - myOvr), 0.05, 1.5)
+	return math.floor(math.max(opp.reward * cashMult, income * Config.MatchWinSeconds * share))
+end
 
 -- Carry of a full-power (non-PERFECT) kick. Early Kick Power levels add about 13% each;
 -- the gains shrink toward PowerSoftCap, then late levels keep adding PowerLateGain of
@@ -738,7 +869,7 @@ end
 -- Reward for reaching goal number `tier` of a lifetime track
 function Config.LifetimeReward(tier: number, income: number): (number, number)
 	local coins = 15 + 10 * (tier - 1)
-	local cash = math.floor(math.max(500 * tier, income * 60 * tier))
+	local cash = math.floor(math.max(1000 * tier, income * 90 * tier))
 	return coins, cash
 end
 Config.ClubCompleteCoins = 50 -- every player of a club (3+ players) discovered
@@ -750,21 +881,22 @@ Config.LeagueCompleteCoins = 500 -- every player of a roster league discovered
 ------------------------------------------------------------------------
 
 -- min: trophies needed. income: passive income bonus. winCoins: Coins per ranked win.
--- ghostOvr: team rating of AI ("ghost") opponents at the bottom of the league.
+-- ghostOvr: team rating of AI ("ghost") opponents at the bottom of the league (a squad gets
+-- to OVR 77 in its first quarter hour, 83 in a couple of hours and 88 in about 30).
 -- promo: one-time Coins (and cosmetic) the first time you reach it.
 Config.TrophyLeagues = {
-	{ name = "Sunday League", icon = "🍊", min = 0, income = 0, winCoins = 3, ghostOvr = 50, promo = 0 },
-	{ name = "Lower Leagues", icon = "🥉", min = 50, income = 0.05, winCoins = 5, ghostOvr = 57, promo = 25 },
-	{ name = "Pro League", icon = "🥈", min = 150, income = 0.1, winCoins = 8, ghostOvr = 63, promo = 50 },
-	{ name = "Top Flight", icon = "🥇", min = 350, income = 0.15, winCoins = 12, ghostOvr = 69, promo = 100 },
-	{ name = "Europa", icon = "🟠", min = 700, income = 0.2, winCoins = 16, ghostOvr = 74, promo = 200 },
+	{ name = "Sunday League", icon = "🍊", min = 0, income = 0, winCoins = 3, ghostOvr = 64, promo = 0 },
+	{ name = "Lower Leagues", icon = "🥉", min = 50, income = 0.05, winCoins = 5, ghostOvr = 70, promo = 25 },
+	{ name = "Pro League", icon = "🥈", min = 150, income = 0.1, winCoins = 8, ghostOvr = 75, promo = 50 },
+	{ name = "Top Flight", icon = "🥇", min = 350, income = 0.15, winCoins = 12, ghostOvr = 79, promo = 100 },
+	{ name = "Europa", icon = "🟠", min = 700, income = 0.2, winCoins = 16, ghostOvr = 82, promo = 200 },
 	{
 		name = "Champions League",
 		icon = "⭐",
 		min = 1200,
 		income = 0.27,
 		winCoins = 22,
-		ghostOvr = 79,
+		ghostOvr = 84,
 		promo = 350,
 		cosmetic = "ball_starball",
 	},
@@ -774,7 +906,7 @@ Config.TrophyLeagues = {
 		min = 2000,
 		income = 0.34,
 		winCoins = 30,
-		ghostOvr = 83,
+		ghostOvr = 87,
 		promo = 600,
 		cosmetic = "trail_ballondor",
 	},
@@ -784,7 +916,7 @@ Config.TrophyLeagues = {
 		min = 3500,
 		income = 0.4,
 		winCoins = 40,
-		ghostOvr = 87,
+		ghostOvr = 90,
 		promo = 1000,
 		cosmetic = "tag_goat",
 	},
@@ -815,17 +947,33 @@ function Config.TrophyLeagueFor(trophies: number): number
 end
 
 -- Team rating of a ghost opponent at this trophy count: rises smoothly through each league,
--- so your trophies settle where your squad's OVR belongs.
-function Config.GhostOvr(trophies: number): number
+-- so your trophies settle where your squad's OVR belongs. With your own OVR given, a ghost is
+-- never a walkover (a strong squad still climbs, but wins about 6 in 10) and never hopeless.
+-- The first league, where new squads start, never goes above your own level.
+Config.GhostMaxBelow = 2
+Config.GhostMaxAbove = 4
+function Config.GhostOvr(trophies: number, myOvr: number?): number
 	local i = Config.TrophyLeagueFor(trophies)
 	local l = Config.TrophyLeagues[i]
 	local nextL = Config.TrophyLeagues[i + 1]
-	if not nextL then
-		return math.min(95, l.ghostOvr + (trophies - l.min) / 400)
+	local ovr
+	if nextL then
+		local a = (trophies - l.min) / (nextL.min - l.min)
+		ovr = l.ghostOvr + (nextL.ghostOvr - l.ghostOvr) * a
+	else
+		ovr = math.min(96, l.ghostOvr + (trophies - l.min) / 400)
 	end
-	local a = (trophies - l.min) / (nextL.min - l.min)
-	return l.ghostOvr + (nextL.ghostOvr - l.ghostOvr) * a
+	if myOvr then
+		local above = if i == 1 then 0 else Config.GhostMaxAbove
+		ovr = math.clamp(ovr, myOvr - Config.GhostMaxBelow, myOvr + above)
+	end
+	return ovr
 end
+
+-- Ranked also plays real players from other servers (server/Rivals.luau) when their squad is
+-- in this range around yours.
+Config.RivalMaxBelow = 3
+Config.RivalMaxAbove = 6
 
 -- Elo-style trophy change. score: 1 win, 0.5 draw, 0 loss.
 function Config.TrophyDelta(mine: number, theirs: number, score: number, ghost: boolean?): number

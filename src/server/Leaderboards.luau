@@ -40,6 +40,8 @@ local function nameFor(userId: number): string
 	return names[userId]
 end
 
+Leaderboards.NameFor = nameFor
+
 local function buildSurface(part: BasePart, title: string)
 	local accent = part:GetAttribute("Accent") or Color3.new(1, 1, 1)
 	local sg = Instance.new("SurfaceGui")
