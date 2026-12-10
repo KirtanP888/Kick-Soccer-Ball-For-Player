@@ -455,8 +455,18 @@ local function cardFor(pad: number, id: number, golden: boolean)
 	}
 end
 
+-- Offers still on their way to the server. Until it has answered them all, its messages
+-- describe older picks, so quick taps would undo each other if myOffer followed them.
+local sending = 0
+local drawWindow
+
 local function sendOffer()
+	sending += 1
 	call("offer", myOffer)
+	sending -= 1
+	if sending == 0 then
+		drawWindow()
+	end
 end
 
 local function toggleKey(key: string)
@@ -473,7 +483,7 @@ local function toggleKey(key: string)
 	sendOffer()
 end
 
-local function drawWindow()
+function drawWindow()
 	if not state then
 		return
 	end
@@ -484,9 +494,13 @@ local function drawWindow()
 	clear(theirGrid)
 	clear(squadScroll)
 	local give, get = 0, 0
-	myOffer = {}
+	if sending == 0 then
+		myOffer = {}
+		for _, c in state.mine do
+			table.insert(myOffer, c.key)
+		end
+	end
 	for i, c in state.mine do
-		table.insert(myOffer, c.key)
 		give += c.income
 		playerCard(c, mineGrid, i, function()
 			toggleKey(c.key)

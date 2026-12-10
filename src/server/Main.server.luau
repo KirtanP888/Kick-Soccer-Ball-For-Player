@@ -16,6 +16,7 @@ local Cosmetics = require(Shared.Cosmetics)
 local MapBuilder = require(script.Parent.MapBuilder)
 local Match = require(script.Parent.Match)
 local Shop = require(script.Parent.Shop)
+local Trading = require(script.Parent.Trading)
 local Leaderboards = require(script.Parent.Leaderboards)
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
@@ -639,6 +640,7 @@ end
 
 function pushData(st)
 	Remotes.DataChanged:FireClient(st.player, snapshot(st))
+	Trading.SquadChanged(st.player)
 	st.offline = nil
 end
 
@@ -962,7 +964,8 @@ local function weakestPad(st)
 	local worst, worstIncome = nil, math.huge
 	for key, s in st.data.squad do
 		local inc = Roster.Income(s.id, s.golden)
-		if inc < worstIncome then
+		-- Never someone on the trade table (server/Trading.luau)
+		if inc < worstIncome and not (st.onTable and st.onTable[key]) then
 			worst, worstIncome = tonumber(key), inc
 		end
 	end
@@ -1253,7 +1256,7 @@ end
 
 Players.PlayerAdded:Connect(onPlayerAdded)
 Players.PlayerRemoving:Connect(onPlayerRemoving)
-require(script.Parent.Trading).Init({
+Trading.Init({
 	states = states,
 	allow = allow,
 	notify = notify,

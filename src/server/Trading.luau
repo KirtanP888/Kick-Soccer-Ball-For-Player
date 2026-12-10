@@ -87,6 +87,21 @@ local function push(t)
 	end
 end
 
+-- Keeps st.onTable in step: the squad keys a full squad's catch must not sell to make room
+-- (Main.server weakestPad)
+local function hold(t)
+	for _, p in { t.a, t.b } do
+		local st = api.states[p]
+		if st then
+			local keys = {}
+			for _, key in t.offer[p] do
+				keys[key] = true
+			end
+			st.onTable = if t.closed then nil else keys
+		end
+	end
+end
+
 local function close(t, why: string?)
 	for _, p in { t.a, t.b } do
 		if trades[p] == t then
@@ -97,6 +112,7 @@ local function close(t, why: string?)
 		end
 	end
 	t.closed = true
+	hold(t)
 end
 
 -- Squad keys that can go on the table: in the squad and not still running home
@@ -117,8 +133,8 @@ local function squadSize(st): number
 	return n
 end
 
--- Moves the offered players across. Returns an error message if it can't.
-local function swap(t): string?
+-- Why these offers can't be swapped right now (nil = they can)
+local function problem(t): string?
 	local sa, sb = api.states[t.a], api.states[t.b]
 	if not sa or not sb or not sa.loaded or not sb.loaded then
 		return "Someone left"
@@ -128,9 +144,9 @@ local function swap(t): string?
 		return "Nothing to trade"
 	end
 	-- Still the same players that were put on the table (not sold and replaced since)
-	for _, side in { { sa, outA, t.ids[t.a] }, { sb, outB, t.ids[t.b] } } do
+	for _, side in { { sa, outA, t.picks[t.a] }, { sb, outB, t.picks[t.b] } } do
 		for _, key in side[2] do
-			if not tradable(side[1], key) or side[1].data.squad[key].id ~= side[3][key] then
+			if not tradable(side[1], key) or side[1].data.squad[key] ~= side[3][key] then
 				return "A player in the offer is gone"
 			end
 		end
@@ -141,6 +157,19 @@ local function swap(t): string?
 	if squadSize(sb) - #outB + #outA > api.slotCount(sb) then
 		return t.b.DisplayName .. " doesn't have room in their squad"
 	end
+	return nil
+end
+
+-- Moves the offered players across. Returns an error message if it can't.
+local function swap(t): string?
+	local why = problem(t)
+	if why then
+		return why
+	end
+	local sa, sb = api.states[t.a], api.states[t.b]
+	local outA, outB = t.offer[t.a], t.offer[t.b]
+	-- Squads before the swap, so a failure half way can't lose anyone
+	local backup = { [sa] = table.clone(sa.data.squad), [sb] = table.clone(sb.data.squad) }
 	local function take(st, keys)
 		local out = {}
 		for _, key in keys do
@@ -162,12 +191,36 @@ local function swap(t): string?
 			st.data.discovered[s.id] = true
 		end
 	end
-	local fromA, fromB = take(sa, outA), take(sb, outB)
-	give(sa, fromB)
-	give(sb, fromA)
+	local ok, err = pcall(function()
+		local fromA, fromB = take(sa, outA), take(sb, outB)
+		give(sa, fromB)
+		give(sb, fromA)
+	end)
+	if not ok then
+		warn("[Trading] swap failed:", err)
+		for st, squad in backup do
+			st.data.squad = squad
+		end
+		for _, st in { sa, sb } do
+			for idx, rig in st.rigs do
+				if not st.data.squad[tostring(idx)] then
+					rig.model:Destroy()
+					st.rigs[idx] = nil
+				end
+			end
+			pcall(api.layoutSquad, st)
+			api.pushData(st)
+		end
+		return "Trade failed, nobody lost anyone. Try again"
+	end
 	for _, st in { sa, sb } do
-		api.recomputeIncome(st)
-		api.layoutSquad(st)
+		local okL, errL = pcall(function()
+			api.recomputeIncome(st)
+			api.layoutSquad(st)
+		end)
+		if not okL then
+			warn("[Trading] layout after swap failed:", errL)
+		end
 		api.pushData(st)
 		task.spawn(api.saveData, st.player)
 	end
@@ -181,8 +234,22 @@ local function unready(t)
 	t.version += 1
 end
 
+-- Nothing moved: un-readies both and tells them why
+local function refuse(t, why: string)
+	unready(t)
+	push(t)
+	for _, p in { t.a, t.b } do
+		api.notify(p, why, Color3.fromRGB(255, 120, 120))
+	end
+end
+
 local function tryStart(t)
 	if not (t.ready[t.a] and t.ready[t.b]) then
+		return
+	end
+	local why = problem(t)
+	if why then
+		refuse(t, why)
 		return
 	end
 	local version = t.version
@@ -192,13 +259,11 @@ local function tryStart(t)
 		if t.closed or t.version ~= version then
 			return
 		end
+		t.swapping = true
 		local err = swap(t)
+		t.swapping = false
 		if err then
-			unready(t)
-			push(t)
-			for _, p in { t.a, t.b } do
-				api.notify(p, err, Color3.fromRGB(255, 120, 120))
-			end
+			refuse(t, err)
 			return
 		end
 		local gotA, gotB = #t.offer[t.b], #t.offer[t.a]
@@ -272,7 +337,7 @@ local function handle(player, action, arg)
 			a = from,
 			b = player,
 			offer = { [from] = {}, [player] = {} },
-			ids = { [from] = {}, [player] = {} },
+			picks = { [from] = {}, [player] = {} }, -- [key] = the squad entry that was offered
 			ready = {},
 			version = 0,
 		}
@@ -291,14 +356,16 @@ local function handle(player, action, arg)
 			return false
 		end
 		local keys, seen = {}, {}
-		local refused = false
+		local refused = nil
 		for _, key in arg do
 			if #keys >= MAX_OFFER then
 				break
 			end
-			if tradable(st, key) and not seen[key] then
+			if type(key) == "string" and st.data.squad[key] and not tradable(st, key) then
+				refused = Roster.ById[st.data.squad[key].id].name .. " is still running home, try again in a moment"
+			elseif tradable(st, key) and not seen[key] then
 				if blocked(st, key) then
-					refused = true
+					refused = "Players caught with paid luck can't be traded in your region"
 					continue
 				end
 				seen[key] = true
@@ -306,14 +373,15 @@ local function handle(player, action, arg)
 			end
 		end
 		t.offer[player] = keys
-		t.ids[player] = {}
+		t.picks[player] = {}
 		for _, key in keys do
-			t.ids[player][key] = st.data.squad[key].id
+			t.picks[player][key] = st.data.squad[key]
 		end
+		hold(t)
 		unready(t)
 		push(t)
 		if refused then
-			return false, "Players caught with paid luck can't be traded in your region"
+			return false, refused
 		end
 		return true
 	elseif action == "ready" then
@@ -335,6 +403,30 @@ local function handle(player, action, arg)
 		return true
 	end
 	return false
+end
+
+-- Main.server calls this whenever a squad may have changed. Anyone on the table who was sold
+-- (or whose slot now holds somebody else) comes off it, and both sides have to ready up again.
+function Trading.SquadChanged(player)
+	local t = trades[player]
+	local st = t and api.states[player]
+	if not st or t.swapping then
+		return
+	end
+	local keys = {}
+	for _, key in t.offer[player] do
+		if st.data.squad[key] == t.picks[player][key] then
+			table.insert(keys, key)
+		end
+	end
+	if #keys == #t.offer[player] then
+		return
+	end
+	t.offer[player] = keys
+	hold(t)
+	unready(t)
+	push(t)
+	api.notify(other(t, player), player.DisplayName .. "'s offer changed", Color3.fromRGB(255, 160, 120))
 end
 
 -- deps: states, allow, notify, slotCount, freePad, recomputeIncome, layoutSquad, pushData,
