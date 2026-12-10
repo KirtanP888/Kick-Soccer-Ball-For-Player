@@ -649,4 +649,133 @@ function Fx.eyes(ctx, actor, color)
 	bit(0, -0.24, 0.42, 0.07, 0, DARK)
 end
 
+-- Dollar bills float up from where() and spin away
+function Fx.cash(ctx, where, o)
+	local t0, nextT = ctx.t, 0
+	local size, up = o.size or 1, o.up or 6
+	ctx:every(function()
+		if ctx.t - t0 > o.time then
+			return true
+		end
+		if ctx.t < nextT then
+			return false
+		end
+		nextT = ctx.t + (o.every or 0.2)
+		local bill = Util.part({ Name = "Bill", Size = Vector3.new(1.5, 0.8, 0.06) * size, Color = Color3.fromRGB(70, 205, 95), CastShadow = false, Parent = ctx.folder })
+		for _, face in { Enum.NormalId.Front, Enum.NormalId.Back } do
+			local gui = Instance.new("SurfaceGui")
+			gui.Face = face
+			gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+			gui.PixelsPerStud = 70 / size
+			gui.LightInfluence = 0
+			gui.Parent = bill
+			local l = Instance.new("TextLabel")
+			l.Size = UDim2.fromScale(1, 1)
+			l.BackgroundColor3 = Color3.fromRGB(70, 205, 95)
+			l.BorderSizePixel = 6
+			l.BorderColor3 = Color3.fromRGB(210, 255, 215)
+			l.Text = "$"
+			l.TextSize = 54
+			l.FontFace = Font.new("rbxasset://fonts/families/FredokaOne.json")
+			l.TextColor3 = Color3.new(1, 1, 1)
+			l.Parent = gui
+		end
+		local from = where() + Vector3.new(math.random() * 3 - 1.5, 0, math.random() * 3 - 1.5) * (o.spread or 1)
+		local born, turn, drift = ctx.t, math.random() * 6, Vector3.new(math.random() - 0.5, 0, math.random() - 0.5) * 3
+		ctx:every(function()
+			local a = (ctx.t - born) / 1.3
+			bill.CFrame = CFrame.new(from + drift * a + Vector3.new(0, up * Util.ease("out", a), 0)) * CFrame.Angles(0.35 * math.sin(a * 9), turn + a * 5, 0.3 * math.sin(a * 7 + 1))
+			if a >= 1 then
+				bill:Destroy()
+			end
+			return a >= 1
+		end)
+		return false
+	end)
+end
+
+-- Jagged glowing cracks running out over the ground
+function Fx.crack(ctx, pos: Vector3, o)
+	local color, size, time = Util.color(o.color or "cyan"), o.size or 16, o.time or 0.6
+	local rng = Random.new(o.seed or 5)
+	local t0, pieces = ctx.t, {}
+	local arms = o.arms or 9
+	for k = 1, arms do
+		local dir = k / arms * 6.283 + rng:NextNumber(-0.25, 0.25)
+		local at = pos + Vector3.new(0, 0.12, 0)
+		local steps = 6
+		for j = 1, steps do
+			local bend = dir + rng:NextNumber(-0.65, 0.65)
+			local len = size / steps * rng:NextNumber(0.75, 1.25)
+			local to = at + Vector3.new(math.cos(bend), 0, math.sin(bend)) * len
+			table.insert(pieces, { at, to, j / steps, (1.1 - j / steps) * (o.width or 0.9) + 0.12 })
+			at = to
+		end
+	end
+	ctx:every(function()
+		local a = (ctx.t - t0) / time
+		for i = #pieces, 1, -1 do
+			local p = pieces[i]
+			if a >= p[3] - 0.15 then
+				for j, look in { { 1, color }, { 1.9, Color3.fromRGB(6, 10, 18) } } do
+					Util.part({ Name = "Crack", Size = Vector3.new(p[4] * look[1], 0.1, (p[2] - p[1]).Magnitude + p[4] * 0.6), CFrame = CFrame.lookAt((p[1] + p[2]) / 2 - Vector3.new(0, (j - 1) * 0.06, 0), p[2]), Color = look[2], Material = if j == 1 then Enum.Material.Neon else Enum.Material.SmoothPlastic, CastShadow = false, Parent = ctx.folder })
+				end
+				table.remove(pieces, i)
+			end
+		end
+		return #pieces == 0
+	end)
+end
+
+-- Beams of light bursting out of a point
+function Fx.rays(ctx, pos: Vector3, o)
+	local color, size, time = Util.color(o.color or "cyan"), o.size or 26, o.time or 1
+	local rng = Random.new(8)
+	local t0, rays = ctx.t, {}
+	for i = 1, o.count or 16 do
+		local dir = Vector3.new(rng:NextNumber(-1, 1), rng:NextNumber(0.15, 1.1), rng:NextNumber(-0.6, 0.6)).Unit
+		rays[i] = { Util.part({ Name = "Ray", Size = Vector3.one * 0.1, Color = color:Lerp(Color3.new(1, 1, 1), 0.35), Material = Enum.Material.Neon, Transparency = 0.45, CastShadow = false, Parent = ctx.folder }), dir, rng:NextNumber(0.25, 0.9), rng:NextNumber(0, 0.35) }
+	end
+	ctx:every(function()
+		local a = (ctx.t - t0) / time
+		for _, r in rays do
+			local g = Util.ease("out", math.clamp((a - r[4]) * 2, 0, 1))
+			local w = r[3] * (0.8 + 0.4 * math.sin(ctx.t * 20 + r[3] * 30))
+			r[1].Size = Vector3.new(w, w, math.max(size * g, 0.05))
+			r[1].CFrame = CFrame.lookAt(pos + r[2] * size * g / 2, pos + r[2] * size * 2)
+			r[1].Transparency = if a < 0.8 then 0.45 else 0.45 + 0.55 * math.clamp((a - 0.8) * 5, 0, 1)
+		end
+		if a >= 1 then
+			for _, r in rays do
+				r[1]:Destroy()
+			end
+		end
+		return a >= 1
+	end)
+end
+
+-- Thick smoke around a spot for `time` seconds, then it clears
+function Fx.smoke(ctx, pos: Vector3, o)
+	local color, size = Util.color(o.color or "cyan"), o.size or 8
+	local holder = Util.part({ Name = "Smoke", Size = Vector3.new(size * 1.6, 1, size), Position = pos + Vector3.new(0, 1, 0), Transparency = 1, CastShadow = false, Parent = ctx.folder })
+	local pe = Instance.new("ParticleEmitter")
+	pe.Texture = "rbxasset://textures/particles/smoke_main.dds"
+	pe.Color = ColorSequence.new(color:Lerp(Color3.new(1, 1, 1), 0.2))
+	pe.LightEmission = 0.35
+	pe.LightInfluence = 0.3
+	pe.Rate = o.rate or 70
+	pe.Lifetime = NumberRange.new(0.8, 1.4)
+	pe.Speed = NumberRange.new(2, 6)
+	pe.SpreadAngle = Vector2.new(70, 70)
+	pe.RotSpeed = NumberRange.new(-40, 40)
+	pe.Rotation = NumberRange.new(0, 360)
+	pe.Size = NumberSequence.new(size * 0.5, size * 1.1)
+	pe.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.15, 0.25), NumberSequenceKeypoint.new(0.7, 0.45), NumberSequenceKeypoint.new(1, 1) })
+	pe.Parent = holder
+	pe:Emit(o.start or 25)
+	ctx:after(o.time or 1.5, function()
+		pe.Enabled = false
+	end)
+end
+
 return Fx

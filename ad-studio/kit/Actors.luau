@@ -146,6 +146,14 @@ function RIG_POSES.kneelPoint(t)
 	local k = Util.ease("inOut", t / 0.4)
 	return { bob = -1.05, legL = 1.25, legR = -1.2, lean = 0.12 - 0.15 * k, nod = -0.3 + 0.75 * k, armL = 0.5, armR = 2.45 * k }
 end
+-- Sliding on both knees, arms out
+function RIG_POSES.kneeSlide(t)
+	return { bob = -1.15, legL = -1.35, legR = -1.35, lean = -0.22, nod = 0.35, side = 1.05 + 0.08 * math.sin(t * 9), armL = 0.35, armR = 0.35 }
+end
+-- Arms crossed-ish, chin up: showing off
+function RIG_POSES.flex(t)
+	return { armL = 0.9, armR = 0.9, side = 0.75, nod = 0.25, lean = -0.1, bob = 0.04 * math.sin(t * 3) }
+end
 function RIG_POSES.jumpSpin()
 	return { raise = 0.7, legL = 0.5, legR = -0.3 }
 end
@@ -652,6 +660,10 @@ function Actor:update(_dt)
 	end
 
 	local root = self.base * CFrame.new(0, self.rootH + self.lift, 0) * CFrame.Angles(0, self.spin, 0)
+	if self.jitter and self.jitter > 0 then
+		root += Vector3.new(math.noise(t * 27, 3), math.noise(t * 27, 5) * 0.5, math.noise(t * 27, 7)) * self.jitter * 2
+		root *= CFrame.Angles(0, 0, math.noise(t * 19, 9) * self.jitter * 0.3)
+	end
 
 	if self.kind == "rig" then
 		local fn = RIG_POSES[self.mode] or RIG_POSES.idle

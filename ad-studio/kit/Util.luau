@@ -32,6 +32,9 @@ Util.COLORS = {
 	coal = Color3.fromRGB(52, 36, 34),
 	bronze = Color3.fromRGB(205, 127, 50),
 	black = Color3.fromRGB(0, 0, 0),
+	goat = Color3.fromRGB(0, 255, 230), -- the game's GOAT Zone and "The GOAT" title
+	mythic = Color3.fromRGB(255, 60, 130),
+	cash = Color3.fromRGB(95, 235, 120),
 }
 
 function Util.color(c): Color3

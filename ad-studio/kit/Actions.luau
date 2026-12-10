@@ -30,6 +30,12 @@
 --   fall       who, time?                    falls flat on their back
 --   hold       who, ball, time?              carry the ball in both hands (time: seconds to reach them);
 --                                            another hold, a kick or drop ends it. Use with anim "offer"
+--   hatch      who = { small, bigger, biggest }, steps = { s, s, s }, time, color?, shake?
+--                                            a dark glowing silhouette grows in jumps and shakes harder
+--                                            and harder (three hidden actors with silhouette = true)
+--   slide      who, to, time, after?         knee slide, grass flying
+--   cash       who|where, time, every?, size?, up?   dollar bills float up
+-- On the screen (kit/Hud.luau): bar, zone, trade, upgrades, board, count, say
 -- Ball
 --   drop       ball, to?, time?              let the ball fall to the ground (to: where)
 --   kick       who, ball, to, height, time, trail?, power?, rocket?, shockwave?, flash?, shake?
@@ -43,6 +49,9 @@
 --   explode    ball, color?                  bursts into pieces
 --   fly        ball, to, time, height?, from?  move a ball without a kick
 -- World
+--   crack      where, color, size, time      glowing cracks run over the ground
+--   rays       where, color, size, time      beams of light shoot out
+--   smoke      where, color, time, size?     thick smoke
 --   shockwave  where, color, size, time      pillar  where, color, height, radius, time
 --   burst      where, color, count, speed    strike  where, color   (lightning from the sky)
 --   storm      who|where, time, every?, radius?, color?  lightning strikes around a spot
@@ -604,6 +613,73 @@ end
 
 function A.lighting(_ctx, a)
 	Sets.light(a.preset)
+end
+
+function A.hatch(ctx, a)
+	local color = Util.color(a.color or "cyan")
+	local now
+	for i, name in a.who do
+		local actor = ctx:thing(name)
+		ctx:after(a.steps[i], function()
+			if now then
+				now:hide()
+			end
+			now = actor
+			actor:show()
+			actor:setSilhouette(true)
+			actor:setGlow(color)
+			local pos = actor:position()
+			Fx.shockwave(ctx, pos, { color = color, size = 9 * i, time = 0.4 })
+			Fx.burst(ctx, pos + Vector3.new(0, 2 * i, 0), { color = color, count = 22 * i, speed = 10 + 6 * i })
+			ctx:shake(0.15 * i, 0.3)
+		end)
+	end
+	local t0 = ctx.t
+	ctx:every(function()
+		local a1 = math.clamp((ctx.t - t0) / a.time, 0, 1)
+		if now then
+			now.jitter = (a.shake or 0.4) * a1 * (0.5 + 0.5 * math.abs(math.sin(ctx.t * 5)))
+			if a1 >= 1 then
+				now.jitter = 0
+			end
+		end
+		return a1 >= 1
+	end)
+end
+
+function A.slide(ctx, a)
+	local actor = who(ctx, a)
+	actor:moveTo(a.to, a.time, "kneeSlide", a.after or "kneeSlide")
+	local n = 0
+	ctx:every(function()
+		n += 1
+		if n % 4 == 0 then
+			Fx.burst(ctx, actor:position() + Vector3.new(0, 0.3, 0), { color = Color3.fromRGB(110, 200, 90), count = 6, speed = 9 })
+		end
+		return n > a.time * 60
+	end)
+end
+
+function A.cash(ctx, a)
+	Fx.cash(ctx, function()
+		return if a.who then who(ctx, a):position() + Vector3.new(0, 4, 0) else ctx:at(a.where)
+	end, a)
+end
+
+function A.crack(ctx, a)
+	Fx.crack(ctx, ctx:at(a.where), a)
+end
+
+function A.rays(ctx, a)
+	Fx.rays(ctx, ctx:at(a.where), a)
+end
+
+function A.smoke(ctx, a)
+	Fx.smoke(ctx, ctx:at(a.where), a)
+end
+
+for name, make in require(script.Parent.Hud) do
+	A[name] = make
 end
 
 function A.call(ctx, a)

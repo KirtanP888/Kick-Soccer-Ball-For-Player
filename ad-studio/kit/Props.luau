@@ -2,9 +2,12 @@
 --   ball  looks like the game's ball: white with 12 dark pentagons (BallLook).
 --         at (set-relative ground point under the ball), size (default 2), glow (bright neon
 --         ball with a light, for space shots), color, look = "rusted" (old, brown, flaking),
---         "rock" (a boulder) or "meteor" (black rock on fire)
+--         "glitched" (golden, flickering: the rebirth ball), "rock" (a boulder) or "meteor" (black rock on fire)
 --   broom   at, by = "pessi" (swept by them)
 --   planet  at, size, color, look = "earth", ring = colour
+--   food    a plate held by someone: by, look = "steak" or "dirt"
+--   plot    a player's plot: at, color, width, depth, pads = { spots for the squad }
+--   dummies the free-kick wall: at          potion  the Luck Potion: at, size
 --   barrier the sky's glass ceiling, for a ball to smash through ("explode"): at
 --   clouds  puffy clouds around an upright line: at (its foot), height, count, radius
 --   party   coloured lights, confetti and speakers across the town street: at
@@ -120,6 +123,33 @@ function Props.ball(ctx, name: string, spec)
 		pe.Acceleration = Vector3.new(0, -5, 0)
 		pe.Size = NumberSequence.new(0.14 * size)
 		pe.Parent = ball
+	end
+	if spec.look == "glitched" then
+		local gold = Util.COLORS.gold
+		ball.Color, ball.Reflectance = gold, 0.12
+		local light = Instance.new("PointLight")
+		light.Color, light.Range, light.Brightness = gold, size * 6, 2.5
+		light.Parent = ball
+		local ghosts = {}
+		for i, c in { Color3.fromRGB(0, 255, 230), Color3.fromRGB(255, 40, 140) } do
+			ghosts[i] = Util.part({ Name = "Ghost", Shape = Enum.PartType.Ball, Size = Vector3.one * size * 1.06, Color = c, Material = Enum.Material.Neon, Transparency = 1, CastShadow = false, Parent = ctx.folder })
+		end
+		local nextT = 0
+		ctx:every(function()
+			if not ball.Parent then
+				return true
+			end
+			if ctx.t >= nextT then
+				nextT = ctx.t + 0.05 + math.random() * 0.09
+				local on = math.random() < 0.55
+				ball.Color = if on and math.random() < 0.4 then Color3.fromRGB(255, 245, 190) else gold
+				for i, g in ghosts do
+					g.Transparency = if on then 0.45 else 1
+					g.CFrame = ball.CFrame + Vector3.new((i * 2 - 3) * (0.1 + math.random() * 0.3), math.random() * 0.3 - 0.15, 0.1) * size
+				end
+			end
+			return false
+		end)
 	end
 	return setmetatable({ kind = "prop", name = name, part = ball, size = size, look = spec.look }, Prop)
 end
@@ -394,6 +424,110 @@ function Props.party(ctx, name: string, spec)
 		return false
 	end)
 	return done(first, 6)
+end
+
+-- A plate of dinner in front of someone: look = "steak" or "dirt", by = who holds it
+function Props.food(ctx, name: string, spec)
+	local add, done, cf, model = builder(ctx, name, spec)
+	local flat = CFrame.Angles(0, 0, math.pi / 2)
+	local plate = add({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.18, 3, 3), CFrame = flat, Color = Color3.fromRGB(245, 245, 250) })
+	add({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.2, 2.2, 2.2), CFrame = CFrame.new(0, 0.02, 0) * flat, Color = Color3.fromRGB(215, 220, 232) })
+	if spec.look == "steak" then
+		add({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.5, 1.9, 1.4), CFrame = CFrame.new(0, 0.36, 0) * flat, Color = Color3.fromRGB(140, 66, 38) })
+		add({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.46, 2.06, 1.56), CFrame = CFrame.new(0, 0.32, 0) * flat, Color = Color3.fromRGB(240, 205, 160) })
+		for x = -0.5, 0.5, 0.5 do
+			add({ Size = Vector3.new(0.12, 0.06, 1), CFrame = CFrame.new(x, 0.62, 0) * CFrame.Angles(0, 0.4, 0), Color = Color3.fromRGB(80, 34, 20) })
+		end
+		for i = 0, 2 do
+			add({ Shape = Enum.PartType.Ball, Size = Vector3.one * 0.5, at = Vector3.new(-0.7 + i * 0.3, 0.35, -0.95 + i * 0.08), Color = Color3.fromRGB(90, 200, 80) })
+		end
+		local pe = Instance.new("ParticleEmitter")
+		pe.Texture = "rbxasset://textures/particles/smoke_main.dds"
+		pe.Rate = 7
+		pe.Lifetime = NumberRange.new(0.7, 1.1)
+		pe.Speed = NumberRange.new(1.5, 2)
+		pe.Size = NumberSequence.new(0.3, 0.9)
+		pe.Transparency = NumberSequence.new(0.6, 1)
+		pe.Parent = plate
+	else
+		local rng = Random.new(5)
+		for i = 1, 16 do
+			local s = rng:NextNumber(0.5, 0.95)
+			add({ Shape = Enum.PartType.Ball, Size = Vector3.one * s, at = Vector3.new(rng:NextNumber(-0.65, 0.65), 0.15 + i * 0.035, rng:NextNumber(-0.65, 0.65)), Color = Color3.fromRGB(104 + i, 72 + i, 44), Material = Enum.Material.Mud })
+		end
+		for i = 0, 4 do -- a worm
+			add({ Shape = Enum.PartType.Ball, Size = Vector3.one * 0.26, at = Vector3.new(0.2 + i * 0.13, 0.85 + 0.2 * math.sin(i * 1.5), -0.35), Color = Color3.fromRGB(240, 140, 150) })
+		end
+	end
+	if spec.by then
+		follow(ctx, model, cf, function()
+			local actor = ctx:thing(spec.by)
+			return actor.base * CFrame.new(0, spec.up or 2.6, -1.9)
+		end)
+	end
+	return done(plate, 1.5)
+end
+
+-- A player's plot: a coloured base with glowing pads for the squad
+function Props.plot(ctx, name: string, spec)
+	local add, done = builder(ctx, name, spec)
+	local color = Util.color(spec.color or "blue")
+	local w, d = spec.width or 22, spec.depth or 14
+	local base = add({ Size = Vector3.new(w, 0.5, d), at = Vector3.new(0, 0.05, 0), Color = Color3.fromRGB(62, 66, 84) })
+	for _, s in { -1, 1 } do
+		add({ Size = Vector3.new(0.5, 0.9, d), at = Vector3.new(s * w / 2, 0.3, 0), Color = color, Material = Enum.Material.Neon })
+		add({ Size = Vector3.new(w, 0.9, 0.5), at = Vector3.new(0, 0.3, s * d / 2), Color = color, Material = Enum.Material.Neon })
+	end
+	for _, at in spec.pads or {} do
+		add({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.3, 3.2, 3.2), CFrame = CFrame.new(at + Vector3.new(0, 0.35, 0)) * CFrame.Angles(0, 0, math.pi / 2), Color = color:Lerp(Color3.new(1, 1, 1), 0.2), Material = Enum.Material.Neon })
+		add({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.34, 2.7, 2.7), CFrame = CFrame.new(at + Vector3.new(0, 0.35, 0)) * CFrame.Angles(0, 0, math.pi / 2), Color = Color3.fromRGB(44, 48, 64) })
+	end
+	return done(base, 1)
+end
+
+-- The free-kick wall: four training dummies
+function Props.dummies(ctx, name: string, spec)
+	local add, done = builder(ctx, name, spec)
+	local first
+	for i = -1.5, 1.5 do
+		local x = i * 2
+		first = add({ Size = Vector3.new(1.5, 3, 0.5), at = Vector3.new(x, 2.2, 0), Color = Color3.fromRGB(255, 205, 40) })
+		add({ Shape = Enum.PartType.Ball, Size = Vector3.one * 1.1, at = Vector3.new(x, 4.3, 0), Color = Color3.fromRGB(255, 205, 40) })
+		add({ Size = Vector3.new(0.3, 0.9, 0.3), at = Vector3.new(x, 0.45, 0), Color = Color3.fromRGB(60, 62, 76) })
+	end
+	return done(first, 4)
+end
+
+-- The Luck Potion: a glass flask of glowing green. It floats, turns and bubbles
+function Props.potion(ctx, name: string, spec)
+	local add, done, cf, model = builder(ctx, name, spec)
+	local s = spec.size or 1
+	local up = CFrame.Angles(0, 0, math.pi / 2)
+	local green = Color3.fromRGB(80, 255, 120)
+	local liquid = add({ Shape = Enum.PartType.Ball, Size = Vector3.one * 2 * s, at = Vector3.zero, Color = green, Material = Enum.Material.Neon })
+	add({ Shape = Enum.PartType.Ball, Size = Vector3.one * 2.4 * s, at = Vector3.zero, Color = Color3.fromRGB(205, 255, 220), Transparency = 0.6, Material = Enum.Material.Glass })
+	add({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(1.2, 0.9, 0.9) * s, CFrame = CFrame.new(0, 1.5 * s, 0) * up, Color = Color3.fromRGB(205, 255, 220), Transparency = 0.4, Material = Enum.Material.Glass })
+	add({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.25, 1.25, 1.25) * s, CFrame = CFrame.new(0, 2 * s, 0) * up, Color = Color3.fromRGB(235, 255, 240) })
+	add({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.6, 0.8, 0.8) * s, CFrame = CFrame.new(0, 2.35 * s, 0) * up, Color = Color3.fromRGB(150, 100, 60), Material = Enum.Material.Wood })
+	for k = 0, 3 do -- a four-leaf clover on the front
+		local a = math.pi / 4 + k * math.pi / 2
+		add({ Shape = Enum.PartType.Ball, Size = Vector3.one * 0.62 * s, at = Vector3.new(math.cos(a) * 0.36, math.sin(a) * 0.36, -1.05) * s, Color = Color3.fromRGB(20, 130, 50) })
+	end
+	local light = Instance.new("PointLight")
+	light.Color, light.Range, light.Brightness = green, 14, 2.5
+	light.Parent = liquid
+	local pe = Instance.new("ParticleEmitter")
+	pe.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	pe.Color = ColorSequence.new(green)
+	pe.LightEmission, pe.Rate = 1, 24
+	pe.Lifetime, pe.Speed = NumberRange.new(0.5, 1), NumberRange.new(1, 3)
+	pe.SpreadAngle = Vector2.new(180, 180)
+	pe.Size = NumberSequence.new(0.35 * s, 0)
+	pe.Parent = liquid
+	follow(ctx, model, cf, function()
+		return cf * CFrame.new(0, 0.25 * math.sin(ctx.t * 3), 0) * CFrame.Angles(0, 0.25 * math.sin(ctx.t * 2), 0.08 * math.sin(ctx.t * 5))
+	end)
+	return done(liquid, 2.4 * s)
 end
 
 -- Everything a shot's `props` can ask for

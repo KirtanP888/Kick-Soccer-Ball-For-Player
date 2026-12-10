@@ -7,6 +7,7 @@
 --   up      extra studs above the head
 --   unit    what stands after the number (default "m"; "x" for a multiplier: 10,000x)
 -- Props can have one too: the number floats over the ball (or cup, planet...) and follows it.
+--   text    words instead of a number (a rebirth title, a name, "+$1/s"): meter = { text = "Rookie" }
 --   light   true: the number lights up the person under it in its own colour
 local Util = require(script.Parent.Util)
 
@@ -43,6 +44,7 @@ function Meter.new(ctx, actor, spec)
 		value = spec.value or 0,
 		size = spec.size or 1,
 		unit = spec.unit,
+		text = spec.text,
 		up = spec.up or 0,
 		pop = 0, -- 1 right after a change, fades to 0
 		jolt = 0, -- how hard the number rattles
@@ -92,9 +94,17 @@ function Meter.new(ctx, actor, spec)
 end
 
 function Meter:draw()
-	local text = Meter.text(self.value, self.unit)
+	local text = self.text or Meter.text(self.value, self.unit)
 	self.label.Text = text
 	-- Fredoka's digits are all about as wide; commas and the minus sign are thinner
+	if self.text then
+		local n = 0
+		for c in string.gmatch(text, ".") do
+			n += if string.find(c, "[ilIj',%.]") then 0.3 elseif c == " " then 0.28 elseif string.find(c, "[mwMWO@]") then 0.82 elseif string.find(c, "[A-Z%$%+G]") then 0.66 else 0.54
+		end
+		self.wide = n * 0.9 + 0.9
+		return
+	end
 	local wide = 0
 	for c in string.gmatch(text, ".") do
 		wide += if c == "," then 0.3 elseif c == "-" then 0.45 elseif c == "m" or c == "x" then 0.85 else 0.57
@@ -105,6 +115,14 @@ end
 -- Counts to opts.to over opts.time seconds. Big changes race through the powers of ten, so the
 -- digits visibly spin. opts: color, time, size, jolt (rattle while counting), pop, light
 function Meter:set(opts)
+	if opts.text then
+		self.run = (self.run or 0) + 1
+		self.text, self.pop = opts.text, opts.pop or 0.6
+		self.color = Util.color(opts.color or "white")
+		self.size = opts.size or self.size
+		self:draw()
+		return
+	end
 	local from = self.value
 	local to = opts.to or from
 	local c0, c1 = self.color, Util.color(opts.color or natural(to))

@@ -6,7 +6,7 @@
 -- shorts = true shows skin or socks below the knee. hair: catalog hair accessory ids.
 -- face: catalog face id (0 = the classic smile). height/width/head: body scales.
 -- extras: things worn, made of parts: { on = body part, size and at = shares of that part's size
--- (-Z is its front), tilt = degrees, color, material, reflect, shape = "Cylinder" (round, upright) }.
+-- (-Z is its front), tilt = degrees, color, material, reflect, shape = "Cylinder" (round, upright) or "Ball" }.
 --
 -- Rigs: the game's own blocky footballers (src/shared/Rig.luau), recoloured. base is the
 -- Roster name the rig is built from (it decides hair style, beard and skin).
@@ -181,6 +181,47 @@ Outfits.Avatars = {
 			{ on = "RightLowerLeg", size = V(1.08, 0.16, 1.08), at = V(0, -0.2, 0), color = GOLD, reflect = 0.2 },
 		},
 	},
+	-- The class clown: rainbow wig, red nose
+	clown = {
+		skin = SKIN.light,
+		shirt = rgb(255, 225, 60),
+		sleeves = rgb(80, 190, 255),
+		longSleeves = true,
+		pants = rgb(230, 60, 160),
+		shoes = rgb(230, 40, 40),
+		hair = {},
+		classic = true,
+		height = 0.92,
+		extras = {
+			{ on = "Head", size = V(0.62, 0.62, 0.62), at = V(-0.52, 0.3, 0.05), color = rgb(255, 70, 70), shape = "Ball" }, -- wig
+			{ on = "Head", size = V(0.62, 0.62, 0.62), at = V(0.52, 0.3, 0.05), color = rgb(80, 170, 255), shape = "Ball" },
+			{ on = "Head", size = V(0.64, 0.64, 0.64), at = V(-0.32, 0.6, 0.05), color = rgb(255, 170, 40), shape = "Ball" },
+			{ on = "Head", size = V(0.66, 0.66, 0.66), at = V(0, 0.72, 0.05), color = rgb(255, 235, 60), shape = "Ball" },
+			{ on = "Head", size = V(0.64, 0.64, 0.64), at = V(0.32, 0.6, 0.05), color = rgb(80, 225, 100), shape = "Ball" },
+			{ on = "Head", size = V(0.26, 0.26, 0.26), at = V(0, -0.02, -0.6), color = rgb(235, 30, 40), shape = "Ball" }, -- nose
+			{ on = "UpperTorso", size = V(0.24, 0.24, 0.14), at = V(0, 0.16, -0.52), color = rgb(230, 40, 40), shape = "Ball" }, -- buttons
+			{ on = "UpperTorso", size = V(0.24, 0.24, 0.14), at = V(0, -0.2, -0.52), color = rgb(60, 200, 90), shape = "Ball" },
+		},
+	},
+	-- The little brother who beat everyone: tiny, cyan shirt, golden crown
+	bro = {
+		skin = SKIN.tan,
+		shirt = rgb(0, 215, 200),
+		pants = rgb(250, 250, 250),
+		shorts = true,
+		socks = rgb(0, 215, 200),
+		shoes = rgb(255, 205, 60),
+		hair = { HAIR.messyBrown },
+		face = FACE.winning,
+		classic = true,
+		height = 0.62,
+		head = 1.1,
+		extras = {
+			{ on = "Head", size = V(0.36, 0.2, 0.1), at = V(-0.21, 0.12, -0.53), color = rgb(12, 12, 16), reflect = 0.25 }, -- sunglasses
+			{ on = "Head", size = V(0.36, 0.2, 0.1), at = V(0.21, 0.12, -0.53), color = rgb(12, 12, 16), reflect = 0.25 },
+			{ on = "Head", size = V(0.94, 0.05, 0.1), at = V(0, 0.2, -0.53), color = GOLD, reflect = 0.2 },
+		},
+	},
 }
 
 -- Rig fields: base (Roster name), shirt, shorts, sleeves, socks, boots, hair (colour),
@@ -229,6 +270,48 @@ Outfits.Rigs = {
 		hair = rgb(245, 235, 215),
 		number = false,
 		scale = 2.6,
+	},
+	-- Odegoat: red with white sleeves, number 8
+	odegoat = {
+		base = "Odegoat",
+		shirt = rgb(222, 24, 36),
+		sleeves = rgb(250, 250, 250),
+		shorts = rgb(250, 250, 250),
+		socks = rgb(222, 24, 36),
+		number = 8,
+		scale = 1.12,
+	},
+	-- Icons: all in gold
+	icon1 = {
+		base = "Rodrii",
+		shirt = rgb(255, 200, 50),
+		sleeves = rgb(255, 200, 50),
+		trim = rgb(255, 255, 255),
+		shorts = rgb(250, 245, 225),
+		socks = rgb(255, 200, 50),
+		boots = rgb(255, 255, 255),
+		number = 10,
+		scale = 1.1,
+	},
+	icon2 = {
+		base = "Sakka",
+		shirt = rgb(255, 200, 50),
+		sleeves = rgb(250, 245, 225),
+		trim = rgb(255, 255, 255),
+		shorts = rgb(255, 200, 50),
+		socks = rgb(250, 245, 225),
+		number = 9,
+		scale = 1.08,
+	},
+	-- A mythic in hot pink
+	mythic = {
+		base = "Haalamb",
+		shirt = rgb(255, 60, 130),
+		sleeves = rgb(255, 60, 130),
+		shorts = rgb(60, 10, 40),
+		socks = rgb(255, 60, 130),
+		number = 11,
+		scale = 1.1,
 	},
 	-- Grey nobody who turns up when your kick goes nowhere
 	noob = {
@@ -368,7 +451,10 @@ function Outfits.Paint(model: Model, o)
 		local c = Instance.new("Part")
 		c.Name = "Extra"
 		local at = CFrame.new(x.at * s) * CFrame.Angles(0, 0, math.rad(x.tilt or 0))
-		if x.shape == "Cylinder" then
+		if x.shape == "Ball" then
+			c.Shape = Enum.PartType.Ball
+			c.Size = x.size * s.X
+		elseif x.shape == "Cylinder" then
 			c.Shape = Enum.PartType.Cylinder
 			c.Size = V(x.size.Y * s.Y, x.size.X * s.X, x.size.Z * s.Z)
 			at *= CFrame.Angles(0, 0, math.pi / 2)

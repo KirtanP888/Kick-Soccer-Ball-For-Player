@@ -11,8 +11,11 @@
 --   summit   the highest cloud platform, above and behind the sky stadium (they are one place, so
 --            each is seen from the other). 84 wide. Origin: its middle. The throne is at
 --            V(0, 4, 27) facing -Z: that is where someone on the seat goes.
+--   park     the game's Sunday Park. Origin: the kick line, kicks go along +Z. Plots go behind it.
+--   flight   the game's pitch in five zones, for a long kick (see Bits.flight).
+--   training the training ground at night. Origin: the penalty spot, goal 18 studs ahead (+Z).
 -- Lighting presets (shot.lighting overrides the set's own): day, night, lamplit,
--- bloodlit, dusk, doom, space, skyday, skynight, sunrise, skyhorror, party.
+-- bloodlit, dusk, doom, space, skyday, skynight, sunrise, skyhorror, party, floodlit, goat.
 local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -210,6 +213,34 @@ local PRESETS = {
 		cc = { Saturation = 0.1, Contrast = 0.18, Brightness = 0.02, TintColor = rgb(225, 210, 255) },
 		bloom = { Intensity = 1.1, Size = 30, Threshold = 1.2 },
 		clouds = { Cover = 0.85, Density = 0.8, Color = rgb(70, 45, 95) },
+		celestial = false,
+	},
+	-- The training ground at night under white floodlights
+	floodlit = {
+		ClockTime = 0,
+		Brightness = 2.4,
+		Ambient = rgb(138, 146, 170),
+		OutdoorAmbient = rgb(150, 158, 185),
+		FogEnd = 100000,
+		FogColor = rgb(14, 18, 36),
+		atmo = { Density = 0.15, Offset = 0, Color = rgb(40, 50, 90), Decay = rgb(10, 12, 30), Glare = 0, Haze = 0.3 },
+		cc = { Saturation = 0.25, Contrast = 0.12, Brightness = 0.02, TintColor = rgb(235, 242, 255) },
+		bloom = { Intensity = 0.9, Size = 26, Threshold = 1.3 },
+		clouds = { Cover = 0.3, Density = 0.3, Color = rgb(60, 65, 90) },
+		celestial = true,
+	},
+	-- The GOAT Zone: night, everything tinted the zone's glowing cyan
+	goat = {
+		ClockTime = 0,
+		Brightness = 1.8,
+		Ambient = rgb(84, 128, 150),
+		OutdoorAmbient = rgb(90, 140, 165),
+		FogEnd = 100000,
+		FogColor = rgb(5, 40, 50),
+		atmo = { Density = 0.22, Offset = 0, Color = rgb(20, 110, 130), Decay = rgb(0, 40, 60), Glare = 0, Haze = 1 },
+		cc = { Saturation = 0.3, Contrast = 0.16, Brightness = 0.02, TintColor = rgb(205, 248, 255) },
+		bloom = { Intensity = 1.2, Size = 30, Threshold = 1.2 },
+		clouds = { Cover = 0.5, Density = 0.5, Color = rgb(20, 70, 90) },
 		celestial = false,
 	},
 	space = {
@@ -770,6 +801,102 @@ end
 function Sets.summit()
 	local below = Sets.get("sky")
 	return { folder = below.folder, origin = below.origin + V(0, 84, 200), lighting = "skyday" }
+end
+
+-- The game's pitch at its very start: Sunday Park, with muddy patches. Origin: the kick line
+-- (kicks go along +Z); behind it is the grass where the plots stand.
+function Sets.park()
+	local f = Instance.new("Folder")
+	f.Name = "park"
+	Stadium.Segment(-195, 400, f, { base = { CanCollide = false, CanQuery = false } })
+	for _, d in f:GetDescendants() do
+		if d:IsA("LayerCollector") then
+			d:Destroy()
+		end
+	end
+	local P = maker(f, V(0, 0, 0))
+	P({ Name = "FarGrass", Size = V(1400, 2, 1400), Position = V(0, -2.6, 100), Color = rgb(86, 148, 62), Material = Enum.Material.Grass })
+	local rng = Random.new(4)
+	for i = 1, 34 do
+		local s = rng:NextNumber(3, 9)
+		P({ Name = "Mud", Shape = Enum.PartType.Cylinder, Size = V(0.1, s, s * rng:NextNumber(0.6, 1)), CFrame = CFrame.new(rng:NextNumber(-22, 22), 0.07 + i * 0.002, rng:NextNumber(-14, 90)) * CFrame.Angles(0, 0, math.pi / 2), Color = if i % 3 == 0 then rgb(96, 68, 42) else rgb(118, 86, 54), Material = Enum.Material.Mud, CastShadow = false })
+	end
+	f.Parent = root
+	return { folder = f, origin = V(0, 0, 0), lighting = "day" }
+end
+
+-- Pieces of the game's pitch in five zones, for a kick that flies through all of them. Origin:
+-- the kick line, so z is the real distance: 160 Sunday Park, 1600 Pro Leagues, 9000 Champions,
+-- 112000 Dream Team, 162000 GOAT Zone (each piece runs 120 back and 300 ahead).
+function Sets.flight()
+	local f = Instance.new("Folder")
+	f.Name = "flight"
+	for _, z in { 1600, 9000, 112000, 162000 } do
+		Stadium.Segment(z - 120, z + 300, f, { base = { CanCollide = false, CanQuery = false } })
+		task.wait()
+	end
+	for _, d in f:GetDescendants() do
+		if d:IsA("LayerCollector") then
+			d:Destroy()
+		end
+	end
+	Sets.get("park")
+	f.Parent = root
+	return { folder = f, origin = V(0, 0, 0), lighting = "day" }
+end
+
+-- The game's training ground at night: a fenced bay with one goal. Origin: the penalty spot,
+-- goal line 18 studs ahead (+Z), the "TRAINING GROUND" wall behind it.
+function Sets.training()
+	local origin = V(6000, 0, 0)
+	local f = Instance.new("Folder")
+	f.Name = "training"
+	local P = maker(f, origin)
+	P({ Name = "Ground", Size = V(64, 4, 150), Position = V(0, -2, -32), Color = rgb(62, 140, 55), Material = Enum.Material.Grass })
+	for i = 0, 6, 2 do
+		P({ Name = "Stripe", Size = V(64, 0.05, 11), Position = V(0, 0.03, 36 - i * 11), Color = rgb(76, 160, 66), Material = Enum.Material.Grass })
+	end
+	local function line(sx, sz, x, z)
+		P({ Name = "Line", Size = V(sx, 0.06, sz), Position = V(x, 0.08, z), Color = rgb(255, 255, 255) })
+	end
+	line(60, 0.5, 0, 18)
+	line(44, 0.5, 0, -8)
+	line(0.5, 26, -22, 5)
+	line(0.5, 26, 22, 5)
+	P({ Name = "Spot", Shape = Enum.PartType.Cylinder, Size = V(0.1, 1.1, 1.1), CFrame = CFrame.new(0, 0.08, 0) * CFrame.Angles(0, 0, math.pi / 2), Color = rgb(255, 255, 255) })
+	for _, x in { -32, 32 } do
+		P({ Name = "Fence", Size = V(1, 18, 150), Position = V(x, 9, -32), Color = rgb(30, 42, 60) })
+		for _, z in { 24, -24 } do
+			P({ Name = "Pole", Size = V(0.9, 30, 0.9), Position = V(x * 0.96, 15, z), Color = rgb(120, 126, 140), Material = Enum.Material.Metal })
+			local bulb = P({ Name = "Floodlight", Size = V(6, 3.4, 0.8), CFrame = CFrame.lookAt(V(x * 0.96, 30, z), V(0, 0, z * 0.4)), Color = rgb(245, 250, 255), Material = Enum.Material.Neon })
+			local s = Instance.new("SpotLight")
+			s.Angle = 80
+			s.Range = 60
+			s.Brightness = 2
+			s.Color = rgb(225, 236, 255)
+			s.Parent = bulb
+		end
+	end
+	local wall = P({ Name = "GoalWall", Size = V(66, 30, 1), Position = V(0, 15, 30), Color = rgb(30, 42, 60) })
+	local gui = Instance.new("SurfaceGui")
+	gui.Face = Enum.NormalId.Front
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	gui.PixelsPerStud = 20
+	gui.LightInfluence = 0.2
+	gui.Parent = wall
+	for i, word in { "TRAINING", "GROUND" } do
+		local l = Instance.new("TextLabel")
+		l.BackgroundTransparency = 1
+		l.Size = UDim2.fromScale(1, 0.2)
+		l.Position = UDim2.fromScale(0, 0.12 + i * 0.17)
+		l.Text = word
+		l.TextSize = 100
+		l.FontFace = Font.new("rbxasset://fonts/families/FredokaOne.json")
+		l.TextColor3 = rgb(255, 220, 80)
+		l.Parent = gui
+	end
+	f.Parent = root
+	return { folder = f, origin = origin, lighting = "floodlit" }
 end
 
 function Sets.beach()
