@@ -20,12 +20,15 @@ local surfaceText = Stadium.surfaceText
 
 local function setupLighting()
 	Lighting.ClockTime = 14.5
-	Lighting.Brightness = 2.8
-	Lighting.OutdoorAmbient = Color3.fromRGB(150, 150, 160)
+	-- A gentler sun: bright whites (fences, lines, kits) stay readable instead of blowing out,
+	-- and the shadows are a light touch rather than the main look
+	Lighting.Brightness = 1.8
+	Lighting.ExposureCompensation = -0.2
+	Lighting.OutdoorAmbient = Color3.fromRGB(165, 165, 172)
 	Lighting.GlobalShadows = true
-	-- Soft shadows and real reflections on the shiny stuff (goal posts, golden kits, trophies).
-	-- Lighting.Technology = Future is set in default.project.json (scripts can't set it).
-	Lighting.ShadowSoftness = 0.25
+	-- Lighting.Technology is set in default.project.json (scripts can't set it): ShadowMap, as
+	-- Future's per-pixel lighting and shadows cost a lot of frame time on the long pitch.
+	Lighting.ShadowSoftness = 0.5
 	Lighting.EnvironmentDiffuseScale = 1
 	Lighting.EnvironmentSpecularScale = 1
 	-- Thin haze only: the far zones of the long pitch must stay visible
@@ -38,8 +41,8 @@ local function setupLighting()
 	a.Haze = 1.6
 	a.Parent = Lighting
 	local cc = Lighting:FindFirstChildOfClass("ColorCorrectionEffect") or Instance.new("ColorCorrectionEffect")
-	cc.Saturation = 0.24
-	cc.Contrast = 0.09
+	cc.Saturation = 0.2
+	cc.Contrast = 0.05
 	cc.TintColor = Color3.fromRGB(255, 251, 242) -- a touch of warm afternoon sun
 	cc.Parent = Lighting
 	-- Bloom: neon (goal trim, fireworks, rarity glows) glows a bit more
@@ -49,7 +52,7 @@ local function setupLighting()
 	b.Size = 28
 	b.Parent = Lighting
 	local rays = Lighting:FindFirstChildOfClass("SunRaysEffect") or Instance.new("SunRaysEffect")
-	rays.Intensity = 0.07
+	rays.Intensity = 0.03
 	rays.Spread = 0.75
 	rays.Parent = Lighting
 	-- Drifting clouds over the stadium

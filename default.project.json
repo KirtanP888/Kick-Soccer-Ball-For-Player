@@ -93,7 +93,7 @@
       "$className": "Lighting",
       "$ignoreUnknownInstances": true,
       "$properties": {
-        "Technology": "Future"
+        "Technology": "ShadowMap"
       }
     },
     "Workspace": {
