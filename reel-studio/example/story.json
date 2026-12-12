@@ -1,0 +1,25 @@
+{
+  "voice": "Reed (English (US))",
+  "rate": 185,
+  "gap": 0.15,
+  "end_hold": 1.4,
+  "lines": [
+    "In this town, every ranger is judged by one number.",
+    "The rating on their photo.",
+    "Everyone at the station had a perfect score. Except Finn.",
+    "His photos always came out blurry. Zero out of a hundred.",
+    "They called him the ranger who sees nothing.",
+    "So one night, he walked into Midnight Reef alone.",
+    "He waited until sunrise. One click.",
+    "The bars didn't just fill up. They shattered the chart.",
+    "The whole town went silent.",
+    "Now nobody laughs at Finn."
+  ],
+  "takes": [
+    {"file": "recordings/wob-31216000153.mp4", "scenes": [1, 5]},
+    {"file": "recordings/wob-31216000154.mp4", "scenes": [6, 10]}
+  ],
+  "music": "~/Downloads/In this town roblox background music.mp3",
+  "music_volume": 0.22,
+  "out": "SnapAnimal_Finn_v1.mp4"
+}
